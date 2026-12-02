@@ -121,7 +121,7 @@
     "check-types": "tsc --noEmit",
     "check-types:tests": "tsc --noEmit -p tsconfig.test.json",
     "api:extract": "bun run build && api-extractor run --local",
-    "api:check": "bun run build && api-extractor run",
+    "api:check": "bun run build && bun scripts/check-api-report.mjs",
     "types:public": "bun run build && node scripts/run-public-types.mjs",
     "coverage:check": "$(dirname $(command -v npm))/node node_modules/vitest/vitest.mjs run --coverage",
     "pack:check": "bun pm pack --dry-run",
