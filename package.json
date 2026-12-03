@@ -62,8 +62,8 @@
   },
   "dependencies": {
     "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#e5caeb72dce9ef74960f63602f94ee81781c64fe",
-    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#ba5434580b29daaad349cfaec82417dc03a4cfbb",
-    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#b53ec54b821e9ab8685e19b2fbe8099e64c4bfb5",
+    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#0ee8128b5b700edfd1d37e3310fa6d91659b6b60",
+    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#0007ffcf920c076e9644a7f8cfda45d625de52f6",
     "lucide-react": "^1.17.0",
     "typescript": "6.0.3"
   },
@@ -145,6 +145,6 @@
     "mobile-analysis"
   ],
   "overrides": {
-    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#b53ec54b821e9ab8685e19b2fbe8099e64c4bfb5"
+    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#0007ffcf920c076e9644a7f8cfda45d625de52f6"
   }
 }
