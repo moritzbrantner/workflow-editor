@@ -62,7 +62,7 @@
   },
   "dependencies": {
     "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#e5caeb72dce9ef74960f63602f94ee81781c64fe",
-    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#9ade302a31990d9a9361e81da3c79ea2751a04d9",
+    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#ba5434580b29daaad349cfaec82417dc03a4cfbb",
     "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#b53ec54b821e9ab8685e19b2fbe8099e64c4bfb5",
     "lucide-react": "^1.17.0",
     "typescript": "6.0.3"
@@ -80,7 +80,7 @@
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "4.1.12",
     "jsdom": "26.1.0",
-    "mobile-analysis": "git+https://github.com/moritzbrantner/mobile-analysis.git#751e8310e19463db23744926ffada4e03b53590f",
+    "mobile-analysis": "git+https://github.com/moritzbrantner/mobile-analysis.git#e5e78cba8ee450be25d613030da3544b309af713",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "react": "19.3.1",
