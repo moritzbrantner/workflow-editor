@@ -3,9 +3,13 @@ import { resolveWorkflowEditorLinkedNodes } from "./core-linked-templates";
 import type { WorkflowEditorNodeTemplate } from "./core-types";
 import {
   expandWorkflowEditorCompositions,
+  expandWorkflowEditorCompositionsForCompilation,
   type WorkflowEditorCompositionMode,
 } from "./compiler-compositions";
-import { findWorkflowEditorPortMinViolations } from "./core-cardinality";
+import {
+  findWorkflowEditorPortMinViolations,
+  type WorkflowEditorPortMinViolation,
+} from "./core-cardinality";
 import {
   analyzeWorkflowEditorPortTypes,
   findWorkflowEditorPortPayloadMismatch,
@@ -575,17 +579,15 @@ function compileWorkflowEditorDocumentBase<
     compositions,
   };
   if (compositions === "expand") {
-    const wrapperMinimums = portMinimumDiagnostics({
-      nodes: normalized.nodes.filter(
-        (node) => node.composition && !isWorkflowEditorIterationNode(node),
-      ),
-      edges: normalized.edges,
-    });
-    if (wrapperMinimums.length) throw new WorkflowEditorCompileError(wrapperMinimums);
-    normalized = resolveWorkflowEditorDocumentTypes(
-      expandWorkflowEditorCompositions(normalized),
-      options,
-    );
+    const expanded = expandWorkflowEditorCompositionsForCompilation(normalized);
+    if (expanded.wrapperMinimums.length) {
+      throw new WorkflowEditorCompileError(
+        expanded.wrapperMinimums.map(({ pathPrefix, violation }) =>
+          portMinimumDiagnostic(violation, pathPrefix),
+        ),
+      );
+    }
+    normalized = resolveWorkflowEditorDocumentTypes(expanded.document, options);
   }
   const diagnostics = scopeDiagnostics(normalized as WorkflowEditorDocument, scope);
   if (diagnostics.length > 0) {
@@ -624,17 +626,18 @@ type CompileScope = {
   compositions?: WorkflowEditorCompositionMode;
 };
 
-function portMinimumDiagnostics(
-  document: Pick<WorkflowEditorDocument<unknown, unknown>, "nodes" | "edges">,
-  prefix = "",
-): WorkflowEditorCompileDiagnostic[] {
-  return findWorkflowEditorPortMinViolations(document).map((diagnostic) => ({
+function portMinimumDiagnostic(
+  violation: WorkflowEditorPortMinViolation,
+  prefix: string,
+): WorkflowEditorCompileDiagnostic {
+  const { nodeId, portId, direction, message } = violation;
+  return {
     code: "port-cardinality",
-    message: diagnostic.message,
-    path: `${prefix}nodes.${diagnostic.nodeId}.${diagnostic.direction === "input" ? "inputs" : "outputs"}.${diagnostic.portId}.cardinality`,
-    nodeId: diagnostic.nodeId,
-    portId: diagnostic.portId,
-  }));
+    message,
+    path: `${prefix}nodes.${nodeId}.${direction === "input" ? "inputs" : "outputs"}.${portId}.cardinality`,
+    nodeId,
+    portId,
+  };
 }
 
 function scopeDiagnostics(
@@ -673,7 +676,9 @@ function scopeDiagnostics(
       ...diagnostic,
       path: `${prefix}${diagnostic.path}`,
     })),
-    ...portMinimumDiagnostics(document, prefix),
+    ...findWorkflowEditorPortMinViolations(document).map((violation) =>
+      portMinimumDiagnostic(violation, prefix),
+    ),
     ...document.nodes.flatMap((node) => validateExecutableNode(node, scope)),
   ];
 }

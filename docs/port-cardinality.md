@@ -10,4 +10,8 @@ Port cardinality describes how many connections may enter or leave a port ([Deci
 
 Document validation reports each edge beyond a port's `max`, in document order, as `port-cardinality-max`. Its severity follows the validation policy's `allowExcessConnections` (warning under `draft`/`import`, error under `strict`/`execution`), and `repairWorkflowEditorDocument` removes the excess edges. Ports below their `min` are reported only by the compiler (`port-cardinality`), which also preserves declared cardinality in compiled ports.
 
+When compilation inlines a composition, each wrapper's minimum is checked in its authoring scope.
+Connections from enclosing scopes count through the corresponding input and output boundaries.
+An iteration body also counts its declared input injection and output capture boundaries.
+
 The built-in `control.merge` template has one multi-source input `items: any[]` (`min: 1`); its `out` output is inferred as an array of the union of the connected source types.
