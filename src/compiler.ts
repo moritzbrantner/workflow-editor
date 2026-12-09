@@ -575,6 +575,13 @@ function compileWorkflowEditorDocumentBase<
     compositions,
   };
   if (compositions === "expand") {
+    const wrapperMinimums = portMinimumDiagnostics({
+      nodes: normalized.nodes.filter(
+        (node) => node.composition && !isWorkflowEditorIterationNode(node),
+      ),
+      edges: normalized.edges,
+    });
+    if (wrapperMinimums.length) throw new WorkflowEditorCompileError(wrapperMinimums);
     normalized = resolveWorkflowEditorDocumentTypes(
       expandWorkflowEditorCompositions(normalized),
       options,
@@ -617,19 +624,24 @@ type CompileScope = {
   compositions?: WorkflowEditorCompositionMode;
 };
 
+function portMinimumDiagnostics(
+  document: Pick<WorkflowEditorDocument<unknown, unknown>, "nodes" | "edges">,
+  prefix = "",
+): WorkflowEditorCompileDiagnostic[] {
+  return findWorkflowEditorPortMinViolations(document).map((diagnostic) => ({
+    code: "port-cardinality",
+    message: diagnostic.message,
+    path: `${prefix}nodes.${diagnostic.nodeId}.${diagnostic.direction === "input" ? "inputs" : "outputs"}.${diagnostic.portId}.cardinality`,
+    nodeId: diagnostic.nodeId,
+    portId: diagnostic.portId,
+  }));
+}
+
 function scopeDiagnostics(
   document: WorkflowEditorDocument,
   scope: CompileScope,
 ): WorkflowEditorCompileDiagnostic[] {
   const prefix = scope.pathPrefix;
-  const cardinalityDiagnostics: WorkflowEditorCompileDiagnostic[] =
-    findWorkflowEditorPortMinViolations(document).map((diagnostic) => ({
-      code: "port-cardinality",
-      message: diagnostic.message,
-      path: `${prefix}nodes.${diagnostic.nodeId}.${diagnostic.direction === "input" ? "inputs" : "outputs"}.${diagnostic.portId}.cardinality`,
-      nodeId: diagnostic.nodeId,
-      portId: diagnostic.portId,
-    }));
   const nativeTypes =
     scope.options.typeDeclarations !== undefined ||
     Boolean(scope.options.typeDefinitions?.length) ||
@@ -661,7 +673,7 @@ function scopeDiagnostics(
       ...diagnostic,
       path: `${prefix}${diagnostic.path}`,
     })),
-    ...cardinalityDiagnostics,
+    ...portMinimumDiagnostics(document, prefix),
     ...document.nodes.flatMap((node) => validateExecutableNode(node, scope)),
   ];
 }

@@ -74,6 +74,11 @@ export function resolveWorkflowEditorPortMax(
   return direction === "input" ? 1 : undefined;
 }
 
+/** Declared minimum connection count enforced by compilation. */
+export function resolveWorkflowEditorPortMin(port: WorkflowEditorPort): number {
+  return bound(port.cardinality?.min) ?? 0;
+}
+
 /** An input that accepts more than one connection and therefore carries an array type `T[]`. */
 export function isWorkflowEditorMultiSourceInput(
   port: WorkflowEditorPort,
@@ -207,7 +212,7 @@ export function findWorkflowEditorPortMinViolations(document: {
       ["output", node.outputs ?? []],
     ] as const) {
       for (const port of ports) {
-        const min = bound(port.cardinality?.min) ?? 0;
+        const min = resolveWorkflowEditorPortMin(port);
         const connectionCount = counts.get(JSON.stringify([node.id, port.id, direction])) ?? 0;
         if (min > 0 && connectionCount < min) {
           violations.push({

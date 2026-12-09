@@ -78,7 +78,7 @@ export function applyWorkflowRunnerEventToSnapshot(snapshot: WorkflowExecutionSn
 }): WorkflowExecutionSnapshot | undefined;
 
 // @public
-export function areWorkflowEditorTemplateRevisionsCompatible(a: Pick<WorkflowEditorNodeTemplate<unknown>, "inputs" | "outputs">, b: Pick<WorkflowEditorNodeTemplate<unknown>, "inputs" | "outputs">): boolean;
+export function areWorkflowEditorTemplateRevisionsCompatible(a: Pick<WorkflowEditorNodeTemplate<unknown>, "kind" | "inputs" | "outputs">, b: Pick<WorkflowEditorNodeTemplate<unknown>, "kind" | "inputs" | "outputs">): boolean;
 
 // @public
 export function assertWorkflowEditorDocument<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(value: unknown, options?: WorkflowEditorDocumentValidationOptions): asserts value is WorkflowEditorDocument<TNodeData, TEdgeData>;
@@ -2658,6 +2658,7 @@ export type WorkflowEditorLinkedTemplateUpgradePlan = {
     revision: number;
     removedEdgeIds: string[];
     changedPortIds: string[];
+    excessEdgeIds?: string[];
 };
 
 // @public

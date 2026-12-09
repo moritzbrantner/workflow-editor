@@ -2,18 +2,23 @@ import { describe, expect, it } from "vitest";
 
 import { compileWorkflowEditorDocument } from "./compiler";
 import {
+  areWorkflowEditorTemplateRevisionsCompatible,
   composeWorkflowEditorNodes,
   createWorkflowEditorSharedTemplateRevision,
   detachWorkflowEditorLinkedNode,
   isWorkflowEditorPaletteTemplate,
   listWorkflowEditorLinkedInstances,
   planWorkflowEditorLinkedTemplateUpgrade,
+  repairWorkflowEditorDocument,
   resolveWorkflowEditorLinkedNodes,
   resolveWorkflowEditorLinkedTemplate,
   upgradeWorkflowEditorLinkedNode,
+  validateWorkflowEditorDocument,
+  workflowEditorValidationPolicies,
   type WorkflowEditorDocument,
   type WorkflowEditorNode,
   type WorkflowEditorNodeTemplate,
+  type WorkflowEditorPort,
 } from "./core";
 import {
   buildWorkflowEditorDocumentFile,
@@ -24,6 +29,10 @@ import {
 } from "./persistence";
 
 const ts = (source: string) => ({ kind: "typescript" as const, source });
+
+function patchPort(port: WorkflowEditorPort, patch: Partial<WorkflowEditorPort>) {
+  return { ...port, ...patch };
+}
 
 /** read(file) → normalize(file), composed into "Normalize File". */
 function normalizeFileNode(): WorkflowEditorNode {
@@ -236,6 +245,160 @@ describe("linked shared templates (#65)", () => {
       ["b", 2],
     ]);
   });
+
+  it("pins a linked consumer when a revision narrows either port's connection maximum", () => {
+    const compose = {
+      ...source,
+      inputs: source.inputs!.map((port) =>
+        patchPort(port, {
+          type: ts("string[]"),
+          cardinality: { max: 3 },
+        }),
+      ),
+    };
+    const original = createWorkflowEditorSharedTemplateRevision(compose, [], {
+      templateId: "files",
+    });
+    const tightened = createWorkflowEditorSharedTemplateRevision(
+      {
+        ...compose,
+        inputs: compose.inputs.map((port) => patchPort(port, { cardinality: { max: 2 } })),
+        outputs: compose.outputs!.map((port) => patchPort(port, { cardinality: { max: 1 } })),
+      },
+      [original],
+      { templateId: "files" },
+    );
+    const document = consumer(original, inputId);
+    for (const index of [2, 3]) {
+      document.nodes.push({ ...document.nodes[0]!, id: `source-${index}` });
+      document.edges.push({
+        ...document.edges[0]!,
+        id: `feed-${index}`,
+        sourceNodeId: `source-${index}`,
+      });
+    }
+    document.nodes.push({ ...document.nodes[2]!, id: "another-sink" });
+    document.edges.push({
+      ...document.edges[1]!,
+      id: "another-drain",
+      targetNodeId: "another-sink",
+    });
+    const catalog = [original, tightened];
+
+    expect(
+      resolveWorkflowEditorLinkedNodes(document, catalog).document.nodes[1]!.templateRef?.revision,
+    ).toBe(1);
+    expect(() =>
+      compileWorkflowEditorDocument(document, { nodeTemplates: catalog, compositions: "opaque" }),
+    ).not.toThrow();
+    expect(planWorkflowEditorLinkedTemplateUpgrade(document, "instance", 2, catalog)).toEqual({
+      revision: 2,
+      removedEdgeIds: [],
+      changedPortIds: [inputId, source.outputs![0]!.id],
+      excessEdgeIds: ["feed-3", "another-drain"],
+    });
+    const upgraded = upgradeWorkflowEditorLinkedNode(document, "instance", 2, catalog);
+    expect(upgraded.edges).toEqual(document.edges);
+    expect(
+      validateWorkflowEditorDocument(upgraded, { policy: workflowEditorValidationPolicies.draft }),
+    ).toEqual([
+      expect.objectContaining({
+        code: "port-cardinality-max",
+        severity: "warning",
+        edgeId: "feed-3",
+      }),
+      expect.objectContaining({
+        code: "port-cardinality-max",
+        severity: "warning",
+        edgeId: "another-drain",
+      }),
+    ]);
+    expect(() =>
+      compileWorkflowEditorDocument(upgraded, { nodeTemplates: catalog, compositions: "opaque" }),
+    ).toThrow();
+    expect(repairWorkflowEditorDocument(upgraded).document.edges.map((edge) => edge.id)).toEqual([
+      "feed",
+      "drain",
+      "feed-2",
+    ]);
+  });
+
+  it.each(["inputs", "outputs"] as const)(
+    "pins a consumer when a revision raises the minimum for %s",
+    (side) => {
+      const originalSource =
+        side === "inputs"
+          ? {
+              ...source,
+              inputs: source.inputs!.map((port) =>
+                patchPort(port, {
+                  type: ts("string[]"),
+                  cardinality: { max: 2 },
+                }),
+              ),
+            }
+          : source;
+      const original = createWorkflowEditorSharedTemplateRevision(originalSource, [], {
+        templateId: "minimum",
+      });
+      const changed = createWorkflowEditorSharedTemplateRevision(
+        {
+          ...originalSource,
+          [side]: originalSource[side]!.map((port) =>
+            patchPort(port, {
+              cardinality: { ...port.cardinality, min: 2 },
+            }),
+          ),
+        },
+        [original],
+        { templateId: "minimum" },
+      );
+      const current = consumer(original, inputId);
+      expect(
+        resolveWorkflowEditorLinkedTemplate(original.shared!, [original, changed]),
+      ).toMatchObject({
+        revision: 1,
+        upgrade: { revision: 2 },
+      });
+      const upgraded = upgradeWorkflowEditorLinkedNode(current, "instance", 2, [original, changed]);
+      expect(upgraded.edges).toEqual(current.edges);
+      for (const compositions of ["opaque", "expand"] as const) {
+        expect(() => compileWorkflowEditorDocument(upgraded, { compositions })).toThrow(
+          /requires at least 2 connections/,
+        );
+      }
+    },
+  );
+
+  it("follows a revision with explicitly declared equivalent cardinality defaults", () => {
+    const revision = createWorkflowEditorSharedTemplateRevision(
+      {
+        ...source,
+        inputs: source.inputs!.map((port) => patchPort(port, { cardinality: { max: 1 } })),
+        outputs: source.outputs!.map((port) => patchPort(port, { cardinality: { min: 0 } })),
+      },
+      [r1],
+      { templateId: "normalize-file" },
+    );
+    expect(resolveWorkflowEditorLinkedTemplate(r1.shared!, [r1, revision])).toMatchObject({
+      revision: 2,
+    });
+  });
+
+  it.each([true, false])(
+    "considers the runner's default minimum when optional is %s",
+    (optional) => {
+      const earlier = {
+        ...source,
+        inputs: source.inputs!.map((port) => patchPort(port, { optional })),
+      };
+      const later = {
+        ...earlier,
+        inputs: earlier.inputs.map((port) => patchPort(port, { cardinality: { min: 0, max: 1 } })),
+      };
+      expect(areWorkflowEditorTemplateRevisionsCompatible(earlier, later)).toBe(optional);
+    },
+  );
 
   it("reports missing templates and revisions instead of rebinding by name", () => {
     const document = consumer(r1, inputId);
