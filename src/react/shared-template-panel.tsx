@@ -134,7 +134,10 @@ export function WorkflowSharedTemplatePanel<TNodeData extends Record<string, unk
                 ? ` Upgrading removes ${plan.removedEdgeIds.length} connection${plan.removedEdgeIds.length === 1 ? "" : "s"} (${plan.removedEdgeIds.join(", ")}).`
                 : ""}
               {plan.changedPortIds.length
-                ? ` Ports that change type: ${plan.changedPortIds.join(", ")}.`
+                ? ` Ports with changed contracts: ${plan.changedPortIds.join(", ")}.`
+                : ""}
+              {plan.excessEdgeIds?.length
+                ? ` Upgrading keeps these connections above the new limit: ${plan.excessEdgeIds.join(", ")}. Use Repair document to remove excess connections.`
                 : ""}
             </p>
             <Button

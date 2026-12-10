@@ -10,7 +10,12 @@ import {
   serializeCompiledWorkflow,
   type CompiledWorkflow,
 } from "./compiler";
-import type { WorkflowEditorDocument, WorkflowEditorNode } from "./core";
+import {
+  createWorkflowEditorSharedTemplateRevision,
+  type WorkflowEditorDocument,
+  type WorkflowEditorNode,
+} from "./core";
+import { buildWorkflowEditorDocumentFile, parseWorkflowEditorDocumentFile } from "./persistence";
 
 const number = { kind: "typescript", source: "number" } as const;
 const unary = (id: string, kind: string, x = 0): WorkflowEditorNode => ({
@@ -140,6 +145,51 @@ describe("composed node compilation modes (#19)", () => {
     );
   });
 
+  it("counts external input and output wires on a persisted nested linked wrapper", () => {
+    const source = composed("inner");
+    source.inputs![0]!.cardinality = { min: 1, max: 1 };
+    source.outputs![0]!.cardinality = { min: 2 };
+    const revision = createWorkflowEditorSharedTemplateRevision(source, [], {
+      templateId: "inner",
+    });
+    const nested = { ...source, templateRef: revision.shared };
+    const outer = composed("outer", nested);
+    outer.composition!.outputBoundaries[0] = {
+      wrapperPortId: "out",
+      nodeId: "inner",
+      portId: "out",
+    };
+    const document = documentWith(outer);
+    const persisted = parseWorkflowEditorDocumentFile(
+      JSON.stringify(buildWorkflowEditorDocumentFile(document)),
+    ).document;
+    const compile = (graph: WorkflowEditorDocument) =>
+      compileWorkflowEditorDocument(graph, { compositions: "expand", nodeTemplates: [revision] });
+
+    // The local step and the bridged drain meet the nested output minimum.
+    expect(compile(persisted).edges).toContainEqual(
+      link("drain", ["outer/inner/inc", "out"], ["end", "result"]),
+    );
+    expect(
+      codes(() =>
+        compile({
+          ...persisted,
+          edges: persisted.edges.filter((edge) => edge.id !== "feed"),
+        }),
+      ),
+    ).toEqual([["port-cardinality", "nodes.outer.composition.nodes.inner.inputs.in.cardinality"]]);
+    expect(
+      codes(() =>
+        compile({
+          ...persisted,
+          edges: persisted.edges.filter((edge) => edge.id !== "drain"),
+        }),
+      ),
+    ).toEqual([
+      ["port-cardinality", "nodes.outer.composition.nodes.inner.outputs.out.cardinality"],
+    ]);
+  });
+
   it("type-checks rewired connections against the inner ports", () => {
     const pair = composed();
     pair.composition!.nodes[0]!.inputs = [
@@ -151,6 +201,7 @@ describe("composed node compilation modes (#19)", () => {
   });
 
   it("expands composed nodes inside iteration bodies (#97)", () => {
+    const pair = composed();
     const loop: WorkflowEditorNode = {
       id: "loop",
       label: "Repeat",
@@ -171,7 +222,7 @@ describe("composed node compilation modes (#19)", () => {
       ],
       data: { iteration: { maxIterations: 4 } },
       composition: {
-        nodes: [composed()],
+        nodes: [pair],
         edges: [],
         inputBoundaries: [{ wrapperPortId: "state", nodeId: "pair", portId: "in" }],
         outputBoundaries: [{ wrapperPortId: "next", nodeId: "pair", portId: "out" }],
@@ -197,6 +248,8 @@ describe("composed node compilation modes (#19)", () => {
     expect(codes(() => compileWorkflowEditorDocument(document))).toEqual([
       ["composition-not-supported", "nodes.loop.composition.nodes.pair.composition"],
     ]);
+    pair.inputs![0]!.cardinality = { min: 1, max: 1 };
+    pair.outputs![0]!.cardinality = { min: 1 };
     const compiled = compileWorkflowEditorDocument(document, {
       compositions: "expand",
     }) as CompiledWorkflow & {
@@ -212,6 +265,11 @@ describe("composed node compilation modes (#19)", () => {
     expect(createCompiledWorkflowSourceMap(compiled).nodes["loop/pair/double"]?.path).toBe(
       "nodes.loop.composition.nodes.pair.composition.nodes.double",
     );
+    // An iteration feeds its state and captures its next value once per declared boundary.
+    pair.outputs![0]!.cardinality = { min: 2 };
+    expect(
+      codes(() => compileWorkflowEditorDocument(document, { compositions: "expand" })),
+    ).toEqual([["port-cardinality", "nodes.loop.composition.nodes.pair.outputs.out.cardinality"]]);
   });
 
   it("is deterministic and leaves the document untouched", () => {

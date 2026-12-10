@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Patch Changes
+
+- Shared-template revisions that change port cardinality require an explicit upgrade. The upgrade
+  preview identifies retained connections above the new maximum. Draft workflows keep those
+  connections until the user repairs the document.
+
 ### Minor Changes
 
 - Shared editor chrome (ui #105): the workbench moves to `@moritzbrantner/ui`'s editor toolbar, pane and inspector primitives.

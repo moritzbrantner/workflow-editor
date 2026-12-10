@@ -1,3 +1,9 @@
+import {
+  createWorkflowEditorPortConnectionCounter,
+  findWorkflowEditorPortMinViolations,
+  type BoundaryConnectionCount,
+  type WorkflowEditorPortMinViolation,
+} from "./core-cardinality";
 import { isWorkflowEditorIterationNode } from "./core-iteration";
 import type {
   WorkflowEditorCompositionBoundary,
@@ -24,9 +30,12 @@ export const workflowEditorExpandedEdgeFanOutSeparator = "#";
 
 type Endpoint = { nodeId: string; portId: string };
 
+type WrapperMinimum = { pathPrefix: string; violation: WorkflowEditorPortMinViolation };
+
 type ExpandedScope = {
   nodes: WorkflowEditorNode[];
   edges: WorkflowEditorEdge[];
+  wrapperMinimums: WrapperMinimum[];
   /** Where a connection into `endpoint` lands once composed nodes are inlined. */
   resolveInput: (endpoint: Endpoint) => Endpoint[];
   /** Where a connection out of `endpoint` starts once composed nodes are inlined. */
@@ -40,19 +49,73 @@ export function isWorkflowEditorComposedNode(node: WorkflowEditorNode<unknown>) 
 const prefixed = (prefix: string, id: string) =>
   `${prefix}${workflowEditorExpandedIdSeparator}${id}`;
 
+function firstOutputBoundaries(boundaries: readonly WorkflowEditorCompositionBoundary[]) {
+  const byPort = new Map<string, WorkflowEditorCompositionBoundary>();
+  for (const boundary of boundaries) {
+    if (!byPort.has(boundary.wrapperPortId)) byPort.set(boundary.wrapperPortId, boundary);
+  }
+  return byPort;
+}
+
+function boundaryConnections(
+  node: WorkflowEditorNode,
+  inputBoundaries: readonly WorkflowEditorCompositionBoundary[],
+  outputBoundaries: Iterable<WorkflowEditorCompositionBoundary>,
+  countConnections: ReturnType<typeof createWorkflowEditorPortConnectionCounter>,
+): BoundaryConnectionCount[] {
+  const iteration = isWorkflowEditorIterationNode(node);
+  const bridges: BoundaryConnectionCount[] = [];
+  for (const [direction, boundaries] of [
+    ["input", inputBoundaries],
+    ["output", outputBoundaries],
+  ] as const) {
+    for (const { wrapperPortId, nodeId, portId } of boundaries) {
+      // Iteration boundaries represent one body injection or capture per iteration.
+      const count = iteration ? 1 : countConnections(node.id, wrapperPortId, direction);
+      if (count > 0) bridges.push({ nodeId, portId, direction, count });
+    }
+  }
+  return bridges;
+}
+
 function expandScope(
   nodes: readonly WorkflowEditorNode[],
   edges: readonly WorkflowEditorEdge[],
+  pathPrefix = "",
+  bridges: readonly BoundaryConnectionCount[] = [],
 ): ExpandedScope {
   const expandedNodes: WorkflowEditorNode[] = [];
   const expandedEdges: WorkflowEditorEdge[] = [];
   const inputs = new Map<string, (portId: string) => Endpoint[]>();
   const outputs = new Map<string, (portId: string) => Endpoint | undefined>();
+  const countConnections = createWorkflowEditorPortConnectionCounter(edges, bridges);
+  const wrapperMinimums = findWorkflowEditorPortMinViolations(
+    { nodes: nodes.filter(isWorkflowEditorComposedNode), edges },
+    countConnections,
+  ).map((violation) => ({ pathPrefix, violation }));
 
   for (const node of nodes) {
     const composition = node.composition;
-    if (composition && isWorkflowEditorComposedNode(node)) {
-      const inner = expandScope(composition.nodes, composition.edges);
+    if (!composition) {
+      expandedNodes.push(node);
+      continue;
+    }
+    const outputBoundaries = firstOutputBoundaries(composition.outputBoundaries);
+    const inner = expandScope(
+      composition.nodes,
+      composition.edges,
+      `${pathPrefix}nodes.${node.id}.composition.`,
+      boundaryConnections(
+        node,
+        composition.inputBoundaries,
+        isWorkflowEditorIterationNode(node)
+          ? composition.outputBoundaries
+          : outputBoundaries.values(),
+        countConnections,
+      ),
+    );
+    wrapperMinimums.push(...inner.wrapperMinimums);
+    if (isWorkflowEditorComposedNode(node)) {
       const outer = (endpoint: Endpoint) => ({
         nodeId: prefixed(node.id, endpoint.nodeId),
         portId: endpoint.portId,
@@ -74,39 +137,31 @@ function expandScope(
           .flatMap((boundary) => inner.resolveInput(boundary).map(outer)),
       );
       outputs.set(node.id, (portId) => {
-        const boundary = composition.outputBoundaries.find(
-          (candidate) => candidate.wrapperPortId === portId,
-        );
+        const boundary = outputBoundaries.get(portId);
         return boundary ? outer(inner.resolveOutput(boundary)) : undefined;
       });
       continue;
     }
 
-    if (composition && isWorkflowEditorIterationNode(node)) {
-      // Iteration bodies keep their node; composed nodes inside them are inlined in the body.
-      const body = expandScope(composition.nodes, composition.edges);
-      const rewire = (
-        boundaries: WorkflowEditorCompositionBoundary[],
-        resolve: (endpoint: Endpoint) => Endpoint[],
-      ) =>
-        boundaries.flatMap((boundary) =>
-          resolve(boundary).map((endpoint) => ({ ...boundary, ...endpoint })),
-        );
-      expandedNodes.push({
-        ...node,
-        composition: {
-          nodes: body.nodes,
-          edges: body.edges,
-          inputBoundaries: rewire(composition.inputBoundaries, body.resolveInput),
-          outputBoundaries: rewire(composition.outputBoundaries, (endpoint) => [
-            body.resolveOutput(endpoint),
-          ]),
-        },
-      });
-      continue;
-    }
-
-    expandedNodes.push(node);
+    // Iteration bodies keep their node; composed nodes inside them are inlined in the body.
+    const rewire = (
+      boundaries: WorkflowEditorCompositionBoundary[],
+      resolve: (endpoint: Endpoint) => Endpoint[],
+    ) =>
+      boundaries.flatMap((boundary) =>
+        resolve(boundary).map((endpoint) => ({ ...boundary, ...endpoint })),
+      );
+    expandedNodes.push({
+      ...node,
+      composition: {
+        nodes: inner.nodes,
+        edges: inner.edges,
+        inputBoundaries: rewire(composition.inputBoundaries, inner.resolveInput),
+        outputBoundaries: rewire(composition.outputBoundaries, (endpoint) => [
+          inner.resolveOutput(endpoint),
+        ]),
+      },
+    });
   }
 
   const resolveInput = (endpoint: Endpoint) =>
@@ -130,7 +185,13 @@ function expandScope(
     });
   }
 
-  return { nodes: expandedNodes, edges: expandedEdges, resolveInput, resolveOutput };
+  return {
+    nodes: expandedNodes,
+    edges: expandedEdges,
+    wrapperMinimums,
+    resolveInput,
+    resolveOutput,
+  };
 }
 
 /**
@@ -141,13 +202,22 @@ function expandScope(
 export function expandWorkflowEditorCompositions<TNodeData, TEdgeData>(
   document: WorkflowEditorDocument<TNodeData, TEdgeData>,
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
+  return expandWorkflowEditorCompositionsForCompilation(document).document;
+}
+
+export function expandWorkflowEditorCompositionsForCompilation<TNodeData, TEdgeData>(
+  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
+): { document: WorkflowEditorDocument<TNodeData, TEdgeData>; wrapperMinimums: WrapperMinimum[] } {
   const nodes = document.nodes as unknown as WorkflowEditorNode[];
-  if (!nodes.some((node) => node.composition)) return document;
+  if (!nodes.some((node) => node.composition)) return { document, wrapperMinimums: [] };
   const expanded = expandScope(nodes, document.edges as unknown as WorkflowEditorEdge[]);
   return {
-    ...document,
-    nodes: expanded.nodes as unknown as WorkflowEditorDocument<TNodeData, TEdgeData>["nodes"],
-    edges: expanded.edges as unknown as WorkflowEditorDocument<TNodeData, TEdgeData>["edges"],
+    document: {
+      ...document,
+      nodes: expanded.nodes as unknown as WorkflowEditorDocument<TNodeData, TEdgeData>["nodes"],
+      edges: expanded.edges as unknown as WorkflowEditorDocument<TNodeData, TEdgeData>["edges"],
+    },
+    wrapperMinimums: expanded.wrapperMinimums,
   };
 }
 

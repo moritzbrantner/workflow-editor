@@ -74,6 +74,11 @@ export function resolveWorkflowEditorPortMax(
   return direction === "input" ? 1 : undefined;
 }
 
+/** Declared minimum connection count enforced by compilation. */
+export function resolveWorkflowEditorPortMin(port: WorkflowEditorPort): number {
+  return bound(port.cardinality?.min) ?? 0;
+}
+
 /** An input that accepts more than one connection and therefore carries an array type `T[]`. */
 export function isWorkflowEditorMultiSourceInput(
   port: WorkflowEditorPort,
@@ -186,20 +191,43 @@ export function findWorkflowEditorExcessConnections(document: {
   return excess;
 }
 
-/** Ports with fewer connections than their declared `min` (an execution-readiness concern). */
-export function findWorkflowEditorPortMinViolations(document: {
-  nodes: readonly CardinalityNode[];
-  edges: readonly CardinalityEdge[];
-}): WorkflowEditorPortMinViolation[] {
+export type BoundaryConnectionCount = {
+  nodeId: string;
+  portId: string;
+  direction: WorkflowEditorPortDirection;
+  count: number;
+};
+
+export function createWorkflowEditorPortConnectionCounter(
+  edges: readonly CardinalityEdge[],
+  bridges: readonly BoundaryConnectionCount[] = [],
+) {
   const counts = new Map<string, number>();
-  for (const edge of document.edges) {
-    for (const key of [
-      JSON.stringify([edge.targetNodeId, edge.targetPortId, "input"]),
-      JSON.stringify([edge.sourceNodeId, edge.sourcePortId, "output"]),
-    ]) {
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
+  const add = (
+    nodeId: string,
+    portId: string,
+    direction: WorkflowEditorPortDirection,
+    count: number,
+  ) => {
+    const key = JSON.stringify([nodeId, portId, direction]);
+    counts.set(key, (counts.get(key) ?? 0) + count);
+  };
+  for (const edge of edges) {
+    add(edge.targetNodeId, edge.targetPortId, "input", 1);
+    add(edge.sourceNodeId, edge.sourcePortId, "output", 1);
   }
+  for (const bridge of bridges) {
+    add(bridge.nodeId, bridge.portId, bridge.direction, bridge.count);
+  }
+  return (nodeId: string, portId: string, direction: WorkflowEditorPortDirection) =>
+    counts.get(JSON.stringify([nodeId, portId, direction])) ?? 0;
+}
+
+/** Ports with fewer connections than their declared `min` (an execution-readiness concern). */
+export function findWorkflowEditorPortMinViolations(
+  document: { nodes: readonly CardinalityNode[]; edges: readonly CardinalityEdge[] },
+  countConnections = createWorkflowEditorPortConnectionCounter(document.edges),
+): WorkflowEditorPortMinViolation[] {
   const violations: WorkflowEditorPortMinViolation[] = [];
   for (const node of document.nodes) {
     for (const [direction, ports] of [
@@ -207,8 +235,8 @@ export function findWorkflowEditorPortMinViolations(document: {
       ["output", node.outputs ?? []],
     ] as const) {
       for (const port of ports) {
-        const min = bound(port.cardinality?.min) ?? 0;
-        const connectionCount = counts.get(JSON.stringify([node.id, port.id, direction])) ?? 0;
+        const min = resolveWorkflowEditorPortMin(port);
+        const connectionCount = countConnections(node.id, port.id, direction);
         if (min > 0 && connectionCount < min) {
           violations.push({
             nodeId: node.id,

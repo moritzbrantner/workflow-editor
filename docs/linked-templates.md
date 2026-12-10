@@ -19,14 +19,16 @@ composition:
 
 - `resolveWorkflowEditorLinkedNodes(document, catalog)` re-resolves every linked node.
   - A newer revision with the same port contract is **compatible** and takes effect automatically.
-    The contract is the same port ids, TypeScript types and optional flags; internal subgraph,
-    label and data changes don't count.
+    The contract includes port IDs, TypeScript types, optional flags, and effective connection
+    bounds. Changes confined to the internal subgraph, label or data remain compatible.
   - An incompatible revision never applies by itself: the node stays on its last compatible
     revision, and `resolveWorkflowEditorLinkedTemplate` reports the newer revision as `upgrade`.
   - A missing template or revision is reported as `missing-linked-template` or
     `missing-linked-template-revision`. Nothing is rebound by name.
 - `planWorkflowEditorLinkedTemplateUpgrade` lists the connections an explicit upgrade would remove
-  and the ports whose type changes. `upgradeWorkflowEditorLinkedNode` applies the upgrade.
+  and the ports whose contracts change. It also lists retained connections that would exceed the
+  new maximum. `upgradeWorkflowEditorLinkedNode` applies the upgrade. Draft validation keeps
+  excess connections as warnings, and **Repair document** removes them in document order.
 - `detachWorkflowEditorLinkedNode` keeps the currently resolved subgraph as an ordinary local
   composed node, which no longer follows the catalog.
 - `listWorkflowEditorLinkedInstances(documents, templateId, catalog)` shows which documents link a
