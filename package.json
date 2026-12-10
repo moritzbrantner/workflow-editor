@@ -61,9 +61,9 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#e5caeb72dce9ef74960f63602f94ee81781c64fe",
-    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#cd7d4f25ec1ed8e3572d65cfd379a07511452c15",
-    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#c1654b588267ba4aaa329e310f17dc74a21fe5b6",
+    "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#75d799a468e6990196ecc3db107a6faaa5e39456",
+    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#0b773b4da5cdb67b9541862401abf6de7610bb85",
+    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#a5a7be0c043a3bfd97d070d6c25682ddff4f6b49",
     "lucide-react": "^1.17.0",
     "typescript": "6.0.3"
   },
@@ -71,8 +71,8 @@
     "@axe-core/playwright": "4.14.1",
     "@microsoft/api-extractor": "7.60.2",
     "@playwright/test": "1.65.1",
-    "@storybook/addon-docs": "10.6.9",
-    "@storybook/react-vite": "10.6.9",
+    "@storybook/addon-docs": "10.6.10",
+    "@storybook/react-vite": "10.6.10",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/react": "16.3.3",
     "@types/node": "24.19.4",
@@ -80,16 +80,16 @@
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "4.1.12",
     "jsdom": "26.1.0",
-    "mobile-analysis": "git+https://github.com/moritzbrantner/mobile-analysis.git#751e8310e19463db23744926ffada4e03b53590f",
+    "mobile-analysis": "git+https://github.com/moritzbrantner/mobile-analysis.git#b90bb1255edfe7d553a084adfbbdc78396e0b844",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "storybook": "10.6.9",
+    "storybook": "10.6.10",
     "tailwindcss": "4.3.5",
     "tsd": "0.33.0",
     "tsup": "8.5.1",
-    "vite": "8.4.0",
+    "vite": "8.4.1",
     "vitest": "4.1.12",
     "xstate": "5.33.4"
   },
@@ -121,7 +121,7 @@
     "check-types": "tsc --noEmit",
     "check-types:tests": "tsc --noEmit -p tsconfig.test.json",
     "api:extract": "bun run build && api-extractor run --local",
-    "api:check": "bun run build && api-extractor run",
+    "api:check": "bun run build && bun scripts/check-api-report.mjs",
     "types:public": "bun run build && node scripts/run-public-types.mjs",
     "coverage:check": "$(dirname $(command -v npm))/node node_modules/vitest/vitest.mjs run --coverage",
     "pack:check": "bun pm pack --dry-run",
@@ -145,6 +145,6 @@
     "mobile-analysis"
   ],
   "overrides": {
-    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#c1654b588267ba4aaa329e310f17dc74a21fe5b6"
+    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#a5a7be0c043a3bfd97d070d6c25682ddff4f6b49"
   }
 }
