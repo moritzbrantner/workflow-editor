@@ -293,6 +293,61 @@ export function createWorkflowWorkbenchInsertedSelection(result: {
   };
 }
 
+const palettePlacementGap = 24;
+
+function findImplicitTemplatePosition(
+  nodes: readonly WorkflowEditorNode<unknown>[],
+  node: WorkflowEditorNode<unknown>,
+): WorkflowEditorPoint {
+  const { width, height } = getWorkflowEditorRenderedNodeSize(node);
+  const origin = { x: node.x, y: node.y };
+  // Expand each node into the range of top-left positions that would leave too little room.
+  const obstacles = nodes.map((existing) => {
+    const size = getWorkflowEditorRenderedNodeSize(existing);
+    return {
+      left: existing.x - width - palettePlacementGap,
+      right: existing.x + size.width + palettePlacementGap,
+      top: existing.y - height - palettePlacementGap,
+      bottom: existing.y + size.height + palettePlacementGap,
+    };
+  });
+  if (
+    !obstacles.some(
+      ({ left, right, top, bottom }) =>
+        origin.x > left && origin.x < right && origin.y > top && origin.y < bottom,
+    )
+  ) {
+    return origin;
+  }
+
+  obstacles.sort((a, b) => a.top - b.top);
+  const columns = new Set([origin.x, ...obstacles.flatMap(({ left, right }) => [left, right])]);
+  let best = origin;
+  let bestDistance = Infinity;
+  // A closest free point is either aligned with the origin or against an obstacle edge.
+  // Sweep up and down at each candidate column to find the nearest free row.
+  for (const x of columns) {
+    if (Math.abs(x - origin.x) >= bestDistance) continue;
+    const blockers = obstacles.filter(({ left, right }) => x > left && x < right);
+    let below = origin.y;
+    for (const { top, bottom } of blockers) {
+      if (below > top && below < bottom) below = bottom;
+    }
+    let above = origin.y;
+    for (const { top, bottom } of blockers.reverse()) {
+      if (above > top && above < bottom) above = top;
+    }
+    for (const y of [above, below]) {
+      const distance = Math.hypot(x - origin.x, y - origin.y);
+      if (distance < bestDistance) {
+        best = { x, y };
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 /** Builds the node a palette template creates; only the canvas drop centers it on the pointer. */
 export function createWorkflowWorkbenchTemplateNode<
   TNodeData extends Record<string, unknown>,
@@ -346,6 +401,10 @@ export function createWorkflowWorkbenchTemplateNode<
   }
   if (!Number.isFinite(node.y)) {
     node.y = 120 + nodes.length * 28;
+  }
+
+  if (position === undefined) {
+    Object.assign(node, findImplicitTemplatePosition(nodes, node));
   }
 
   return { id, node };
