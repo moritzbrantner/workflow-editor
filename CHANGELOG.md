@@ -126,6 +126,8 @@
 
 ### Patch Changes
 
+- Adding a node by clicking a palette entry now leaves space around existing cards. Dragging a node from the palette still places it at the drop point.
+
 - Mobile Pages workbench (#35): tapping the canvas closes the open Nodes, Actions or Info sheet again. A Playwright mobile check now covers the one-row document bar, the canvas height, one sheet at a time, the arrange/group/delete/nested-workflow actions, and panning behind closed sheets.
 - Nested iterations must feed their required inputs (#97):
   - Compilation reports `iteration-input-unconnected` for an inner `control.iterate` whose `state` or invariant inputs have no body edge or boundary.

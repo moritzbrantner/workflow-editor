@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { getWorkflowNodeSize } from "./react/workflow-node";
+import { getWorkflowEditorRenderedNodeSize } from "./react-snap";
 import {
   selectionStateToSingleSelection,
   toggleWorkflowEditorSelectionItem,
@@ -31,6 +32,7 @@ import {
   useWorkflowWorkbenchController,
   workflowEditorJsonNodeTemplates,
   type WorkflowEditorDocument,
+  type WorkflowEditorNode,
   type WorkflowEditorSelectionState,
   type WorkflowEditorTypeDefinition,
 } from "@moritzbrantner/workflow-editor";
@@ -76,11 +78,13 @@ function StatefulWorkbench({
   initialSelection = { nodeIds: [], edgeIds: [] },
   readOnly = false,
   documentReferences,
+  nodeTemplates,
 }: {
   initialDocument?: WorkflowEditorDocument;
   initialSelection?: WorkflowEditorSelectionState;
   readOnly?: boolean;
   documentReferences?: Array<{ id: string; name: string }>;
+  nodeTemplates?: React.ComponentProps<typeof WorkflowWorkbench>["nodeTemplates"];
 }) {
   const [currentDocument, setCurrentDocument] = useState(initialDocument);
   const [selection, setSelection] = useState(initialSelection);
@@ -93,6 +97,7 @@ function StatefulWorkbench({
         selectedEdgeIds={selection.edgeIds}
         selectedGroupIds={selection.groupIds}
         readOnly={readOnly}
+        nodeTemplates={nodeTemplates}
         documentReferences={documentReferences}
         onDocumentChange={setCurrentDocument}
         onSelectionStateChange={setSelection}
@@ -100,6 +105,17 @@ function StatefulWorkbench({
       <pre data-testid="stateful-document-json">{JSON.stringify(currentDocument)}</pre>
       <pre data-testid="stateful-selection-json">{JSON.stringify(selection)}</pre>
     </>
+  );
+}
+
+function nodesOverlap(left: WorkflowEditorNode, right: WorkflowEditorNode) {
+  const leftSize = getWorkflowEditorRenderedNodeSize(left);
+  const rightSize = getWorkflowEditorRenderedNodeSize(right);
+  return (
+    left.x < right.x + rightSize.width &&
+    right.x < left.x + leftSize.width &&
+    left.y < right.y + rightSize.height &&
+    right.y < left.y + leftSize.height
   );
 }
 
@@ -1741,20 +1757,37 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
         toJSON: () => {},
       }) as DOMRect;
 
-    fireEvent.drop(surface, {
+    const drop = new MouseEvent("drop", {
+      bubbles: true,
+      cancelable: true,
       clientX: 210,
       clientY: 220,
-      dataTransfer: {
+    });
+    Object.defineProperty(drop, "dataTransfer", {
+      value: {
         types: ["application/x-workflow-editor-node-template"],
         getData: (type: string) =>
           type === "application/x-workflow-editor-node-template" ? "decision" : "",
         dropEffect: "none",
       },
     });
+    fireEvent(surface, drop);
 
+    const size = getWorkflowEditorRenderedNodeSize({
+      id: "decision",
+      label: "Decision",
+      x: 0,
+      y: 0,
+    });
     expect(handleDocumentChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        nodes: expect.arrayContaining([expect.objectContaining({ id: "decision" })]),
+        nodes: expect.arrayContaining([
+          expect.objectContaining({
+            id: "decision",
+            x: Math.round(200 - size.width / 2),
+            y: Math.round(200 - size.height / 2),
+          }),
+        ]),
       }),
     );
 
@@ -1764,6 +1797,112 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     expect(handleDocumentChange).toHaveBeenCalledWith(
       expect.objectContaining({ viewport: { x: -12, y: 0, zoom: 1 } }),
     );
+  });
+
+  test("adds repeated palette clicks near the initial house graph without covering its nodes", () => {
+    const initialDocument: WorkflowEditorDocument = {
+      nodes: [
+        {
+          id: "roof",
+          label: "Roof material",
+          x: 45,
+          y: 85,
+          outputs: [{ id: "roof", type: { kind: "string" } }],
+        },
+        {
+          id: "attachment",
+          label: "Side attachment",
+          x: 45,
+          y: 290,
+          outputs: [{ id: "attachment", type: { kind: "string" } }],
+        },
+        {
+          id: "layout",
+          label: "Layout seed",
+          x: 45,
+          y: 495,
+          outputs: [{ id: "layout", type: { kind: "number" } }],
+        },
+        {
+          id: "house",
+          label: "Plan an Outpost house",
+          x: 435,
+          y: 220,
+          inputs: ["roof", "attachment", "layout", "paint"].map((id) => ({
+            id,
+            type: { kind: "string" },
+          })),
+        },
+        {
+          id: "model",
+          label: "Build the house model",
+          x: 825,
+          y: 220,
+          inputs: [{ id: "plan", type: { kind: "string" } }],
+        },
+      ],
+      edges: [],
+    };
+    render(
+      <StatefulWorkbench
+        initialDocument={initialDocument}
+        nodeTemplates={[
+          {
+            id: "paint",
+            label: "Plank paint",
+            outputs: [{ id: "paint", type: { kind: "string" } }],
+          },
+        ]}
+      />,
+    );
+
+    const graphBottom = Math.max(
+      ...initialDocument.nodes.map(
+        (node) => node.y + getWorkflowEditorRenderedNodeSize(node).height,
+      ),
+    );
+    for (const id of ["paint", "paint-2"]) {
+      const palette = globalThis.document.querySelector<HTMLElement>(
+        '[data-slot="workflow-palette-overlay"]',
+      )!;
+      fireEvent.click(within(palette).getByRole("button", { name: "Plank paint", exact: true }));
+      const { nodes } = readStatefulDocument();
+      const added = nodes.find((node) => node.id === id)!;
+      expect(nodes.filter((node) => node.id !== id).some((node) => nodesOverlap(added, node))).toBe(
+        false,
+      );
+      expect(added.y).toBeLessThan(graphBottom);
+    }
+  });
+
+  test("implicit palette placement uses actual sizes for wide and tall nodes", () => {
+    const tallNode: WorkflowEditorNode = {
+      id: "tall",
+      label: "Tall input list",
+      x: 530,
+      y: -290,
+      inputs: Array.from({ length: 10 }, (_, index) => ({
+        id: `input-${index}`,
+        type: { kind: "string" },
+      })),
+    };
+    const wideNode = workflowEditorJsonNodeTemplates.find(
+      (template) => template.kind === "json.object",
+    )!;
+    render(
+      <StatefulWorkbench
+        initialDocument={{ nodes: [tallNode], edges: [] }}
+        nodeTemplates={[wideNode]}
+      />,
+    );
+    const palette = globalThis.document.querySelector<HTMLElement>(
+      '[data-slot="workflow-palette-overlay"]',
+    )!;
+    fireEvent.click(within(palette).getByRole("button", { name: "Object", exact: true }));
+    const added = readStatefulDocument().nodes.find((node) => node.kind === "json.object")!;
+    expect(getWorkflowEditorRenderedNodeSize(added).width).toBeGreaterThan(310);
+    expect(nodesOverlap(added, tallNode)).toBe(false);
+    expect(added.y).toBe(148);
   });
 
   test("deduplicates palette template ids when adding repeated nodes", () => {
