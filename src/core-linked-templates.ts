@@ -1,4 +1,11 @@
 import {
+  findWorkflowEditorExcessConnections,
+  isWorkflowEditorMultiSourceInput,
+  resolveWorkflowEditorPortMax,
+  resolveWorkflowEditorPortMin,
+  type WorkflowEditorPortDirection,
+} from "./core-cardinality";
+import {
   extractWorkflowEditorTypeDeclarations,
   mergeWorkflowEditorTypeDeclarations,
   workflowEditorTemplateTypeSources,
@@ -93,23 +100,47 @@ export function isWorkflowEditorPaletteTemplate<TData>(
   );
 }
 
-function portContract(port: WorkflowEditorPort) {
-  return `${port.id}${port.optional ? "?" : ""}:${workflowEditorPortTypeSource(port.type)}`;
+function portContract(
+  port: WorkflowEditorPort,
+  direction: WorkflowEditorPortDirection,
+  node: Pick<WorkflowEditorNodeTemplate<unknown>, "kind">,
+) {
+  // For a required input without a default, the runner treats an explicit zero differently
+  // from an omitted minimum, even though neither imposes a compile-time connection minimum.
+  const acceptsMissingRequiredInput =
+    direction === "input" &&
+    !port.optional &&
+    port.defaultValue === undefined &&
+    port.cardinality?.min === 0;
+  return JSON.stringify([
+    port.id,
+    Boolean(port.optional),
+    workflowEditorPortTypeSource(port.type),
+    resolveWorkflowEditorPortMin(port),
+    resolveWorkflowEditorPortMax(port, direction, node),
+    direction === "input" && isWorkflowEditorMultiSourceInput(port, node),
+    acceptsMissingRequiredInput,
+  ]);
 }
 
-function contract(ports: readonly WorkflowEditorPort[] | undefined) {
-  return (ports ?? []).map(portContract).sort().join("|");
+function contract(node: TemplatePorts, direction: WorkflowEditorPortDirection) {
+  const ports = direction === "input" ? node.inputs : node.outputs;
+  return JSON.stringify((ports ?? []).map((port) => portContract(port, direction, node)).sort());
 }
+
+type TemplatePorts = Pick<WorkflowEditorNodeTemplate<unknown>, "kind" | "inputs" | "outputs">;
 
 /**
- * Compatible revisions keep the port contract: the same port ids, TypeScript types and optional
- * flags on both sides. Internal subgraph, label and data changes are compatible.
+ * Compatible revisions keep port ids, TypeScript types, optional flags and connection bounds.
+ * Internal subgraph, label and data changes are compatible.
  */
 export function areWorkflowEditorTemplateRevisionsCompatible(
-  a: Pick<WorkflowEditorNodeTemplate<unknown>, "inputs" | "outputs">,
-  b: Pick<WorkflowEditorNodeTemplate<unknown>, "inputs" | "outputs">,
+  a: Pick<WorkflowEditorNodeTemplate<unknown>, "kind" | "inputs" | "outputs">,
+  b: Pick<WorkflowEditorNodeTemplate<unknown>, "kind" | "inputs" | "outputs">,
 ) {
-  return contract(a.inputs) === contract(b.inputs) && contract(a.outputs) === contract(b.outputs);
+  return (
+    contract(a, "input") === contract(b, "input") && contract(a, "output") === contract(b, "output")
+  );
 }
 
 export function resolveWorkflowEditorLinkedTemplate<TData>(
@@ -210,8 +241,10 @@ export type WorkflowEditorLinkedTemplateUpgradePlan = {
   revision: number;
   /** Connections whose port no longer exists on the target revision; upgrading removes them. */
   removedEdgeIds: string[];
-  /** Ports kept by id whose type or optional flag changes. */
+  /** Ports kept by id whose type, optional flag or cardinality changes. */
   changedPortIds: string[];
+  /** Connections kept by the upgrade which now exceed a port's maximum. */
+  excessEdgeIds?: string[];
 };
 
 /** What an explicit upgrade of `nodeId` to `revision` would change, before applying it. */
@@ -237,17 +270,44 @@ export function planWorkflowEditorLinkedTemplateUpgrade<TNodeData, TEdgeData>(
         (edge.sourceNodeId === nodeId && !outputIds.has(edge.sourcePortId ?? "")),
     )
     .map((edge) => edge.id);
-  const changedPortIds = [
-    ...(node.inputs ?? []).flatMap((port) => {
-      const next = target.inputs?.find((candidate) => candidate.id === port.id);
-      return next && portContract(next) !== portContract(port) ? [port.id] : [];
-    }),
-    ...(node.outputs ?? []).flatMap((port) => {
-      const next = target.outputs?.find((candidate) => candidate.id === port.id);
-      return next && portContract(next) !== portContract(port) ? [port.id] : [];
-    }),
-  ];
-  return { revision, removedEdgeIds, changedPortIds };
+  const current =
+    resolveWorkflowEditorLinkedTemplate(node.templateRef!, templates)?.template ?? node;
+  const changedPortIds: string[] = [];
+  for (const [direction, key] of [
+    ["input", "inputs"],
+    ["output", "outputs"],
+  ] as const) {
+    for (const port of current[key] ?? []) {
+      const next = target[key]?.find((candidate) => candidate.id === port.id);
+      if (
+        next &&
+        portContract(port, direction, current) !== portContract(next, direction, target)
+      ) {
+        changedPortIds.push(port.id);
+      }
+    }
+  }
+
+  const removed = new Set(removedEdgeIds);
+  const remaining = document.edges.filter((edge) => !removed.has(edge.id));
+  const existingExcess = new Set(
+    findWorkflowEditorExcessConnections({
+      nodes: [{ id: nodeId, kind: current.kind, inputs: current.inputs, outputs: current.outputs }],
+      edges: remaining,
+    }).map((edge) => edge.edgeId),
+  );
+  const excessEdgeIds = findWorkflowEditorExcessConnections({
+    nodes: [linkedNodeFromTemplate(node, target)],
+    edges: remaining,
+  })
+    .filter((edge) => !existingExcess.has(edge.edgeId))
+    .map((edge) => edge.edgeId);
+  return {
+    revision,
+    removedEdgeIds,
+    changedPortIds,
+    ...(excessEdgeIds.length ? { excessEdgeIds } : {}),
+  };
 }
 
 /** Explicitly moves a linked node to `revision`, removing connections to ports it no longer has. */
