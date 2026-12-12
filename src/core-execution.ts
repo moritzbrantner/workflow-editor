@@ -48,9 +48,56 @@ export type WorkflowExecutionEdgeSnapshot = {
   summary?: string;
 };
 
+/**
+ * A file a connected host retained from a run (Decision Atlas 5.15, #102): JSON-safe metadata
+ * and provenance only. The bytes stay with the host (Workflow Runner moves them, Workflow
+ * Engine/host keeps the reference) and are read on demand through the host's artifact access.
+ */
+export type WorkflowExecutionArtifact = {
+  kind: "artifact";
+  /** Host identity of the retained artifact, used to read its bytes through the host. */
+  artifactId: string;
+  mediaType: string;
+  byteLength: number;
+  /** Lowercase hex SHA-256 of the bytes, when the host recorded one. */
+  sha256?: string;
+  /** Suggested file name for downloads. */
+  name?: string;
+  provenance: WorkflowExecutionArtifactProvenance;
+};
+
+/** Where an artifact came from: the run, the producing node and port, and the workflow version. */
+export type WorkflowExecutionArtifactProvenance = {
+  runId: string;
+  nodeId: string;
+  portId: string;
+  attempt?: number;
+  workflowId?: string;
+  workflowVersion?: number;
+  workflowDigest?: string;
+  /** ISO 8601 timestamp. */
+  producedAt?: string;
+  /** Produced by a mock operation in an isolated test run (Decision Atlas 5.17), not real work. */
+  simulated?: boolean;
+};
+
+/**
+ * Whether a run's results come from real execution or from an isolated test with mocked external
+ * operations (Decision Atlas 5.17). Simulated results are always labelled as such.
+ */
+export type WorkflowExecutionEvidence = "real" | "simulated";
+
 export type WorkflowExecutionSnapshot = {
   /** Host identifier of the workflow run. */
   runId: string;
+  /** Labels results as real or simulated. Without it the editor makes no claim either way. */
+  evidence?: WorkflowExecutionEvidence;
+  /**
+   * The run's JSON-safe named output values, keyed by output id (the `control.end` input port
+   * ids), for example a Workflow Engine run record's `output`. File outputs appear as
+   * `WorkflowExecutionArtifact` references, never as bytes.
+   */
+  outputs?: Readonly<Record<string, unknown>>;
   /** Overall run state, using the same vocabulary as node states. */
   state?: WorkflowExecutionNodeState;
   /** `historical` marks a finished run being inspected; the editor shows it as read-only evidence. */

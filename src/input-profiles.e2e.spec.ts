@@ -65,6 +65,9 @@ test("saves, switches and reloads named input profiles on the data pipeline", as
   await exportDate.fill("2026-01-01");
   await currency.fill("USD");
   await inputs.getByLabel("Profile name").fill("Backfill");
+  // Park the pointer: after the first save it can rest on the edge of the re-rendered button, whose
+  // hover motion then never settles.
+  await page.mouse.move(0, 0);
   await inputs.getByRole("button", { name: "Save profile" }).click();
 
   await inputs.getByLabel("Input profile").selectOption({ label: "Daily" });

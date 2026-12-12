@@ -61,7 +61,8 @@ export function formatWorkflowEditorPortPayload(payload: WorkflowEditorPortPaylo
   return payload.mediaType ? `${payload.mode} · ${payload.mediaType}` : payload.mode;
 }
 
-function mediaTypesMatch(left: string, right: string): boolean {
+/** Media types match when equal, or when either side is a `type/*` wildcard of the same type. */
+export function mediaTypesMatch(left: string, right: string): boolean {
   const [leftType, leftSubtype] = normalizeMediaType(left);
   const [rightType, rightSubtype] = normalizeMediaType(right);
   return (

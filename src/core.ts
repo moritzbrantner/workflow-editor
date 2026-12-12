@@ -276,6 +276,19 @@ export {
   type WorkflowEditorInputProfile,
 } from "./core-workflow-inputs";
 export {
+  addWorkflowEditorOutput,
+  getWorkflowEditorOutputDeclarations,
+  getWorkflowEditorOutputResults,
+  isWorkflowExecutionArtifact,
+  readWorkflowExecutionArtifact,
+  removeWorkflowEditorOutput,
+  validateWorkflowEditorOutputDraft,
+  type WorkflowEditorOutputDeclaration,
+  type WorkflowEditorOutputResult,
+  type WorkflowEditorValueTypeCheck,
+  type WorkflowExecutionArtifactReader,
+} from "./core-workflow-outputs";
+export {
   getWorkflowEditorWorkflowInterface,
   syncWorkflowEditorReferenceInterface,
   workflowEditorReferenceMatchesInterface,
@@ -335,6 +348,9 @@ export {
   type WorkflowExecutionEdgeState,
   type WorkflowExecutionNodeSnapshot,
   type WorkflowExecutionNodeState,
+  type WorkflowExecutionArtifact,
+  type WorkflowExecutionArtifactProvenance,
+  type WorkflowExecutionEvidence,
   type WorkflowExecutionPresentation,
   type WorkflowExecutionSnapshot,
 } from "./core-execution";

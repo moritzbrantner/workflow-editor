@@ -128,6 +128,7 @@ export function WorkflowWorkbench<
   inspectorFieldRenderers,
   triggerActivation,
   inputProfiles,
+  artifactAccess,
   humanTasks,
   sharedTemplates,
   typeDefinitions,
@@ -450,6 +451,7 @@ export function WorkflowWorkbench<
     ...(inspectorFieldRenderers ? { inspectorFieldRenderers } : {}),
     ...(triggerActivation ? { triggerActivation } : {}),
     ...(inputProfiles ? { inputProfiles } : {}),
+    ...(artifactAccess ? { artifactAccess } : {}),
     ...(sharedTemplates
       ? {
           sharedTemplates: {
