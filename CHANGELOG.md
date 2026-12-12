@@ -10,6 +10,12 @@
 
 ### Minor Changes
 
+- Workflow triggers, continued (#91, Decision Atlas 5.11, 5.12, 5.17 and 5.23):
+  - **External events.** A new `event` trigger type has `source`, `event` and an optional `filter`. The Triggers panel offers **File arrival** (`file` / `created` with a path pattern) and **Repository event** (`repository` / `push` with a ref), alongside Manual, Schedule and Webhook.
+  - **Input profiles.** A trigger can bind one of the library entry's named input profiles (`inputProfileId`). `validateWorkflowEditorTriggers(triggers, { document, inputProfiles, typeDefinitions })` reports unknown profiles, ill-typed profile values, and a schedule that leaves a required input unset.
+  - **Deployment descriptor.** `createWorkflowEditorTriggerDeployment(document, { inputProfiles })` builds the host-owned descriptor, `workflow-editor.trigger-deployment` v1. It pairs each trigger with a snapshot of its resolved input values, so a later profile edit never changes a deployed trigger. `toWorkflowEditorEngineTriggerInputs` throws for `event` triggers, which Workflow Engine cannot register, instead of dropping them.
+  - **Breaking: host interface.** `triggerActivation.activate` now receives `{ document, deployment }` instead of a trigger array, and may return trigger statuses. An optional `inspect({ document })` returns `WorkflowEditorTriggerStatus[]` (`active`, `inactive`, `unsupported` or `failed`, with run count and last run), which the panel shows for each trigger and updates with **Refresh status**.
+  - The panel states that Run and Test never activate triggers. Static Pages still reports that activation is unavailable.
 - Composed stop conditions and measurements (TECH-004, #96).
   - Iteration bodies build stop predicates from ordinary typed nodes and wire the boolean to `converged`.
   - The body's **Iteration boundaries** settings add and remove named measurements.

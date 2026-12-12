@@ -228,14 +228,20 @@ export {
   type WorkflowEditorNodeTemplateRegistryEntry,
 } from "./core-template-registry";
 export {
+  createWorkflowEditorTriggerDeployment,
   isWorkflowEditorCronExpression,
   normalizeWorkflowEditorTriggers,
   toWorkflowEditorEngineTriggerInputs,
   validateWorkflowEditorTriggers,
   type WorkflowEditorEngineTriggerInput,
   type WorkflowEditorTrigger,
+  type WorkflowEditorTriggerActivationRequest,
+  type WorkflowEditorTriggerBinding,
+  type WorkflowEditorTriggerDeployment,
   type WorkflowEditorTriggerDiagnostic,
+  type WorkflowEditorTriggerStatus,
   type WorkflowEditorTriggerType,
+  type WorkflowEditorTriggerValidationContext,
 } from "./core-triggers";
 import { normalizeWorkflowEditorTriggers } from "./core-triggers";
 export {
