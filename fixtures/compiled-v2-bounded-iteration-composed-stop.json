@@ -1,0 +1,408 @@
+{
+  "format": "@moritzbrantner/workflow/compiled",
+  "version": 2,
+  "nodes": [
+    {
+      "id": "initial-guess",
+      "label": "Initial guess",
+      "kind": "json.number",
+      "outputs": [
+        {
+          "id": "value",
+          "type": {
+            "kind": "number"
+          }
+        }
+      ],
+      "data": {
+        "value": 1,
+        "sourceName": "initialGuess"
+      }
+    },
+    {
+      "id": "target",
+      "label": "Target",
+      "kind": "json.number",
+      "outputs": [
+        {
+          "id": "value",
+          "type": {
+            "kind": "number"
+          }
+        }
+      ],
+      "data": {
+        "value": 2,
+        "sourceName": "target"
+      }
+    },
+    {
+      "id": "refine",
+      "label": "Refine square root",
+      "kind": "control.iterate",
+      "inputs": [
+        {
+          "id": "state",
+          "type": {
+            "kind": "typescript",
+            "source": "number"
+          }
+        },
+        {
+          "id": "target",
+          "type": {
+            "kind": "number"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "id": "result",
+          "type": {
+            "kind": "typescript",
+            "source": "{ status: \"converged\"; value: number; iterations: number; maxIterations: number; measurements: { residual: number } } | { status: \"limit-exhausted\"; value: number; iterations: number; maxIterations: number; measurements: { residual: number } }"
+          }
+        }
+      ],
+      "iteration": {
+        "maxIterations": 10,
+        "state": {
+          "inputPortId": "state",
+          "type": {
+            "kind": "typescript",
+            "source": "number"
+          }
+        },
+        "stop": {
+          "kind": "body-output",
+          "outputId": "converged"
+        },
+        "candidate": "latest-state",
+        "result": {
+          "outputPortId": "result",
+          "statuses": ["converged", "limit-exhausted"]
+        },
+        "body": {
+          "nodes": [
+            {
+              "id": "epsilon",
+              "label": "Epsilon",
+              "kind": "json.number",
+              "outputs": [
+                {
+                  "id": "value",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ],
+              "data": {
+                "value": 1e-12,
+                "sourceName": "epsilon"
+              }
+            },
+            {
+              "id": "newton-step",
+              "label": "Newton step",
+              "kind": "math.sqrt.newtonStep",
+              "inputs": [
+                {
+                  "id": "estimate",
+                  "type": {
+                    "kind": "number"
+                  }
+                },
+                {
+                  "id": "target",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "next",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "square",
+              "label": "Square",
+              "kind": "math.square",
+              "inputs": [
+                {
+                  "id": "value",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "squared",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "residual",
+              "label": "Absolute difference",
+              "kind": "math.absoluteDifference",
+              "inputs": [
+                {
+                  "id": "left",
+                  "type": {
+                    "kind": "number"
+                  }
+                },
+                {
+                  "id": "right",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "difference",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "below-epsilon",
+              "label": "Less than",
+              "kind": "math.compare.lessThan",
+              "inputs": [
+                {
+                  "id": "value",
+                  "type": {
+                    "kind": "number"
+                  }
+                },
+                {
+                  "id": "limit",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "result",
+                  "type": {
+                    "kind": "boolean"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "within-tolerance",
+              "label": "Within tolerance",
+              "kind": "math.compare.withinTolerance",
+              "inputs": [
+                {
+                  "id": "previous",
+                  "type": {
+                    "kind": "number"
+                  }
+                },
+                {
+                  "id": "next",
+                  "type": {
+                    "kind": "number"
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "converged",
+                  "type": {
+                    "kind": "boolean"
+                  }
+                }
+              ],
+              "data": {
+                "tolerance": 1e-9
+              }
+            },
+            {
+              "id": "both",
+              "label": "Both true",
+              "kind": "logic.and",
+              "inputs": [
+                {
+                  "id": "first",
+                  "type": {
+                    "kind": "boolean"
+                  }
+                },
+                {
+                  "id": "second",
+                  "type": {
+                    "kind": "boolean"
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "result",
+                  "type": {
+                    "kind": "boolean"
+                  }
+                }
+              ]
+            }
+          ],
+          "edges": [
+            {
+              "id": "below-epsilon:result->both:second",
+              "sourceNodeId": "below-epsilon",
+              "sourcePortId": "result",
+              "targetNodeId": "both",
+              "targetPortId": "second"
+            },
+            {
+              "id": "epsilon:value->below-epsilon:limit",
+              "sourceNodeId": "epsilon",
+              "sourcePortId": "value",
+              "targetNodeId": "below-epsilon",
+              "targetPortId": "limit"
+            },
+            {
+              "id": "newton-step:next->square:value",
+              "sourceNodeId": "newton-step",
+              "sourcePortId": "next",
+              "targetNodeId": "square",
+              "targetPortId": "value"
+            },
+            {
+              "id": "newton-step:next->within-tolerance:next",
+              "sourceNodeId": "newton-step",
+              "sourcePortId": "next",
+              "targetNodeId": "within-tolerance",
+              "targetPortId": "next"
+            },
+            {
+              "id": "residual:difference->below-epsilon:value",
+              "sourceNodeId": "residual",
+              "sourcePortId": "difference",
+              "targetNodeId": "below-epsilon",
+              "targetPortId": "value"
+            },
+            {
+              "id": "square:squared->residual:left",
+              "sourceNodeId": "square",
+              "sourcePortId": "squared",
+              "targetNodeId": "residual",
+              "targetPortId": "left"
+            },
+            {
+              "id": "within-tolerance:converged->both:first",
+              "sourceNodeId": "within-tolerance",
+              "sourcePortId": "converged",
+              "targetNodeId": "both",
+              "targetPortId": "first"
+            }
+          ],
+          "order": [
+            "epsilon",
+            "newton-step",
+            "square",
+            "residual",
+            "below-epsilon",
+            "within-tolerance",
+            "both"
+          ],
+          "inputs": [
+            {
+              "id": "state",
+              "nodeId": "newton-step",
+              "portId": "estimate"
+            },
+            {
+              "id": "state",
+              "nodeId": "within-tolerance",
+              "portId": "previous"
+            },
+            {
+              "id": "target",
+              "nodeId": "newton-step",
+              "portId": "target"
+            },
+            {
+              "id": "target",
+              "nodeId": "residual",
+              "portId": "right"
+            }
+          ],
+          "outputs": {
+            "next": {
+              "nodeId": "newton-step",
+              "portId": "next"
+            },
+            "converged": {
+              "nodeId": "both",
+              "portId": "result"
+            },
+            "measurements": [
+              {
+                "id": "residual",
+                "nodeId": "residual",
+                "portId": "difference",
+                "type": {
+                  "kind": "number"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "approximation",
+      "label": "Approximation",
+      "kind": "control.end",
+      "inputs": [
+        {
+          "id": "in",
+          "type": {
+            "kind": "typescript",
+            "source": "unknown"
+          }
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "initial-guess:value->refine:state",
+      "sourceNodeId": "initial-guess",
+      "sourcePortId": "value",
+      "targetNodeId": "refine",
+      "targetPortId": "state"
+    },
+    {
+      "id": "refine:result->approximation:in",
+      "sourceNodeId": "refine",
+      "sourcePortId": "result",
+      "targetNodeId": "approximation",
+      "targetPortId": "in"
+    },
+    {
+      "id": "target:value->refine:target",
+      "sourceNodeId": "target",
+      "sourcePortId": "value",
+      "targetNodeId": "refine",
+      "targetPortId": "target"
+    }
+  ],
+  "order": ["initial-guess", "target", "refine", "approximation"]
+}

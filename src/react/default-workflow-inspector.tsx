@@ -25,6 +25,7 @@ import {
   updateWorkflowEditorIterationStateType,
   validateWorkflowEditorIterationNode,
   workflowEditorIterationBound,
+  workflowEditorIterationMeasurements,
   workflowEditorPortTypeSource,
   readWorkflowEditorFieldValue,
   isWorkflowEditorReferenceDepth,
@@ -337,6 +338,12 @@ export function DefaultWorkflowInspector<
                       {
                         id: "stopCondition",
                         label: "Stop condition",
+                        type: "text" as const,
+                        readOnly: true,
+                      },
+                      {
+                        id: "measurements",
+                        label: "Measurements",
                         type: "text" as const,
                         readOnly: true,
                       },
@@ -726,6 +733,7 @@ const iterationFieldByCode: Record<WorkflowEditorIterationDiagnostic["code"], st
   "iteration-bound-invalid": "maxIterations",
   "iteration-state-type": "stateType",
   "iteration-stop-type": "stopCondition",
+  "iteration-measurement-type": "measurements",
   "iteration-body-missing": "stopCondition",
   "iteration-boundary-invalid": "stopCondition",
   "nested-iteration-not-supported": "stopCondition",
@@ -756,6 +764,13 @@ function describeWorkflowEditorIteration<TData>(
       stopCondition: converged
         ? `Body output ${converged.nodeId}.${converged.portId} (boolean)`
         : "None — stops only at the limit",
+      measurements:
+        workflowEditorIterationMeasurements(node)
+          .map(
+            (entry) =>
+              `${entry.id}: ${workflowEditorPortTypeSource(entry.type)} ← ${entry.nodeId}.${entry.portId}`,
+          )
+          .join(", ") || "None",
       resultContract: result ? workflowEditorPortTypeSource(result.type) : "",
     },
     validationMessages,

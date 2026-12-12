@@ -276,6 +276,12 @@ const domainTemplates = [
   },
 ] satisfies WorkflowEditorNodeTemplate<ExampleNodeData>[];
 
+/**
+ * The Newton √2 body (TECH-004). The stop predicate is composed from ordinary typed nodes:
+ * converged = (|next − previous| ≤ tolerance) AND (|next² − target| < epsilon). The residual
+ * |next² − target| is also exposed as the named numeric measurement `residual`. Pages compiles the
+ * body; a runner evaluates it.
+ */
 function newtonSquareRootBody(): WorkflowEditorNodeComposition<ExampleNodeData> {
   return {
     nodes: [
@@ -305,6 +311,64 @@ function newtonSquareRootBody(): WorkflowEditorNodeComposition<ExampleNodeData> 
         outputs: [{ id: "converged", label: "Converged", type: booleanType }],
         data: { tolerance: 1e-9 },
       },
+      {
+        id: "square",
+        label: "Square",
+        description: "squared = value × value",
+        kind: "math.square",
+        x: 260,
+        y: 200,
+        inputs: [{ id: "value", label: "Value", type: numberType }],
+        outputs: [{ id: "squared", label: "Squared", type: numberType }],
+      },
+      {
+        id: "residual",
+        label: "Absolute difference",
+        description: "difference = |left − right|",
+        kind: "math.absoluteDifference",
+        x: 520,
+        y: 200,
+        inputs: [
+          { id: "left", label: "Left", type: numberType },
+          { id: "right", label: "Right", type: numberType },
+        ],
+        outputs: [{ id: "difference", label: "Difference", type: numberType }],
+      },
+      {
+        ...defaultWorkflowEditorNodeTemplates.find((item) => item.kind === "json.number")!,
+        id: "epsilon",
+        label: "Epsilon",
+        x: 520,
+        y: 400,
+        minimized: false,
+        data: { value: 1e-12, sourceName: "epsilon" },
+      } as WorkflowEditorNode<ExampleNodeData>,
+      {
+        id: "below-epsilon",
+        label: "Less than",
+        description: "result = value < limit",
+        kind: "math.compare.lessThan",
+        x: 780,
+        y: 260,
+        inputs: [
+          { id: "value", label: "Value", type: numberType },
+          { id: "limit", label: "Limit", type: numberType },
+        ],
+        outputs: [{ id: "result", label: "Result", type: booleanType }],
+      },
+      {
+        id: "both",
+        label: "Both true",
+        description: "result = first AND second",
+        kind: "logic.and",
+        x: 1040,
+        y: 120,
+        inputs: [
+          { id: "first", label: "First", type: booleanType },
+          { id: "second", label: "Second", type: booleanType },
+        ],
+        outputs: [{ id: "result", label: "Result", type: booleanType }],
+      },
     ],
     edges: [
       {
@@ -314,15 +378,23 @@ function newtonSquareRootBody(): WorkflowEditorNodeComposition<ExampleNodeData> 
         targetNodeId: "within-tolerance",
         targetPortId: "next",
       },
+      edge("newton-step", "next", "square", "value"),
+      edge("square", "squared", "residual", "left"),
+      edge("residual", "difference", "below-epsilon", "value"),
+      edge("epsilon", "value", "below-epsilon", "limit"),
+      edge("within-tolerance", "converged", "both", "first"),
+      edge("below-epsilon", "result", "both", "second"),
     ],
     inputBoundaries: [
       { wrapperPortId: "state", nodeId: "newton-step", portId: "estimate" },
       { wrapperPortId: "state", nodeId: "within-tolerance", portId: "previous" },
       { wrapperPortId: "target", nodeId: "newton-step", portId: "target" },
+      { wrapperPortId: "target", nodeId: "residual", portId: "right" },
     ],
     outputBoundaries: [
       { wrapperPortId: "next", nodeId: "newton-step", portId: "next" },
-      { wrapperPortId: "converged", nodeId: "within-tolerance", portId: "converged" },
+      { wrapperPortId: "converged", nodeId: "both", portId: "result" },
+      { wrapperPortId: "residual", nodeId: "residual", portId: "difference" },
     ],
   };
 }
@@ -363,9 +435,15 @@ const {
   body: { nodes: [], edges: [], inputBoundaries: [], outputBoundaries: [] },
 });
 
-const [newtonStepNode, withinToleranceNode] = newtonSquareRootBody().nodes.map(
-  ({ id: _id, x: _x, y: _y, ...node }) => node,
-);
+// Ordinary body nodes of the Newton example, offered in the palette so authors can compose their
+// own stop predicates and measurements (TECH-004). Constants come from the JSON Number node.
+const newtonBodyTemplates: WorkflowEditorNodeTemplate<ExampleNodeData>[] = newtonSquareRootBody()
+  .nodes.filter((node) => node.kind !== "json.number")
+  .map(({ id, x: _x, y: _y, ...node }) => ({
+    ...node,
+    id: `template-${id}`,
+    category: node.kind?.startsWith("logic.") ? "Logic" : "Math",
+  }));
 
 const iterationTemplates: WorkflowEditorNodeTemplate<ExampleNodeData>[] = [
   {
@@ -382,16 +460,7 @@ const iterationTemplates: WorkflowEditorNodeTemplate<ExampleNodeData>[] = [
     description: "Repeats a body you build at most 10 times; open it with Open body.",
     category: "Control flow",
   },
-  {
-    ...newtonStepNode!,
-    id: "template-newton-step",
-    category: "Math",
-  },
-  {
-    ...withinToleranceNode!,
-    id: "template-within-tolerance",
-    category: "Math",
-  },
+  ...newtonBodyTemplates,
 ];
 
 const nodeTemplates: ReadonlyArray<WorkflowEditorNodeTemplate<ExampleNodeData>> = [
@@ -455,7 +524,7 @@ function createExamplesLibrary(): ExampleLibrary {
       id: "bounded-approximation",
       name: "Bounded Approximation (Newton √2)",
       description:
-        "Refines √2 at most 10 times and stops early once converged; compiled, not executed, in Pages.",
+        "Refines √2 at most 10 times; stops early once both the step and the residual |x² − 2| are tiny, and reports the residual. Compiled, not executed, in Pages.",
       tags: ["iteration", "example"],
       createdAt: seededAt,
       updatedAt: seededAt,
@@ -1162,10 +1231,10 @@ function compileExample(
       compositions: "expand",
     });
     const iterations = compiled.nodes.flatMap((node) => ("iteration" in node ? [node] : []));
-    const loops = iterations.map(
-      ({ iteration }) =>
-        `max ${iteration.maxIterations}, ${iteration.stop.kind === "body-output" ? "stops when converged" : "stops only at the limit"}`,
-    );
+    const loops = iterations.map(({ iteration }) => {
+      const measured = iteration.body.outputs.measurements?.map(({ id }) => id).join(", ");
+      return `max ${iteration.maxIterations}, ${iteration.stop.kind === "body-output" ? "stops when converged" : "stops only at the limit"}${measured ? `, measures ${measured}` : ""}`;
+    });
     const detail = loops.length
       ? `${loops.length} bounded iteration${loops.length === 1 ? "" : "s"} (${loops.join("; ")})`
       : `${compiled.nodes.length} nodes`;

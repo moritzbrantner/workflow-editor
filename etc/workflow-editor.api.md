@@ -2362,6 +2362,8 @@ export type WorkflowEditorIterationDiagnostic = {
 
 // @public (undocumented)
 export type WorkflowEditorIterationDiagnosticCode = "iteration-bound-required" | "iteration-bound-invalid" | "iteration-body-missing" | "iteration-boundary-invalid" | "iteration-state-type" | "iteration-stop-type"
+/** A named measurement's body output has no resolvable type or is not a recordable value. */
+| "iteration-measurement-type"
 /** @deprecated Nested iterations compile since #97; no longer reported. */
 | "nested-iteration-not-supported" | "iteration-input-unconnected";
 

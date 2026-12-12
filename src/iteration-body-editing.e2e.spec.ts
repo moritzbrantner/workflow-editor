@@ -1,6 +1,8 @@
 // Issue #94 / Decision Atlas 5.25 in the real Pages workbench: an iteration body opens as its own
 // tab "<workflow> › <iteration> body" with "↑ Parent", is rebuilt from scratch with ordinary graph
 // gestures, gets its boundaries in the body's document settings, and survives a reload and compile.
+import { readFile } from "node:fs/promises";
+
 import { expect, test, type Page } from "@playwright/test";
 
 const workbench = "http://127.0.0.1:4175/";
@@ -108,9 +110,18 @@ test("builds an iteration body from scratch in its own tab, then reloads and com
     page.getByRole("button", { name: `Open parent workflow: ${exampleName}` }),
   ).toBeVisible();
 
-  // Start from scratch: remove the shipped body nodes.
-  await deleteNode(page, "Newton step");
-  await deleteNode(page, "Within tolerance");
+  // Start from scratch: remove the shipped body nodes, including the composed stop predicate.
+  for (const label of [
+    "Newton step",
+    "Within tolerance",
+    "Square",
+    "Absolute difference",
+    "Epsilon",
+    "Less than",
+    "Both true",
+  ]) {
+    await deleteNode(page, label);
+  }
   const settings = await boundaries(page);
   await expect(settings).toContainText("iteration-body-missing");
 
@@ -152,4 +163,121 @@ test("builds an iteration body from scratch in its own tab, then reloads and com
   const contract = page.getByRole("region", { name: "Compiled contract" });
   await expect(contract).toContainText("v2");
   await expect(contract).toContainText(/max 10, stops when converged/i);
+});
+
+// Issue #96 / TECH-004: the shipped body composes its stop predicate from ordinary nodes and
+// exposes a numeric `residual` measurement; authors edit both in the body's boundaries settings.
+test("authors a composed stop predicate and a typed measurement, then exports and imports it", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === "mobile-chrome", "desktop canvas gestures");
+  await page.goto(workbench);
+  await expect(page.locator('[data-slot="workflow-builder-node"]').first()).toBeVisible();
+  await page.getByRole("button", { name: "Sales Data Pipeline", exact: true }).click();
+  const exampleId = await page.evaluate(
+    ({ key, name }) =>
+      JSON.parse(window.localStorage.getItem(key) ?? "null")?.documents.find(
+        (entry: { name: string }) => entry.name === name,
+      )?.id,
+    { key: storageKey, name: exampleName },
+  );
+  await page.getByLabel("Workflow document", { exact: true }).selectOption(exampleId);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+
+  // The iteration inspector lists the typed measurement.
+  await page.getByRole("button", { name: iterationLabel, exact: true }).first().click();
+  await expect(page.getByLabel("Measurements", { exact: true })).toHaveValue(
+    "residual: number ← residual.difference",
+  );
+  await page.getByRole("button", { name: "Open body", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Switch to ${bodyTab}` })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  const region = await boundaries(page);
+  await expect(region.getByLabel("Converged (stop condition)", { exact: true })).toHaveValue(
+    "both\u001fresult",
+  );
+  await expect(region.getByRole("list", { name: "Measurements" })).toContainText(
+    "residual ← Absolute difference · Difference",
+  );
+  await expect(region.getByRole("status")).toHaveText("The iteration is valid.");
+
+  // A numeric stop condition is rejected; the composed boolean is accepted again.
+  const converged = region.getByLabel("Converged (stop condition)", { exact: true });
+  await converged.selectOption({ label: "Absolute difference · Difference" });
+  await expect(region.getByLabel("Iteration diagnostics")).toContainText("iteration-stop-type");
+  await converged.selectOption({ label: "Both true · Result" });
+  await expect(region.getByRole("status")).toHaveText("The iteration is valid.");
+
+  // Remove and re-add the measurement; an invalid name is diagnosed.
+  await region.getByRole("button", { name: "Remove measurement residual", exact: true }).click();
+  await expect
+    .poll(async () => (await storedBody(page))?.outputBoundaries.map((b) => b.wrapperPortId))
+    .toEqual(["next", "converged"]);
+  await region.getByLabel("Measurement name", { exact: true }).fill("bad name");
+  await region
+    .getByLabel("Measurement source", { exact: true })
+    .selectOption({ label: "Absolute difference · Difference" });
+  await region.getByRole("button", { name: "Add measurement", exact: true }).click();
+  await expect(region.getByLabel("Iteration diagnostics")).toContainText(
+    "iteration-boundary-invalid",
+  );
+  await region.getByRole("button", { name: "Remove measurement bad name", exact: true }).click();
+  await region.getByLabel("Measurement name", { exact: true }).fill("residual");
+  await region
+    .getByLabel("Measurement source", { exact: true })
+    .selectOption({ label: "Absolute difference · Difference" });
+  await region.getByRole("button", { name: "Add measurement", exact: true }).click();
+  await expect(region.getByRole("status")).toHaveText("The iteration is valid.");
+  await expect
+    .poll(async () => (await storedBody(page))?.outputBoundaries)
+    .toEqual([
+      { wrapperPortId: "next", nodeId: "newton-step", portId: "next" },
+      { wrapperPortId: "converged", nodeId: "both", portId: "result" },
+      { wrapperPortId: "residual", nodeId: "residual", portId: "difference" },
+    ]);
+
+  // The compiled contract names the stop output and the typed measurement.
+  await page.getByRole("button", { name: "Compile workflow", exact: true }).click();
+  const contract = page.getByRole("region", { name: "Compiled contract" });
+  await expect(contract).toContainText(/max 10, stops when converged, measures residual/i);
+  await expect(contract).toContainText('"measurements"');
+  await page.getByRole("button", { name: "Close compiled contract", exact: true }).click();
+
+  // Export and re-import keep the predicate and the measurement.
+  await page.getByRole("button", { name: `Open parent workflow: ${exampleName}` }).click();
+  await page.getByRole("button", { name: exampleName, exact: true }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export JSON", exact: true }).click();
+  const exported = JSON.parse(await readFile((await (await downloadPromise).path())!, "utf8"));
+  const exportedBody = exported.document.nodes.find(
+    (node: { kind?: string }) => node.kind === "control.iterate",
+  ).composition as StoredBody;
+  expect(exportedBody.outputBoundaries).toContainEqual({
+    wrapperPortId: "residual",
+    nodeId: "residual",
+    portId: "difference",
+  });
+  const importedName = "Imported Newton √2";
+  await page.getByLabel("Import workflow JSON", { exact: true }).setInputFiles({
+    name: "newton.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...exported, documentName: importedName })),
+  });
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ key, name }) =>
+          JSON.parse(window.localStorage.getItem(key) ?? "null")
+            ?.documents.find((entry: { name: string }) => entry.name === name)
+            ?.document.nodes.find((node: { kind?: string }) => node.kind === "control.iterate")
+            ?.composition.outputBoundaries,
+        { key: storageKey, name: importedName },
+      ),
+    )
+    .toEqual(exportedBody.outputBoundaries);
 });

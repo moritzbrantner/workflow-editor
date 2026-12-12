@@ -139,7 +139,11 @@ type CompiledWorkflowIteration = {
     edges;
     order; // compiled with the same rules as the top level
     inputs: Array<{ id: string; nodeId: string; portId: string }>; // "state" and invariant inputs
-    outputs: { next: { nodeId; portId }; converged?: { nodeId; portId } };
+    outputs: {
+      next: { nodeId; portId };
+      converged?: { nodeId; portId };
+      measurements?: Array<{ id; nodeId; portId; type }>; // see Measurements
+    };
   };
 };
 ```
@@ -164,6 +168,7 @@ The compiler rejects these cases with structured diagnostics:
 | `iteration-boundary-invalid`     | the boundaries are malformed                   |
 | `iteration-state-type`           | the state does not round-trip through the body |
 | `iteration-stop-type`            | the `converged` output is not boolean          |
+| `iteration-measurement-type`     | a measurement is untyped or streamed           |
 | `nested-iteration-not-supported` | an iteration is nested inside a body           |
 
 Body problems use the usual codes, with paths under `nodes.<id>.composition.`. The shared conformance fixture is `fixtures/compiled-v2-bounded-iteration.json`.
@@ -201,5 +206,21 @@ values are computed by ordinary body nodes.
 - A measurement is never a quality or convergence metric. Convergence stays the boolean
   `converged` output.
 
-Duplicate or malformed names report `iteration-boundary-invalid`. The shared fixture is
+Duplicate or malformed names report `iteration-boundary-invalid`. A measurement whose type does
+not resolve, or whose port is streamed, reports `iteration-measurement-type`: the runner records a
+measurement as a buffered value. The shared fixture is
 `fixtures/compiled-v2-bounded-iteration-measurements.json`.
+
+### Composed stop conditions (TECH-004, #96)
+
+There is no stop-condition language. A threshold or compound condition is built from ordinary typed
+body nodes, such as a comparison or a logical AND. Their boolean result is wired to the `converged`
+boundary. The contract records only which body output is the stop condition
+(`stop: { kind: "body-output", outputId: "converged" }`). The predicate's nodes compile with the
+rest of the body. `iteration-stop-type` rejects a non-boolean `converged`. Without `converged` the
+loop stays `limit-only`. A `limit-exhausted` result never claims convergence.
+
+The Pages example **Bounded Approximation (Newton √2)** stops when
+`(|next − previous| ≤ tolerance) AND (|next² − target| < epsilon)`. It reports `|next² − target|`
+as the numeric measurement `residual`. The shared fixture is
+`fixtures/compiled-v2-bounded-iteration-composed-stop.json`.
