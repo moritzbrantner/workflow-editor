@@ -1,21 +1,64 @@
+import type { WorkflowEditorDocument, WorkflowEditorTypeDefinition } from "./core-types";
+import {
+  resolveWorkflowEditorInputValues,
+  validateWorkflowEditorInputValues,
+  type WorkflowEditorInputProfile,
+} from "./core-workflow-inputs";
+
 /**
  * Workflow triggers (Decision Atlas 5.11, #91). A Workflow Document declares how it may start:
- * manually, on a cron schedule or from a webhook event. The editor only authors and validates
- * them; Workflow Engine (or another host) registers, activates and dispatches them. The shapes
- * follow workflow-engine's manual / cron / webhook trigger types.
+ * manually, on a cron schedule, from a webhook, or from another external event such as a file
+ * arrival or a repository event. The editor only authors and validates them; Workflow Engine (or
+ * another host) registers, activates and dispatches them. The manual / cron / webhook shapes
+ * follow workflow-engine's trigger types.
+ *
+ * A trigger may name an input profile (Decision Atlas 5.12) of the library entry. The profile's
+ * values are resolved when the trigger is deployed, so a later profile edit never changes an
+ * already registered trigger or an earlier run's inputs.
  */
+type WorkflowEditorTriggerBase = {
+  id: string;
+  enabled?: boolean;
+  /** Input profile whose values the host binds to each run this trigger starts. */
+  inputProfileId?: string;
+};
+
 export type WorkflowEditorTrigger =
-  | { id: string; type: "manual"; enabled?: boolean }
-  | { id: string; type: "cron"; cron: string; enabled?: boolean }
-  | { id: string; type: "webhook"; path: string; method?: string; enabled?: boolean };
+  | (WorkflowEditorTriggerBase & { type: "manual" })
+  | (WorkflowEditorTriggerBase & { type: "cron"; cron: string })
+  | (WorkflowEditorTriggerBase & { type: "webhook"; path: string; method?: string })
+  | (WorkflowEditorTriggerBase & {
+      type: "event";
+      /** Event source the host delivers, for example `file` or `repository`. */
+      source: string;
+      /** Event name within the source, for example `created` or `push`. */
+      event: string;
+      /** Source-specific match, for example a path pattern or a branch ref. */
+      filter?: string;
+    });
 
 export type WorkflowEditorTriggerType = WorkflowEditorTrigger["type"];
 
 export type WorkflowEditorTriggerDiagnostic = {
-  code: "invalid-trigger" | "duplicate-trigger-id" | "invalid-cron" | "invalid-webhook";
+  code:
+    | "invalid-trigger"
+    | "duplicate-trigger-id"
+    | "invalid-cron"
+    | "invalid-webhook"
+    | "invalid-event"
+    | "unknown-input-profile"
+    | "invalid-trigger-input";
   triggerId?: string;
   message: string;
   path: string;
+};
+
+/** What the triggers are checked against: the document's inputs and the entry's profiles. */
+export type WorkflowEditorTriggerValidationContext = {
+  document?: WorkflowEditorDocument<unknown, unknown>;
+  /** The library entry's profiles; without them, profile references are not checked. */
+  inputProfiles?: readonly WorkflowEditorInputProfile[];
+  typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
 };
 
 /** Engine-shaped trigger registration input (`WorkflowTriggerInput` in workflow-engine). */
@@ -39,8 +82,46 @@ export type WorkflowEditorEngineTriggerInput =
       method: string;
     };
 
+/** One trigger with the input values a host binds to the runs it starts. */
+export type WorkflowEditorTriggerBinding = {
+  trigger: WorkflowEditorTrigger;
+  /** The profile's values with declared defaults filled in, resolved at deployment. */
+  input: Record<string, unknown>;
+  inputProfile?: { id: string; name: string };
+};
+
+/**
+ * The host-owned deployment descriptor of a document's triggers. The host registers the compiled
+ * workflow, then the triggers; the editor runs no scheduler and listens for no events.
+ */
+export type WorkflowEditorTriggerDeployment = {
+  format: "workflow-editor.trigger-deployment";
+  version: 1;
+  triggers: WorkflowEditorTriggerBinding[];
+};
+
+/** What the editor hands a connected host to register and activate a document's triggers. */
+export type WorkflowEditorTriggerActivationRequest = {
+  document: WorkflowEditorDocument<unknown, unknown>;
+  deployment: WorkflowEditorTriggerDeployment;
+};
+
+/** A host's view of one registered trigger, shown in the Triggers panel. */
+export type WorkflowEditorTriggerStatus = {
+  triggerId: string;
+  /** `unsupported`: the host cannot register this trigger type or event source. */
+  state: "active" | "inactive" | "unsupported" | "failed";
+  message?: string;
+  /** Last occurrence the host dispatched, as an ISO timestamp. */
+  lastOccurrenceAt?: string;
+  lastRunId?: string;
+  /** Runs this trigger has started. */
+  runCount?: number;
+};
+
 const webhookMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const cronField = /^(\*|\d+(-\d+)?)(\/\d+)?(,(\*|\d+(-\d+)?)(\/\d+)?)*$/u;
+const eventName = /^[A-Za-z][A-Za-z0-9._:-]*$/u;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -59,23 +140,42 @@ export function normalizeWorkflowEditorTriggers(
   if (!Array.isArray(value)) return undefined;
   const triggers = value.flatMap((trigger): WorkflowEditorTrigger[] => {
     if (!isRecord(trigger) || typeof trigger.id !== "string" || !trigger.id) return [];
-    const enabled = typeof trigger.enabled === "boolean" ? { enabled: trigger.enabled } : {};
+    const base = {
+      id: trigger.id,
+      ...(typeof trigger.enabled === "boolean" ? { enabled: trigger.enabled } : {}),
+      ...(typeof trigger.inputProfileId === "string" && trigger.inputProfileId
+        ? { inputProfileId: trigger.inputProfileId }
+        : {}),
+    };
     switch (trigger.type) {
       case "manual":
-        return [{ id: trigger.id, type: "manual", ...enabled }];
+        return [{ type: "manual", ...base }];
       case "cron":
         return typeof trigger.cron === "string"
-          ? [{ id: trigger.id, type: "cron", cron: trigger.cron, ...enabled }]
+          ? [{ type: "cron", ...base, cron: trigger.cron }]
           : [];
       case "webhook":
         return typeof trigger.path === "string"
           ? [
               {
-                id: trigger.id,
                 type: "webhook",
+                ...base,
                 path: trigger.path,
                 ...(typeof trigger.method === "string" ? { method: trigger.method } : {}),
-                ...enabled,
+              },
+            ]
+          : [];
+      case "event":
+        return typeof trigger.source === "string" && typeof trigger.event === "string"
+          ? [
+              {
+                type: "event",
+                ...base,
+                source: trigger.source,
+                event: trigger.event,
+                ...(typeof trigger.filter === "string" && trigger.filter
+                  ? { filter: trigger.filter }
+                  : {}),
               },
             ]
           : [];
@@ -86,8 +186,50 @@ export function normalizeWorkflowEditorTriggers(
   return triggers;
 }
 
+function validateTriggerInput(
+  trigger: WorkflowEditorTrigger,
+  path: string,
+  context: WorkflowEditorTriggerValidationContext,
+): WorkflowEditorTriggerDiagnostic[] {
+  const profile = trigger.inputProfileId
+    ? context.inputProfiles?.find((candidate) => candidate.id === trigger.inputProfileId)
+    : undefined;
+  if (trigger.inputProfileId && context.inputProfiles && !profile) {
+    return [
+      {
+        code: "unknown-input-profile",
+        triggerId: trigger.id,
+        message: `Input profile "${trigger.inputProfileId}" is not saved with this workflow.`,
+        path: `${path}.inputProfileId`,
+      },
+    ];
+  }
+  // Without the entry's profiles a referenced profile cannot be checked.
+  if (!context.document || (trigger.inputProfileId && !profile)) return [];
+  return (
+    validateWorkflowEditorInputValues(
+      context.document,
+      profile?.values ?? {},
+      context.typeDefinitions ? { typeDefinitions: context.typeDefinitions } : {},
+    )
+      // Manual runs ask for missing values and events carry their own data; only a schedule has
+      // nobody to supply a required input.
+      .filter((diagnostic) => diagnostic.code !== "missing-input" || trigger.type === "cron")
+      .map((diagnostic) => ({
+        code: "invalid-trigger-input" as const,
+        triggerId: trigger.id,
+        message:
+          diagnostic.code === "missing-input"
+            ? `${diagnostic.message} A schedule has no caller to supply it; choose an input profile that sets it.`
+            : diagnostic.message,
+        path: `${path}.inputProfileId`,
+      }))
+  );
+}
+
 export function validateWorkflowEditorTriggers(
   triggers: readonly WorkflowEditorTrigger[] | undefined,
+  context: WorkflowEditorTriggerValidationContext = {},
 ): WorkflowEditorTriggerDiagnostic[] {
   const diagnostics: WorkflowEditorTriggerDiagnostic[] = [];
   const seen = new Set<string>();
@@ -128,22 +270,75 @@ export function validateWorkflowEditorTriggers(
         });
       }
     }
+    if (trigger.type === "event") {
+      if (!eventName.test(trigger.source)) {
+        diagnostics.push({
+          code: "invalid-event",
+          triggerId: trigger.id,
+          message: `Event source "${trigger.source}" must start with a letter and use letters, digits, ".", "_", ":" or "-".`,
+          path: `${path}.source`,
+        });
+      }
+      if (!eventName.test(trigger.event)) {
+        diagnostics.push({
+          code: "invalid-event",
+          triggerId: trigger.id,
+          message: `Event name "${trigger.event}" must start with a letter and use letters, digits, ".", "_", ":" or "-".`,
+          path: `${path}.event`,
+        });
+      }
+    }
+    diagnostics.push(...validateTriggerInput(trigger, path, context));
   });
   return diagnostics;
 }
 
+function assertValidTriggers(
+  triggers: readonly WorkflowEditorTrigger[] | undefined,
+  context?: WorkflowEditorTriggerValidationContext,
+) {
+  const diagnostics = validateWorkflowEditorTriggers(triggers, context);
+  if (diagnostics.length > 0) {
+    throw new Error(diagnostics.map((diagnostic) => diagnostic.message).join(" "));
+  }
+}
+
 /**
- * The host-owned deployment descriptor: engine trigger registrations for a registered workflow
- * version. Invalid triggers throw instead of registering a schedule the user did not intend.
+ * Builds the deployment descriptor for a document's triggers, resolving each trigger's input
+ * profile to a value snapshot. Invalid triggers throw instead of deploying a schedule or event
+ * binding the user did not intend.
+ */
+export function createWorkflowEditorTriggerDeployment(
+  document: WorkflowEditorDocument<unknown, unknown>,
+  options: Omit<WorkflowEditorTriggerValidationContext, "document"> = {},
+): WorkflowEditorTriggerDeployment {
+  assertValidTriggers(document.triggers, { ...options, document });
+  return {
+    format: "workflow-editor.trigger-deployment",
+    version: 1,
+    triggers: (document.triggers ?? []).map((trigger) => {
+      const profile = trigger.inputProfileId
+        ? options.inputProfiles?.find((candidate) => candidate.id === trigger.inputProfileId)
+        : undefined;
+      return {
+        trigger: structuredClone(trigger),
+        input: structuredClone(resolveWorkflowEditorInputValues(document, profile?.values ?? {})),
+        ...(profile ? { inputProfile: { id: profile.id, name: profile.name } } : {}),
+      };
+    }),
+  };
+}
+
+/**
+ * Workflow Engine trigger registrations for a registered workflow version. The engine has manual,
+ * cron and webhook triggers only, so an `event` trigger throws; a host that delivers other events
+ * registers those itself. Invalid triggers throw instead of registering an unintended schedule.
  */
 export function toWorkflowEditorEngineTriggerInputs(
   triggers: readonly WorkflowEditorTrigger[] | undefined,
   workflow: { workflowId: string; workflowVersion?: number },
 ): WorkflowEditorEngineTriggerInput[] {
-  const diagnostics = validateWorkflowEditorTriggers(triggers);
-  if (diagnostics.length > 0) {
-    throw new Error(diagnostics.map((diagnostic) => diagnostic.message).join(" "));
-  }
+  assertValidTriggers(triggers);
   const base = (trigger: WorkflowEditorTrigger) => ({
     id: trigger.id,
     workflowId: workflow.workflowId,
@@ -152,16 +347,23 @@ export function toWorkflowEditorEngineTriggerInputs(
       : { workflowVersion: workflow.workflowVersion }),
     enabled: trigger.enabled ?? true,
   });
-  return (triggers ?? []).map((trigger) =>
-    trigger.type === "manual"
-      ? { ...base(trigger), type: "manual" }
-      : trigger.type === "cron"
-        ? { ...base(trigger), type: "cron", cron: trigger.cron.trim() }
-        : {
-            ...base(trigger),
-            type: "webhook",
-            path: trigger.path,
-            method: trigger.method ?? "POST",
-          },
-  );
+  return (triggers ?? []).map((trigger): WorkflowEditorEngineTriggerInput => {
+    switch (trigger.type) {
+      case "manual":
+        return { ...base(trigger), type: "manual" };
+      case "cron":
+        return { ...base(trigger), type: "cron", cron: trigger.cron.trim() };
+      case "webhook":
+        return {
+          ...base(trigger),
+          type: "webhook",
+          path: trigger.path,
+          method: trigger.method ?? "POST",
+        };
+      case "event":
+        throw new Error(
+          `Trigger "${trigger.id}" listens for "${trigger.source}" events, which Workflow Engine cannot register.`,
+        );
+    }
+  });
 }

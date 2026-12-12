@@ -657,7 +657,9 @@ export function DefaultWorkflowInspector<
       </div>
       <WorkflowTriggersPanel
         key={JSON.stringify(context.document.triggers ?? [])}
-        triggers={context.document.triggers}
+        document={context.document as WorkflowEditorDocument<unknown, unknown>}
+        typeDefinitions={context.typeDefinitions}
+        inputProfiles={context.inputProfiles?.profiles}
         readOnly={context.readOnly || !context.updateDocument}
         activation={context.triggerActivation}
         onApply={(triggers) =>

@@ -1492,7 +1492,9 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     await act(async () => {
       fireEvent.click(screen.getAllByRole("button", { name: "Activate triggers" })[0]!);
     });
-    expect(activate).toHaveBeenCalledWith([{ id: "manual-1", type: "cron", cron: "0 2 * * *" }]);
+    expect(activate.mock.calls[0]?.[0].deployment.triggers).toEqual([
+      { trigger: { id: "manual-1", type: "cron", cron: "0 2 * * *" }, input: {} },
+    ]);
     expect(screen.getAllByText("Triggers activated.").length).toBeGreaterThan(0);
   });
 

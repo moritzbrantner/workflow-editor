@@ -311,6 +311,15 @@ For smaller changes, use slots on the existing components:
   for unconnected or externally connected inputs/outputs, and reroutes external
   edges through the wrapper. `restoreWorkflowEditorComposedNode(...)` expands the
   wrapper back into ordinary nodes and edges.
+- Workflow triggers (`document.triggers`: `manual`, `cron`, `webhook`, and `event` for file
+  arrivals, repository events and other host-delivered sources) are edited in the inspector's
+  **Triggers** panel when nothing is selected. A trigger can bind a named input profile. The editor
+  never schedules or listens. A connected host passes `triggerActivation={{ activate, inspect }}`.
+  `activate` receives `{ document, deployment }`, where the deployment comes from
+  `createWorkflowEditorTriggerDeployment` and holds each trigger with a snapshot of its resolved
+  input values. `inspect` returns a `WorkflowEditorTriggerStatus` for each trigger.
+  `toWorkflowEditorEngineTriggerInputs` maps manual, cron and webhook triggers to Workflow Engine
+  registrations. Without a host, the panel reports that activation is unavailable.
 - `WorkflowWorkbench` supports multi-select, copy/paste, duplicate, delete, and
   arrange actions. Use `selectedNodeIds`, `selectedEdgeIds`, and
   `onSelectionStateChange(...)` for controlled multi-selection; the older
