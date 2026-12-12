@@ -1,9 +1,16 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
 const rootDir = fileURLToPath(new URL("./", import.meta.url));
+// The real connected-host acceptance test (#91) imports Workflow Engine from source: a private
+// package without a git-install build. Without a checkout it gets an empty stand-in and skips.
+const workflowEngineEntry = path.join(
+  path.resolve(rootDir, process.env.WORKFLOW_ENGINE_SOURCE ?? "../workflow-engine"),
+  "src/index.ts",
+);
 const workerCount = parseWorkerCount(
   process.env.WORKFLOW_EDITOR_TEST_WORKERS ?? process.env.WORKFLOW_EDITOR_WORKERS,
   1,
@@ -12,6 +19,12 @@ const workerCount = parseWorkerCount(
 export default defineConfig({
   resolve: {
     alias: [
+      {
+        find: /^workflow-engine-source$/,
+        replacement: existsSync(workflowEngineEntry)
+          ? workflowEngineEntry
+          : path.resolve(rootDir, "scripts/workflow-engine-source-unavailable.ts"),
+      },
       {
         find: "react/jsx-runtime",
         replacement: path.resolve(rootDir, "node_modules/react/jsx-runtime.js"),

@@ -207,6 +207,7 @@ export {
   type WorkflowEditorTriggerBinding,
   type WorkflowEditorTriggerDeployment,
   type WorkflowEditorTriggerDiagnostic,
+  type WorkflowEditorTriggerInspectionRequest,
   type WorkflowEditorTriggerStatus,
   type WorkflowEditorTriggerType,
   type WorkflowEditorTriggerValidationContext,
@@ -452,3 +453,9 @@ export {
   workflowEditorShareTokenFromUrl,
   workflowEditorShareUrl,
 } from "./share";
+export {
+  createWorkflowEngineHttpTriggerHost,
+  type WorkflowEngineHttpTriggerActivation,
+  type WorkflowEngineHttpTriggerHost,
+  type WorkflowEngineHttpTriggerHostOptions,
+} from "./engine-trigger-host";

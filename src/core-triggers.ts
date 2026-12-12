@@ -80,6 +80,17 @@ export type WorkflowEditorEngineTriggerInput =
       type: "webhook";
       path: string;
       method: string;
+    }
+  | {
+      id: string;
+      workflowId: string;
+      workflowVersion?: number;
+      enabled: boolean;
+      type: "event";
+      source: string;
+      event: string;
+      /** Glob the engine matches against a delivered event's subject (a path or a ref). */
+      filter?: string;
     };
 
 /** One trigger with the input values a host binds to the runs it starts. */
@@ -104,6 +115,18 @@ export type WorkflowEditorTriggerDeployment = {
 export type WorkflowEditorTriggerActivationRequest = {
   document: WorkflowEditorDocument<unknown, unknown>;
   deployment: WorkflowEditorTriggerDeployment;
+  /**
+   * Library entry id of the document, when the editor knows it. A host can derive a stable
+   * workflow id from it, so activating the same document again registers a new version of it.
+   */
+  documentId?: string;
+};
+
+/** What the editor hands a connected host to inspect a document's registered triggers. */
+export type WorkflowEditorTriggerInspectionRequest = {
+  document: WorkflowEditorDocument<unknown, unknown>;
+  /** Library entry id of the document, when the editor knows it. */
+  documentId?: string;
 };
 
 /** A host's view of one registered trigger, shown in the Triggers panel. */
@@ -330,9 +353,10 @@ export function createWorkflowEditorTriggerDeployment(
 }
 
 /**
- * Workflow Engine trigger registrations for a registered workflow version. The engine has manual,
- * cron and webhook triggers only, so an `event` trigger throws; a host that delivers other events
- * registers those itself. Invalid triggers throw instead of registering an unintended schedule.
+ * Workflow Engine trigger registrations for a registered workflow version: manual, cron, webhook
+ * and external `event` triggers, whose occurrences a host adapter delivers (for example through
+ * the connected host's `POST /v1/events`). Invalid triggers throw instead of registering an
+ * unintended schedule.
  */
 export function toWorkflowEditorEngineTriggerInputs(
   triggers: readonly WorkflowEditorTrigger[] | undefined,
@@ -361,9 +385,13 @@ export function toWorkflowEditorEngineTriggerInputs(
           method: trigger.method ?? "POST",
         };
       case "event":
-        throw new Error(
-          `Trigger "${trigger.id}" listens for "${trigger.source}" events, which Workflow Engine cannot register.`,
-        );
+        return {
+          ...base(trigger),
+          type: "event",
+          source: trigger.source,
+          event: trigger.event,
+          ...(trigger.filter ? { filter: trigger.filter } : {}),
+        };
     }
   });
 }
