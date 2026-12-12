@@ -30,6 +30,8 @@ export type WorkflowEditorIterationDiagnosticCode =
   | "iteration-boundary-invalid"
   | "iteration-state-type"
   | "iteration-stop-type"
+  /** A named measurement's body output has no resolvable type or is not a recordable value. */
+  | "iteration-measurement-type"
   /** @deprecated Nested iterations compile since #97; no longer reported. */
   | "nested-iteration-not-supported"
   | "iteration-input-unconnected";
@@ -77,7 +79,8 @@ export function workflowEditorIterationResultType(
 export function createWorkflowEditorIterationNode<TNodeData = Record<string, unknown>>(
   options: WorkflowEditorCreateIterationNodeOptions<TNodeData>,
 ): WorkflowEditorNode<TNodeData> {
-  return {
+  // The generated `result` type includes any measurements the body already exposes.
+  return syncWorkflowEditorIterationResultPort({
     id: options.id,
     label: options.label,
     kind: workflowEditorIterationNodeKind,
@@ -96,7 +99,7 @@ export function createWorkflowEditorIterationNode<TNodeData = Record<string, unk
     ],
     data: { iteration: { maxIterations: options.maxIterations } } as TNodeData,
     composition: options.body,
-  };
+  });
 }
 
 export function workflowEditorIterationBound<TNodeData>(
@@ -328,7 +331,24 @@ export function validateWorkflowEditorIterationNode<TNodeData>(
         boundary.wrapperPortId,
       );
     } else if (measurement) {
-      // A named measurement: any typed body output, reported with the result (TECH-004).
+      // A named measurement: a typed body output reported with the result (TECH-004). Its type
+      // must resolve, and it must be a buffered value the runner can record as provenance.
+      const typeErrors = resolver.findResolutionErrors(source.type);
+      if (typeErrors.length) {
+        report(
+          "iteration-measurement-type",
+          `Iteration ${node.id} measurement "${boundary.wrapperPortId}" from ${boundary.nodeId}.${boundary.portId} has no valid type: ${typeErrors.join(" ")}`,
+          "composition.outputBoundaries",
+          boundary.wrapperPortId,
+        );
+      } else if (source.payload?.mode === "streamed") {
+        report(
+          "iteration-measurement-type",
+          `Iteration ${node.id} measurement "${boundary.wrapperPortId}" from ${boundary.nodeId}.${boundary.portId} is streamed; a measurement must be a buffered value.`,
+          "composition.outputBoundaries",
+          boundary.wrapperPortId,
+        );
+      }
     } else if (boundary.wrapperPortId === workflowEditorIterationNextBoundaryId) {
       if (state && !resolver.isAssignable(source.type, state.type)) {
         report(

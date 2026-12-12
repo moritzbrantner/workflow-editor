@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   isWorkflowEditorIterationMeasurementBoundary,
   type WorkflowEditorCompositionBoundary,
@@ -46,6 +48,8 @@ export function WorkflowIterationBoundariesPanel({
   const targets = bodyPorts(document, "inputs");
   const sources = bodyPorts(document, "outputs");
   const disabled = readOnly || !onChange;
+  const [draftName, setDraftName] = useState("");
+  const [draftSource, setDraftSource] = useState("");
 
   const toggleInput = (wrapperPortId: string, target: BodyPort, checked: boolean) => {
     const rest = inputBoundaries.filter(
@@ -98,6 +102,24 @@ export function WorkflowIterationBoundariesPanel({
   const measurements = outputBoundaries.filter((boundary) =>
     isWorkflowEditorIterationMeasurementBoundary(boundary.wrapperPortId),
   );
+  const addMeasurement = () => {
+    const name = draftName.trim();
+    const source = sources.find((port) => portKey(port) === draftSource);
+    if (!name || !source) return;
+    // Invalid or duplicate names are kept and reported by the iteration diagnostics below.
+    onChange?.({
+      outputBoundaries: [
+        ...outputBoundaries,
+        { wrapperPortId: name, nodeId: source.nodeId, portId: source.portId },
+      ],
+    });
+    setDraftName("");
+    setDraftSource("");
+  };
+  const removeMeasurement = (index: number) =>
+    onChange?.({
+      outputBoundaries: outputBoundaries.filter((boundary) => boundary !== measurements[index]),
+    });
 
   return (
     <section aria-label="Iteration boundaries" className="grid gap-3 p-4 text-sm">
@@ -135,14 +157,70 @@ export function WorkflowIterationBoundariesPanel({
       ))}
       {outputSelect("next", "Next state", "No next state")}
       {outputSelect("converged", "Converged (stop condition)", "Stop only at the limit")}
-      {measurements.length ? (
-        <p className="text-xs text-muted-foreground">
-          Measurements:{" "}
-          {measurements
-            .map((boundary) => `${boundary.wrapperPortId} ← ${boundary.nodeId}.${boundary.portId}`)
-            .join(", ")}
+      <fieldset className="grid gap-2 rounded-md border p-2 text-xs">
+        <legend className="px-1 font-medium">Measurements</legend>
+        <p className="text-muted-foreground">
+          Named values computed by body nodes and reported with the result. They are not a quality
+          score; the stop condition stays the Converged output.
         </p>
-      ) : null}
+        {measurements.length ? (
+          <ul aria-label="Measurements" className="grid gap-1">
+            {measurements.map((boundary, index) => (
+              <li
+                key={`${boundary.wrapperPortId}-${index}`}
+                className="flex items-center justify-between gap-2"
+              >
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <code>{boundary.wrapperPortId}</code> ←{" "}
+                  {sources.find((port) => portKey(port) === portKey(boundary))?.label ??
+                    `${boundary.nodeId}.${boundary.portId}`}
+                </span>
+                <button
+                  type="button"
+                  className="h-7 rounded-md border border-input px-2"
+                  aria-label={`Remove measurement ${boundary.wrapperPortId}`}
+                  disabled={disabled}
+                  onClick={() => removeMeasurement(index)}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="grid gap-1">
+          <input
+            aria-label="Measurement name"
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            placeholder="Name, e.g. residual"
+            value={draftName}
+            disabled={disabled}
+            onChange={(event) => setDraftName(event.target.value)}
+          />
+          <select
+            aria-label="Measurement source"
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            value={draftSource}
+            disabled={disabled}
+            onChange={(event) => setDraftSource(event.target.value)}
+          >
+            <option value="">Choose a body output</option>
+            {sources.map((port) => (
+              <option key={portKey(port)} value={portKey(port)}>
+                {port.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="h-8 rounded-md border border-input px-2 font-medium"
+            disabled={disabled || !draftName.trim() || !draftSource}
+            onClick={addMeasurement}
+          >
+            Add measurement
+          </button>
+        </div>
+      </fieldset>
       {diagnostics.length ? (
         <ul aria-label="Iteration diagnostics" className="grid gap-1 text-xs text-destructive">
           {diagnostics.map((diagnostic, index) => (

@@ -10,6 +10,14 @@
 
 ### Minor Changes
 
+- Composed stop conditions and measurements (TECH-004, #96).
+  - Iteration bodies build stop predicates from ordinary typed nodes and wire the boolean to `converged`.
+  - The body's **Iteration boundaries** settings add and remove named measurements.
+  - The iteration inspector lists measurements with their types.
+  - `createWorkflowEditorIterationNode` types `result` with the body's measurements.
+  - The new diagnostic `iteration-measurement-type` reports a measurement whose type does not resolve, or that is streamed.
+  - The Pages Newton √2 example stops on (|next − previous| ≤ tolerance) AND (|next² − 2| < epsilon) and reports a numeric `residual` measurement.
+  - The new shared fixture is `fixtures/compiled-v2-bounded-iteration-composed-stop.json`.
 - Shared editor chrome (ui #105): the workbench moves to `@moritzbrantner/ui`'s editor toolbar, pane and inspector primitives.
   - The workbench toolbar and `WorkflowWorkbenchToolbar` are an `EditorToolbar`: one Tab stop with arrow-key, Home and End navigation, labelled command groups and icon commands with tooltips. The toolbar wraps on wide workbenches and scrolls one row on narrow ones. `WorkflowWorkbenchToolbar` takes `overflow` (`"wrap"` by default, or `"scroll"`), typed `WorkflowWorkbenchToolbarOverflow`. The `workbench-toolbar` slot stays on its wrapper.
   - The inspector is a docked `EditorPane` beside the canvas instead of a draggable overlay on it. It resizes with a pointer or keyboard splitter, collapses to a rail (**Hide Inspector** / **Show Inspector** replace **Minimize info panel** / **Expand info panel**), and becomes an overlay drawer when the workbench is narrower than 768px. With nothing selected it still starts collapsed until document settings are opened (#91). `overlayBehavior.inspector` reports `size` (new optional `WorkflowWorkbenchPanelState.size`) when a resize ends and accepts it in `controlledState`; the inspector ignores `position`, which only the palette uses. The pane is `[data-workflow-pane="inspector"]` and its body `[data-slot="workflow-inspector"]`; the `workflow-inspector-overlay` and `workflow-inspector-header` slots are gone.
