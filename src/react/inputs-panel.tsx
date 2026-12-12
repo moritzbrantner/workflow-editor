@@ -10,7 +10,10 @@ import {
   type WorkflowEditorDocument,
   type WorkflowEditorInputProfile,
   type WorkflowEditorTypeDefinition,
+  type WorkflowExecutionArtifact,
 } from "../core";
+import { createWorkflowEditorTypeResolver } from "../core-type-resolver";
+import { findWorkflowEditorArtifactPortMismatch } from "../core-workflow-outputs";
 
 /** Host wiring for named input profiles (#115); profiles live on the library entry. */
 export type WorkflowWorkbenchInputProfiles = {
@@ -49,11 +52,14 @@ export function WorkflowInputsPanel({
   typeDefinitions,
   readOnly,
   inputProfiles,
+  artifacts = [],
 }: {
   document: WorkflowEditorDocument<unknown, unknown>;
   typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
   readOnly: boolean;
   inputProfiles?: WorkflowWorkbenchInputProfiles;
+  /** Host-retained run artifacts that can be chosen as input values (#102). */
+  artifacts?: readonly WorkflowExecutionArtifact[];
 }) {
   const declarations = getWorkflowEditorInputDeclarations(document);
   const profiles = inputProfiles?.profiles ?? [];
@@ -84,6 +90,9 @@ export function WorkflowInputsPanel({
     }),
   );
   const diagnostics = validateWorkflowEditorInputValues(document, values, { typeDefinitions });
+  const resolver = artifacts.length
+    ? createWorkflowEditorTypeResolver(typeDefinitions, document.typeDeclarations)
+    : undefined;
   const choose = (id: string) => {
     const profile = profiles.find((candidate) => candidate.id === id);
     setProfileId(id);
@@ -147,6 +156,44 @@ export function WorkflowInputsPanel({
                 setDrafts((current) => ({ ...current, [input.id]: value }));
               }}
             />
+            {resolver ? (
+              <select
+                aria-label={`Use artifact for ${input.label}`}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                value=""
+                disabled={readOnly}
+                onChange={(event) => {
+                  const artifact = artifacts.find(
+                    (candidate) => candidate.artifactId === event.currentTarget.value,
+                  );
+                  if (artifact) {
+                    setDrafts((current) => ({
+                      ...current,
+                      [input.id]: JSON.stringify(artifact),
+                    }));
+                  }
+                }}
+              >
+                <option value="">Use a run artifact…</option>
+                {artifacts.map((artifact) => {
+                  const mismatch = findWorkflowEditorArtifactPortMismatch(
+                    resolver,
+                    artifact,
+                    input,
+                  );
+                  return (
+                    <option
+                      key={artifact.artifactId}
+                      value={artifact.artifactId}
+                      disabled={!!mismatch}
+                      title={mismatch}
+                    >
+                      {`${artifact.name ?? artifact.artifactId} · ${artifact.mediaType}${artifact.provenance.simulated ? " · simulated" : ""}${mismatch ? " (incompatible)" : ""}`}
+                    </option>
+                  );
+                })}
+              </select>
+            ) : null}
             {message ? (
               <span role="alert" className="text-destructive">
                 {message}

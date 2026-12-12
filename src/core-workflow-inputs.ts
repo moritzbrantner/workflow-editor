@@ -1,7 +1,13 @@
 import { createWorkflowEditorTypeResolver } from "./core-type-resolver";
+import {
+  checkWorkflowEditorValueType,
+  findWorkflowEditorArtifactPortMismatch,
+  isWorkflowExecutionArtifact,
+} from "./core-workflow-outputs";
 import type {
   WorkflowEditorDocument,
   WorkflowEditorPortDefaultValue,
+  WorkflowEditorPortPayload,
   WorkflowEditorPortType,
   WorkflowEditorTypeDefinition,
 } from "./core-types";
@@ -18,6 +24,8 @@ export type WorkflowEditorInputDeclaration = {
   type: WorkflowEditorPortType;
   required: boolean;
   defaultValue?: WorkflowEditorPortDefaultValue;
+  /** Delivery and media annotations; an artifact input's media type must match (#102). */
+  payload?: WorkflowEditorPortPayload;
   /** Where the input is declared, for source-linked diagnostics. */
   nodeId: string;
 };
@@ -48,6 +56,7 @@ export function getWorkflowEditorInputDeclarations(
         type: port.type,
         required: port.optional !== true && port.defaultValue === undefined,
         ...(port.defaultValue === undefined ? {} : { defaultValue: port.defaultValue }),
+        ...(port.payload ? { payload: port.payload } : {}),
         nodeId: node.id,
       })),
     );
@@ -92,15 +101,22 @@ export function validateWorkflowEditorInputValues(
       }
       continue;
     }
-    let literal: string | undefined;
-    try {
-      literal = JSON.stringify(value);
-    } catch {
-      literal = undefined;
+    if (isWorkflowExecutionArtifact(value)) {
+      // A host artifact reference chosen as input (#102) satisfies the same port contract.
+      const mismatch = findWorkflowEditorArtifactPortMismatch(resolver, value, declaration);
+      if (mismatch) {
+        diagnostics.push({
+          code: "invalid-input-type",
+          inputId: declaration.id,
+          message: `Input "${declaration.label}": ${mismatch}`,
+          path: `values.${declaration.id}`,
+        });
+      }
+      continue;
     }
     if (
-      literal === undefined ||
-      !resolver.isAssignable({ kind: "typescript", source: literal }, declaration.type)
+      // Run inputs are always checked in full, however large.
+      checkWorkflowEditorValueType(resolver, value, declaration.type, Infinity) === "mismatch"
     ) {
       diagnostics.push({
         code: "invalid-input-type",

@@ -37,6 +37,7 @@ export {
 } from "./react/workbench-panels";
 export type { WorkflowWorkbenchTriggerActivation } from "./react/triggers-panel";
 export type { WorkflowWorkbenchInputProfiles } from "./react/inputs-panel";
+export type { WorkflowWorkbenchArtifactAccess } from "./react/outputs-panel";
 export type {
   WorkflowWorkbenchHumanTaskResponse,
   WorkflowWorkbenchHumanTasks,

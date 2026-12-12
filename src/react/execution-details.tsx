@@ -7,15 +7,24 @@ import {
   getWorkflowExecutionNodePresentation,
   type WorkflowExecutionSnapshot,
 } from "../core-execution";
+import type { WorkflowEditorDocument, WorkflowEditorTypeDefinition } from "../core-types";
+import { WorkflowRunResults, type WorkflowWorkbenchArtifactAccess } from "./outputs-panel";
 import type { WorkflowWorkbenchExecutionContext } from "./workbench-types";
 
 export function WorkflowExecutionDetails<TNodeData extends Record<string, unknown>>({
   execution,
   node,
   renderExecutionDetails,
+  document,
+  typeDefinitions,
+  artifactAccess,
 }: {
   execution: WorkflowExecutionSnapshot;
   node: WorkflowEditorNode<TNodeData>;
+  /** The shown document; an End node then lists the run results of its outputs (#102). */
+  document?: WorkflowEditorDocument<unknown, unknown>;
+  typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
+  artifactAccess?: WorkflowWorkbenchArtifactAccess;
   renderExecutionDetails?: (context: WorkflowWorkbenchExecutionContext<TNodeData>) => ReactNode;
 }) {
   const snapshot = execution.nodes[node.id];
@@ -58,6 +67,15 @@ export function WorkflowExecutionDetails<TNodeData extends Record<string, unknow
       ) : (
         <div className="text-muted-foreground">No run state for this node.</div>
       )}
+      {document && node.kind === "control.end" ? (
+        <WorkflowRunResults
+          document={document}
+          typeDefinitions={typeDefinitions}
+          execution={execution}
+          nodeId={node.id}
+          {...(artifactAccess ? { artifactAccess } : {})}
+        />
+      ) : null}
       {renderExecutionDetails?.({ execution, node, ...(snapshot ? { snapshot } : {}) })}
     </section>
   );

@@ -21,6 +21,7 @@ import type { WorkflowEditorInspectorFieldDefinition } from "../core-inspector-f
 import type { WorkflowEditorDocumentReferenceOption } from "../persistence";
 import type { WorkflowWorkbenchHumanTasks } from "./human-task-panel";
 import type { WorkflowWorkbenchInputProfiles } from "./inputs-panel";
+import type { WorkflowWorkbenchArtifactAccess } from "./outputs-panel";
 import type { WorkflowWorkbenchInspectorFieldRenderers } from "./inspector-field-sections";
 import type {
   WorkflowWorkbenchOverlayPosition,
@@ -86,6 +87,8 @@ export type WorkflowWorkbenchInspectorContext<
   updateSelectedNodeWorkflowReference: (documentId: string | null) => void;
   /** Host connection that can activate the document's triggers (#91). */
   triggerActivation?: WorkflowWorkbenchTriggerActivation;
+  /** Host access to retained run artifacts: download and reuse as typed inputs (#102). */
+  artifactAccess?: WorkflowWorkbenchArtifactAccess;
   /** Named input profiles for the document (#115). */
   inputProfiles?: WorkflowWorkbenchInputProfiles;
   /** Linked shared templates (#65): the host catalog and its publish channel. */
@@ -247,6 +250,11 @@ export type WorkflowWorkbenchProps<
   nodeTemplates?: ReadonlyArray<WorkflowWorkbenchPaletteItem<TTemplateData>>;
   /** Host connection that registers and activates the document's triggers (#91). */
   triggerActivation?: WorkflowWorkbenchTriggerActivation;
+  /**
+   * A connected host's access to retained run artifacts (#102): downloads read bytes through it
+   * and its `available` artifacts can be chosen as typed inputs. Without it, downloads are unavailable.
+   */
+  artifactAccess?: WorkflowWorkbenchArtifactAccess;
   /** Named input profiles and an optional run seam for the document's inputs (#115). */
   inputProfiles?: WorkflowWorkbenchInputProfiles;
   /** Pending human tasks of connected runs and the host's answer channel (#105). */

@@ -153,6 +153,20 @@ export function dataPipelineDocument(): ExampleDocument {
         y: 260,
         inputs: [{ id: "records", label: "Records", type: ts("SalesRecord[]") }],
       },
+      {
+        // Typed workflow outputs (#102): a connected host reports their values after a run.
+        id: "results",
+        label: "Results",
+        description: "Named outputs: the validated dataset and whether it passed validation.",
+        kind: "control.end",
+        category: "Control flow",
+        x: 960,
+        y: 400,
+        inputs: [
+          { id: "records", label: "Records", type: ts("SalesRecord[]") },
+          { id: "valid", label: "Valid", type: { kind: "boolean" } },
+        ],
+      },
     ],
     edges: [
       link("parameters", "exportDate", "sales-source", "exportDate"),
@@ -163,6 +177,8 @@ export function dataPipelineDocument(): ExampleDocument {
       link("validate", "valid", "route", "condition"),
       link("route", "true", "warehouse", "records"),
       link("route", "false", "quarantine", "records"),
+      link("validate", "records", "results", "records"),
+      link("validate", "valid", "results", "valid"),
     ],
   }).document;
 }
@@ -184,6 +200,8 @@ export function mediaPipelineDocument(): ExampleDocument {
     typeDeclarations: [
       "type MediaAsset = { uri: string; mediaType: string; sha256: string };",
       "type GenerationRequest = { source: MediaAsset; prompt: string };",
+      // The host-retained file reference a connected host reports for the published image (#102).
+      'type PublishedImage = { kind: "artifact"; artifactId: string; mediaType: `image/${string}`; byteLength: number };',
     ].join("\n"),
     viewport: { x: 25, y: 35, zoom: 0.7 },
     nodes: [
@@ -262,6 +280,24 @@ export function mediaPipelineDocument(): ExampleDocument {
         x: 1280,
         y: 100,
         inputs: [{ id: "image", label: "Image", type: ts("MediaAsset") }],
+        outputs: [{ id: "artifact", label: "Artifact", type: ts("PublishedImage") }],
+      },
+      {
+        id: "result",
+        label: "Result",
+        description: "Named output: the published image file.",
+        kind: "control.end",
+        category: "Control flow",
+        x: 1600,
+        y: 100,
+        inputs: [
+          {
+            id: "variant",
+            label: "Variant",
+            type: ts("PublishedImage"),
+            payload: { mode: "buffered", mediaType: "image/webp" },
+          },
+        ],
       },
     ],
     edges: [
@@ -270,6 +306,7 @@ export function mediaPipelineDocument(): ExampleDocument {
       link("build-request", "request", "generate", "request"),
       link("generate", "asset", "resize", "image"),
       link("resize", "image", "publish", "image"),
+      link("publish", "artifact", "result", "variant"),
     ],
   }).document;
 }

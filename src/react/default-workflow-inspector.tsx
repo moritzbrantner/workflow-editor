@@ -44,6 +44,7 @@ import {
 } from "./inspector-panel";
 import { WorkflowTriggersPanel } from "./triggers-panel";
 import { WorkflowInputsPanel } from "./inputs-panel";
+import { WorkflowOutputsPanel, workflowRunArtifacts } from "./outputs-panel";
 import { WorkflowSharedTemplatePanel } from "./shared-template-panel";
 import { WorkflowIterationBoundariesPanel } from "./iteration-boundaries-panel";
 import { WorkflowPortPayloadEditor, withWorkflowEditorPortPayload } from "./port-payload-editor";
@@ -675,6 +676,21 @@ export function DefaultWorkflowInspector<
         typeDefinitions={context.typeDefinitions}
         readOnly={context.readOnly}
         inputProfiles={context.inputProfiles}
+        artifacts={workflowRunArtifacts(context.execution, context.artifactAccess)}
+      />
+      <WorkflowOutputsPanel
+        document={context.document as WorkflowEditorDocument<unknown, unknown>}
+        typeDefinitions={context.typeDefinitions}
+        readOnly={context.readOnly}
+        {...(context.execution ? { execution: context.execution } : {})}
+        {...(context.artifactAccess ? { artifactAccess: context.artifactAccess } : {})}
+        {...(context.updateDocument
+          ? {
+              updateDocument: context.updateDocument as unknown as (
+                document: WorkflowEditorDocument<unknown, unknown>,
+              ) => void,
+            }
+          : {})}
       />
     </div>
   );

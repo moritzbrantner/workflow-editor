@@ -16,6 +16,7 @@ import {
 import { SearchField } from "@moritzbrantner/ui/data";
 
 import type { WorkflowExecutionSnapshot } from "../core-execution";
+import type { WorkflowEditorDocument } from "../core-types";
 import { DefaultWorkflowInspector } from "./default-workflow-inspector";
 import { WorkflowExecutionDetails } from "./execution-details";
 import {
@@ -298,6 +299,11 @@ export function WorkflowWorkbenchInspectorPane<
             execution={execution}
             node={selectedNode}
             renderExecutionDetails={renderExecutionDetails}
+            document={controller.document as WorkflowEditorDocument<unknown, unknown>}
+            typeDefinitions={typeDefinitions}
+            {...(inspectorContext.artifactAccess
+              ? { artifactAccess: inspectorContext.artifactAccess }
+              : {})}
           />
         ) : null}
         {renderInspector ? (

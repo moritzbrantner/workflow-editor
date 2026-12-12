@@ -21,23 +21,25 @@ and labels the contract "not executed".
 Sales CSV → Normalize amounts → Validate records → Route by validity → Load warehouse or
 Quarantine batch.
 
-| Pattern                                                                      | API                                                               |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Document-owned TypeScript types (`SalesCsvRow[]`, `SalesRecord[]`) on ports  | `typeDeclarations`, `{ kind: "typescript", source }` ports        |
-| Typed workflow inputs and input profiles (#115)                              | `control.start` outputs with `optional` / `defaultValue`          |
-| Typed branch: the `control.if` outputs take their type from the routed value | default `control.if` template, `workflowTypeInference`            |
-| Invalid connection                                                           | raw `Sales CSV Rows` → `Load warehouse Records`                   |
-| Compilation into the runtime-neutral contract                                | `compileWorkflowEditorDocument` (the **Compile workflow** action) |
+| Pattern                                                                      | API                                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Document-owned TypeScript types (`SalesCsvRow[]`, `SalesRecord[]`) on ports  | `typeDeclarations`, `{ kind: "typescript", source }` ports                      |
+| Typed workflow inputs and input profiles (#115)                              | `control.start` outputs with `optional` / `defaultValue`                        |
+| Typed workflow outputs (#102): the validated `records` dataset and `valid`   | `control.end` **Results** inputs; listed under **Outputs** in document settings |
+| Typed branch: the `control.if` outputs take their type from the routed value | default `control.if` template, `workflowTypeInference`                          |
+| Invalid connection                                                           | raw `Sales CSV Rows` → `Load warehouse Records`                                 |
+| Compilation into the runtime-neutral contract                                | `compileWorkflowEditorDocument` (the **Compile workflow** action)               |
 
 ## Product Image Generation (`media-pipeline`)
 
 Product photo + Style prompt → Build request → Generate variant (ComfyUI) → Resize for web →
-Publish artifact.
+Publish artifact → Result.
 
 | Pattern                                                      | API                                                                                                                                      |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | One opaque, versioned external AI/media operation (ADR 0003) | `asset.operation` node with a pinned `assetOperation` reference (`image.comfyui.generate@1`). ComfyUI owns the model graph and inference |
 | Typed media references instead of raw bytes                  | `MediaAsset` / `GenerationRequest` declarations                                                                                          |
+| Typed file output (#102)                                     | **Publish artifact** returns a `PublishedImage` artifact reference to the **Result** `variant` output (`image/webp`)                     |
 | Invalid connection                                           | the text `Style prompt Value` → `Resize for web Image`                                                                                   |
 | Compilation                                                  | as above; the external operation stays opaque in the compiled contract                                                                   |
 
@@ -87,7 +89,8 @@ in Storybook under **Reference examples/Order Fulfillment run**. A recorded Work
 stream for the Order Fulfillment example is folded into a snapshot with
 `createWorkflowExecutionSnapshotFromRunnerEvents`. The `Retrying` story stops while the charge is
 retrying, and the `Completed` story shows the finished run. A connected host would feed the same
-snapshot from live events (see `docs/execution-overlay.md`). Sample and connected test runs belong
+snapshot from live events (see `docs/execution-overlay.md`). Pages also shows no run results
+and offers no file downloads; the outputs are authored and compiled only (#102). Sample and connected test runs belong
 to #107.
 
 ## Tests

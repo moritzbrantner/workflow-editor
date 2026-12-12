@@ -430,6 +430,8 @@ export type WorkflowEditorProps<
   >["triggerActivation"];
   /** Pending human tasks of connected runs and the host's answer channel (#105). */
   humanTasks?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["humanTasks"];
+  /** Connected host's access to retained run artifacts: download and reuse as inputs (#102). */
+  artifactAccess?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["artifactAccess"];
   /**
    * Connected host's Run/Test seam (#115): receives validated input values (defaults filled in)
    * and the selected profile. Without it the Inputs panel only authors profiles.
@@ -745,6 +747,7 @@ export function WorkflowEditor<
   inspectorFieldRenderers,
   triggerActivation,
   humanTasks,
+  artifactAccess,
   onRunWorkflow,
   formatExecutionLabel,
   renderExecutionDetails,
@@ -1997,6 +2000,7 @@ export function WorkflowEditor<
           inspectorFieldRenderers={inspectorFieldRenderers}
           triggerActivation={triggerActivation}
           humanTasks={humanTasks}
+          artifactAccess={artifactAccess}
           inputProfiles={
             activeEntry
               ? {
