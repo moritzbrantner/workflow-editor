@@ -165,7 +165,12 @@ test("shows a connected host's latest triggered run and downloads its file", asy
   await page.goto(workbench);
   await page.evaluate(() => window.localStorage.clear());
   await page.goto(`${workbench}?engineHost=http://engine.test&engineToken=local-token`);
+  await page.getByRole("button", { name: "Sales Data Pipeline", exact: true }).click();
   await page.getByLabel("Workflow document", { exact: true }).selectOption("media-pipeline");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Product Image Generation", exact: true }),
+  ).toBeVisible();
   const outputs = page.getByRole("region", { name: "Outputs" });
   if (!(await outputs.isVisible())) {
     await page.getByRole("button", { name: "Show Inspector" }).click();
