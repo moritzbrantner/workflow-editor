@@ -1,6 +1,4 @@
-import { webcrypto } from "node:crypto";
-
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { createWorkflowEngineHttpRunHost } from "@moritzbrantner/workflow-editor";
 
@@ -63,20 +61,22 @@ describe("createWorkflowEngineHttpRunHost", () => {
     );
   });
 
-  describe("test runs (#107)", () => {
-    // Keys out of order and an undefined field: the host digests the canonical JSON it receives.
-    const workflow = { b: 1, a: [{ d: 2, c: null, skipped: undefined }] } as never;
-    // sha256 of {"a":[{"c":null,"d":2}],"b":1}, as Workflow Engine's digestExecutableWorkflow.
-    const digest = "431902ba5227bb2011b8449c648f4c0be84f30211b59bc2da7acb8491f9999e4";
-    const registered = (body: unknown) => ({
-      "GET /v1/workflows/data-pipeline/triggers": () => ({ status: 200, body }),
+  describe("test runs (#107, #271)", () => {
+    const workflow = { schemaVersion: 2, nodes: [], edges: [] } as never;
+    const registered = (status: number, body: unknown) => ({
+      "POST /v1/workflows/data-pipeline/versions": () => ({ status, body }),
     });
-    beforeAll(() => vi.stubGlobal("crypto", webcrypto));
-    afterAll(() => vi.unstubAllGlobals());
+    const version = (workflowVersion: number, created = true) =>
+      registered(created ? 201 : 200, {
+        workflowId: "data-pipeline",
+        workflowVersion,
+        workflowDigest: "d",
+        created,
+      });
 
-    test("pins the registered version that matches the open document", async () => {
+    test("registers the open document as a version and pins the test run to it", async () => {
       const { runs, fetch } = host({
-        ...registered({ workflowId: "data-pipeline", workflowVersion: 3, workflowDigest: digest }),
+        ...version(3),
         "POST /v1/workflows/data-pipeline/runs": () => ({
           status: 202,
           body: {
@@ -96,38 +96,77 @@ describe("createWorkflowEngineHttpRunHost", () => {
           maxWorkers: 2,
         }),
       ).resolves.toMatchObject({ runId: "run-9", mode: "simulated" });
-      const posted = fetch.mock.calls.find(([, init]) => init?.method === "POST")!;
-      expect(JSON.parse(String(posted[1]?.body))).toEqual({
+      // Only the version route and the run: a test never activates or reads triggers.
+      expect(fetch.mock.calls.map(([url, init]) => `${init?.method ?? "GET"} ${url}`)).toEqual([
+        "POST http://engine.test/v1/workflows/data-pipeline/versions",
+        "POST http://engine.test/v1/workflows/data-pipeline/runs",
+      ]);
+      expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ workflow });
+      expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({
         input: { exportDate: "2026-10-18" },
         mode: "simulated",
         maxWorkers: 2,
         workflowVersion: 3,
       });
-      // A test never activates: no activation request was sent.
-      expect(fetch.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual(["GET", "POST"]);
     });
 
-    test("refuses an unregistered workflow and a changed design without starting a run", async () => {
-      const unregistered = host(registered({ workflowId: "data-pipeline", triggers: [] }));
+    test("tests the existing version when the host already has the document's digest", async () => {
+      const { runs, fetch } = host({
+        ...version(2, false),
+        "POST /v1/workflows/data-pipeline/runs": () => ({
+          status: 202,
+          body: { runId: "run-3", workflowId: "data-pipeline", workflowVersion: 2, mode: "real" },
+        }),
+      });
       await expect(
-        unregistered.runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "real" }),
+        runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "real" }),
+      ).resolves.toMatchObject({ runId: "run-3", workflowVersion: 2 });
+      expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({
+        mode: "real",
+        workflowVersion: 2,
+      });
+    });
+
+    test("reports a refused workflow and a host without the version route without a run", async () => {
+      const invalid = host(
+        registered(400, {
+          error: "Workflow is invalid.",
+          diagnostics: [{ path: "nodes.0", message: "Unknown node kind." }],
+        }),
+      );
+      await expect(
+        invalid.runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "simulated" }),
       ).rejects.toThrow(
-        /no registered version of workflow data-pipeline\. Register it from Triggers/u,
+        "Workflow Engine refused the open document as a version of data-pipeline: Workflow is invalid. nodes.0: Unknown node kind.",
       );
-      const stale = host(
-        registered({ workflowId: "data-pipeline", workflowVersion: 2, workflowDigest: "other" }),
-      );
+      // An older host answers 404 for the route.
+      const older = host({});
       await expect(
-        stale.runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "simulated" }),
-      ).rejects.toThrow("The open document differs from version 2 of data-pipeline");
-      for (const { fetch } of [unregistered, stale]) {
-        expect(fetch.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
+        older.runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "real" }),
+      ).rejects.toThrow(
+        /cannot register a version of data-pipeline for a test without activating it/u,
+      );
+      for (const { fetch } of [invalid, older]) {
+        expect(fetch.mock.calls).toHaveLength(1);
       }
+    });
+
+    test("says so when the host started another version than registered", async () => {
+      const { runs } = host({
+        ...version(4),
+        "POST /v1/workflows/data-pipeline/runs": () => ({
+          status: 202,
+          body: { runId: "run-5", workflowId: "data-pipeline", workflowVersion: 1, mode: "real" },
+        }),
+      });
+      await expect(
+        runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "real" }),
+      ).rejects.toThrow("started run run-5 of version 1 of data-pipeline although version 4");
     });
 
     test("says so when the host started another mode than requested", async () => {
       const { runs } = host({
-        ...registered({ workflowId: "data-pipeline", workflowVersion: 1, workflowDigest: digest }),
+        ...version(1),
         "POST /v1/workflows/data-pipeline/runs": () => ({
           status: 202,
           body: { runId: "run-2", workflowId: "data-pipeline", workflowVersion: 1, mode: "real" },

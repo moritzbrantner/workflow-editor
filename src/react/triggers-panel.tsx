@@ -135,7 +135,7 @@ export function WorkflowTriggersPanel({
   const diagnostics = validateWorkflowEditorTriggers(draft, context);
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedTriggers ?? []);
   const declaresInputs = getWorkflowEditorInputDeclarations(document).length > 0;
-  // Without triggers, activation only registers the compiled version for Run and Test (#107).
+  // Without triggers, activation only registers the compiled version that Run uses (#107).
   const registersOnly = (savedTriggers ?? []).length === 0;
   const update = (index: number, trigger: WorkflowEditorTrigger) =>
     setDraft((current) => current.map((item, i) => (i === index ? trigger : item)));

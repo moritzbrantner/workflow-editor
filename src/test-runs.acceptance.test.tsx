@@ -1,4 +1,3 @@
-import { webcrypto } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,13 +51,16 @@ import { compileWorkflowEditorDocument } from "./compiler";
 // WORKFLOW_ENGINE_SOURCE / WORKFLOW_RUNNER_SOURCE, or the sibling checkouts ../workflow-engine and
 // ../workflow-runner (see vitest.config.ts). CI has neither and skips it.
 //
-// Journey: open the data-pipeline example with its sample input profile -> register it on the
-// host (no triggers) -> Test from the toolbar -> isolated test with 2 workers: deterministic
-// simulated output from the mocks, no real service touched, node outcomes and simulated provenance
-// shown -> the same isolated test again gives the same output -> real test of the same registered
-// version with 1 worker: the fixture export is read and the warehouse file written, real
-// provenance -> worker counts reached the dispatcher and the runner -> the trigger registry and
-// the design never changed -> an edited design is refused instead of testing a stale version.
+// Journey: open the data-pipeline example with its sample input profile and a daily schedule ->
+// activate the schedule on the host (version 1) -> Test from the toolbar -> isolated test with 2
+// workers: the unchanged design reuses version 1, deterministic simulated output from the mocks,
+// no real service touched, node outcomes and simulated provenance shown -> the same isolated test
+// again gives the same output -> real test of the same version with 1 worker: the fixture export
+// is read and the warehouse file written, real provenance -> worker counts reached the dispatcher
+// and the runner -> the trigger registry, the activation and the design never changed -> edit the
+// source's export path in the inspector -> isolated and real tests register and run the edited
+// design as version 2 without activating it (#271) -> the trigger registry and activation are
+// unchanged, and the schedule still fires version 1 with the old export path.
 
 const token = "test-runs-acceptance-token";
 
@@ -89,6 +91,25 @@ const designOf = (library: WorkflowEditorLibrary | undefined) =>
 const compile = (document: WorkflowEditorDocument<unknown, unknown>) =>
   compileWorkflowEditorDocument(document as WorkflowEditorDocument);
 
+/** The data pipeline with a live daily schedule that runs the sample day's inputs. */
+function scheduledPipeline() {
+  const document = dataPipelineDocument();
+  document.triggers = [
+    { id: "daily", type: "cron", cron: "0 6 * * *", inputProfileId: "sample-day" },
+  ];
+  return document;
+}
+
+/** Lets the inspector edit the CSV source's export path, as a host's node template would. */
+const nodeTemplates = [
+  {
+    id: "sales-csv",
+    label: "Sales CSV",
+    kind: "data.source.csv",
+    inspectorFields: [{ path: "path", label: "Export path", kind: "text" as const }],
+  },
+];
+
 /** The example workbench's composition: Test starts through the run host and is followed. */
 function ConnectedEditor({
   library,
@@ -108,6 +129,7 @@ function ConnectedEditor({
     <WorkflowEditor
       initialLibrary={library}
       storage={storage}
+      nodeTemplates={nodeTemplates}
       triggerActivation={triggers}
       execution={execution}
       onTestWorkflow={async (values, _profile, options, { documentId, document }) => {
@@ -129,8 +151,6 @@ function ConnectedEditor({
 }
 
 beforeAll(() => {
-  // jsdom has no SubtleCrypto; browsers do. The run host digests the compiled document with it.
-  vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal(
     "ResizeObserver",
     class ResizeObserver {
@@ -147,16 +167,26 @@ const first = (elements: HTMLElement[]) => elements[0]!;
 const inputsRegion = () => first(screen.getAllByRole("region", { name: "Inputs" }));
 const outputsRegion = () => first(screen.getAllByRole("region", { name: "Outputs" }));
 const testSection = () => within(inputsRegion()).getByRole("group", { name: "Test run" });
-const startedRunId = async (kind: "isolated" | "real", previous?: string) => {
+const startedRunId = async (kind: "isolated" | "real", previous?: string, version = 1) => {
   let runId = "";
   await waitFor(() => {
     const text = within(testSection()).getByRole("status").textContent ?? "";
-    const match = new RegExp(`Started ${kind} test run (\\S+) of data-pipeline v1`, "u").exec(text);
+    const match = new RegExp(
+      `Started ${kind} test run (\\S+) of data-pipeline v${version} `,
+      "u",
+    ).exec(text);
     expect(match?.[1]).toBeTruthy();
     expect(match![1]).not.toBe(previous);
     runId = match![1]!;
   });
   return runId;
+};
+/** Selects the CSV source on the canvas, which opens its inspector. */
+const selectSalesSource = () => {
+  const node = document.querySelector<HTMLElement>(
+    "[data-slot='workflow-builder-node'][data-node-id='sales-source']",
+  );
+  fireEvent.click(within(node!).getByRole("button", { name: "Sales CSV" }));
 };
 const runResults = () =>
   outputsRegion().querySelector<HTMLElement>("[data-slot='workflow-run-results']");
@@ -242,7 +272,8 @@ describe.skipIf(!available)(
       const runs = createWorkflowEngineHttpRunHost({ baseUrl: server.url, token });
 
       try {
-        // 1. Open the data-pipeline example (#22) with its sample input profile, as Pages seeds it.
+        // 1. Open the data-pipeline example (#22) with its sample input profile, as Pages seeds it,
+        // and a daily schedule that runs the sample day.
         const store = memoryStorage();
         const library = createWorkflowEditorLibrary({
           activeDocumentId: dataPipelineExampleId,
@@ -250,7 +281,7 @@ describe.skipIf(!available)(
             createWorkflowEditorEntry({
               id: dataPipelineExampleId,
               name: "Sales Data Pipeline",
-              document: dataPipelineDocument(),
+              document: scheduledPipeline(),
               inputProfiles: dataPipelineInputProfiles,
             }),
           ],
@@ -266,22 +297,31 @@ describe.skipIf(!available)(
         await waitFor(() => expect(store.storage.saveLibrary).toHaveBeenCalled());
         const designBefore = structuredClone(designOf(store.saved));
 
-        // 2. Register the compiled pipeline; it has no triggers, so nothing can start it on its own.
+        // 2. Activate the daily schedule: the host registers version 1 and pins the trigger to it.
         const test = await screen.findByRole("button", { name: "Test" });
         fireEvent.click(test);
         const triggersPanel = first(screen.getAllByRole("region", { name: "Triggers" }));
         await act(async () => {
-          fireEvent.click(within(triggersPanel).getByRole("button", { name: "Register workflow" }));
+          fireEvent.click(within(triggersPanel).getByRole("button", { name: "Activate triggers" }));
         });
         await waitFor(() =>
-          expect(
-            within(triggersPanel).getByText(/Workflow registered; it has no triggers/u),
-          ).toBeTruthy(),
+          expect(within(triggersPanel).getByText("Triggers activated.")).toBeTruthy(),
         );
         const triggerRegistry = structuredClone(engine.listTriggers());
         const activation = structuredClone(host.inspect(dataPipelineExampleId));
-        expect(triggerRegistry).toEqual([]);
-        expect(activation).toMatchObject({ workflowVersion: 1, triggers: [] });
+        expect(triggerRegistry).toEqual([
+          expect.objectContaining({
+            type: "cron",
+            cron: "0 6 * * *",
+            workflowId: dataPipelineExampleId,
+            workflowVersion: 1,
+            enabled: true,
+          }),
+        ]);
+        expect(activation).toMatchObject({
+          workflowVersion: 1,
+          triggers: [{ triggerId: "daily", state: "active" }],
+        });
         expect(engine.listRuns()).toEqual([]);
 
         // 3. The toolbar's Test command lands on the mode choice; isolated is the default.
@@ -404,7 +444,7 @@ describe.skipIf(!available)(
           { runId: realRun, maxWorkers: 1 },
         ]);
 
-        // 8. Tests never touched automation, the registered versions or the design.
+        // 8. Tests never touched automation or the design; the unchanged design reused version 1.
         expect(engine.listTriggers()).toEqual(triggerRegistry);
         expect(host.inspect(dataPipelineExampleId)).toEqual(activation);
         expect(engine.listWorkflowVersions(dataPipelineExampleId)).toHaveLength(1);
@@ -415,20 +455,86 @@ describe.skipIf(!available)(
           expect((undo as HTMLButtonElement).disabled).toBe(true);
         }
 
-        // 9. A design that differs from the registered version is refused, not tested stale.
-        const edited = dataPipelineDocument();
-        edited.nodes = edited.nodes.map((node) =>
-          node.id === "sales-source" ? { ...node, data: { path: "exports/other.csv" } } : node,
+        // 9. Edit the design: the source now reads another export. Nothing is activated.
+        writeFileSync(
+          join(fixture, "exports/sales-2026-10-19.csv"),
+          "region,amount,currency\nnorth,3.00,EUR\n",
         );
-        await expect(
-          runs.startTestRun({
-            documentId: dataPipelineExampleId,
-            workflow: compile(edited),
-            input: dataPipelineInputProfiles[0]!.values,
-            mode: "simulated",
+        selectSalesSource();
+        const exportPath = await waitFor(() => first(screen.getAllByLabelText("Export path")));
+        expect((exportPath as HTMLInputElement).value).toBe("exports/sales-2026-10-18.csv");
+        fireEvent.change(exportPath, { target: { value: "exports/sales-2026-10-19.csv" } });
+        fireEvent.click(first(screen.getAllByRole("button", { name: "Apply" })));
+        await waitFor(() =>
+          expect(
+            store.saved?.documents[0]?.document.nodes.find((node) => node.id === "sales-source")
+              ?.data,
+          ).toEqual({ path: "exports/sales-2026-10-19.csv" }),
+        );
+
+        // 10. An isolated test of the edited design registers it as version 2 and runs exactly it.
+        fireEvent.click(screen.getByRole("button", { name: "Test" }));
+        fireEvent.click(within(testSection()).getByRole("radio", { name: /^Isolated/u }));
+        fireEvent.click(within(testSection()).getByRole("button", { name: "Run isolated test" }));
+        const editedIsolatedRun = await startedRunId("isolated", realRun, 2);
+        await waitFor(
+          () => expect(engine.getRunResults(editedIsolatedRun)?.state).toBe("succeeded"),
+          { timeout: 5000 },
+        );
+        const versions = engine.listWorkflowVersions(dataPipelineExampleId);
+        expect(versions.map((version) => version.version)).toEqual([1, 2]);
+        const sourceOf = (version: number) =>
+          (
+            versions.find((definition) => definition.version === version)!.workflow as {
+              nodes: Array<{ id: string; data?: unknown }>;
+            }
+          ).nodes.find((node) => node.id === "sales-source")?.data;
+        expect(sourceOf(1)).toEqual({ path: "exports/sales-2026-10-18.csv" });
+        expect(sourceOf(2)).toEqual({ path: "exports/sales-2026-10-19.csv" });
+        expect(engine.getRunResults(editedIsolatedRun)).toMatchObject({
+          evidence: "simulated",
+          workflowVersion: 2,
+          workflowDigest: versions[1]!.digest,
+        });
+        expect(realCalls).toHaveLength(2);
+
+        // 11. A real test of the edited design runs version 2 too and reads the new export.
+        fireEvent.click(within(testSection()).getByRole("radio", { name: /^Real/u }));
+        fireEvent.click(within(testSection()).getByRole("button", { name: "Run real test" }));
+        const editedRealRun = await startedRunId("real", editedIsolatedRun, 2);
+        await waitFor(() => expect(engine.getRunResults(editedRealRun)?.state).toBe("succeeded"), {
+          timeout: 5000,
+        });
+        expect(engine.getRunResults(editedRealRun)).toMatchObject({
+          evidence: "real",
+          workflowVersion: 2,
+          outputs: {
+            results: { records: [{ region: "north", amountCents: 300, currency: "EUR" }] },
+          },
+        });
+        expect(realCalls.slice(2)).toEqual(["read exports/sales-2026-10-19.csv", "warehouse 1"]);
+        expect(engine.listWorkflowVersions(dataPipelineExampleId)).toHaveLength(2);
+
+        // 12. The trigger registry, its pinned version and the activation are unchanged, and the
+        // daily schedule still fires version 1, which reads the old export.
+        expect(engine.listTriggers()).toEqual(triggerRegistry);
+        expect(host.inspect(dataPipelineExampleId)).toEqual(activation);
+        const scheduled = await host.ticker.observe(new Date("2026-12-14T06:00:10.000Z"));
+        expect(scheduled).toEqual([
+          expect.objectContaining({
+            triggerId: triggerRegistry[0]!.id,
+            workflowVersion: 1,
           }),
-        ).rejects.toThrow("The open document differs from version 1 of data-pipeline");
-        expect(engine.listRuns()).toHaveLength(3);
+        ]);
+        await waitFor(
+          () => expect(engine.getRunResults(scheduled[0]!.id)?.state).toBe("succeeded"),
+          { timeout: 5000 },
+        );
+        expect(engine.getRunResults(scheduled[0]!.id)).toMatchObject({
+          workflowVersion: 1,
+          workflowDigest: versions[0]!.digest,
+        });
+        expect(realCalls.slice(4)).toEqual(["read exports/sales-2026-10-18.csv", "warehouse 2"]);
 
         expect(errors).toEqual([]);
       } finally {

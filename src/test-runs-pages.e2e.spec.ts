@@ -4,8 +4,9 @@ import { createHash } from "node:crypto";
 // Pages acceptance for isolated and real test runs (#107, Decision Atlas 5.17). The toolbar's Test
 // command opens document settings at the Test section. Static Pages has no runner, so it says so
 // and never claims a test ran. With a connected Workflow Engine host (answered in the browser),
-// the data pipeline is registered once and tested isolated and for real by keyboard, with an exact
-// worker count; the results say whether they are simulated. The real engine and runner journey is
+// the data pipeline is tested isolated and for real by keyboard, with an exact worker count, without
+// activating it first: each test registers the open document as a version (#271). The results say
+// whether they are simulated. The real engine and runner journey is
 // src/test-runs.acceptance.test.tsx.
 
 const workbench = "http://127.0.0.1:4175/";
@@ -88,15 +89,8 @@ test("tests the data pipeline isolated and for real on a connected host by keybo
   ).toBeVisible();
   const designBefore = await storedPipeline(page);
 
-  // Register the pipeline once; it has no triggers, so nothing starts it on its own.
+  // The command lands on the mode choice; isolated is the default. Nothing was registered before.
   const section = await openTestByKeyboard(page);
-  const triggers = page.getByRole("region", { name: "Triggers" });
-  await triggers.getByRole("button", { name: "Register workflow" }).click();
-  await expect(triggers.getByRole("status")).toContainText("Workflow registered");
-  expect(host.activations).toHaveLength(1);
-
-  // The command lands on the mode choice; isolated is the default.
-  await openTestByKeyboard(page);
   const isolated = section.getByRole("radio", { name: /^Isolated/u });
   await expect(isolated).toBeFocused();
   await expect(isolated).toBeChecked();
@@ -150,8 +144,11 @@ test("tests the data pipeline isolated and for real on a connected host by keybo
       workflowVersion: 1,
     },
   ]);
-  // Tests never activated anything again, and the design is unchanged.
-  expect(host.activations).toHaveLength(1);
+  // Each test registered the unchanged document (one version), nothing was activated, and the
+  // design is unchanged.
+  expect(host.versions).toHaveLength(2);
+  expect(host.versions[1]).toEqual(host.versions[0]);
+  expect(host.activations).toHaveLength(0);
   expect(await storedPipeline(page)).toEqual(designBefore);
 });
 
@@ -169,7 +166,10 @@ function digestOf(workflow: unknown) {
   return createHash("sha256").update(stable(workflow)).digest("hex");
 }
 
-/** An in-browser stand-in for the engine host's activation, run, live and results routes. */
+/**
+ * An in-browser stand-in for the engine host's activation, version, run, live and results routes.
+ * It holds one version; registering the same digest again returns it (`created: false`).
+ */
 function fakePipelineHost() {
   const headers = {
     "access-control-allow-origin": "*",
@@ -177,6 +177,7 @@ function fakePipelineHost() {
     "access-control-allow-methods": "GET, PUT, POST, OPTIONS",
   };
   const activations: unknown[] = [];
+  const versions: unknown[] = [];
   const started: Array<{ mode?: string; maxWorkers?: number }> = [];
   let registered: { workflowVersion: number; workflowDigest: string } | undefined;
   const records = {
@@ -185,6 +186,7 @@ function fakePipelineHost() {
   };
   return {
     activations,
+    versions,
     started,
     async handle(route: Route) {
       const call = route.request();
@@ -192,6 +194,14 @@ function fakePipelineHost() {
       const reply = (status: number, json: unknown) =>
         route.fulfill({ status, headers, contentType: "application/json", json });
       if (call.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (path === "/v1/workflows/data-pipeline/versions" && call.method() === "POST") {
+        const body = call.postDataJSON() as { workflow: unknown };
+        versions.push(body.workflow);
+        const digest = digestOf(body.workflow);
+        const created = registered?.workflowDigest !== digest;
+        registered = { workflowVersion: 1, workflowDigest: digest };
+        return reply(created ? 201 : 200, { workflowId: "data-pipeline", ...registered, created });
+      }
       if (path === "/v1/workflows/data-pipeline/activation" && call.method() === "PUT") {
         const body = call.postDataJSON() as { workflow: unknown };
         activations.push(body);

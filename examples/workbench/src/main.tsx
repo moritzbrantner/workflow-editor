@@ -1204,7 +1204,7 @@ function App() {
         : undefined,
     [runHost, followRun],
   );
-  // Activation and tests compile alike, so a test can match the version the host registered.
+  // Activation and tests compile alike, so a test of an unchanged design reuses its version.
   const compileForHost = useCallback(
     (document: WorkflowEditorDocument<unknown, unknown>) =>
       compileWorkflowEditorDocument(document as WorkflowEditorDocument, {
@@ -1217,8 +1217,8 @@ function App() {
       }),
     [catalog, initialLibrary],
   );
-  // Isolated and real tests (#107) run the registered version through the host's Workflow
-  // Runner; the host's dispatcher swaps external operations for registered mocks when simulated.
+  // Isolated and real tests (#107, #271) register the open document and run that version through
+  // the host's Workflow Runner, whose dispatcher swaps external operations for mocks when simulated.
   const onTestWorkflow = useMemo(
     () =>
       runHost
