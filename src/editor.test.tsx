@@ -8,7 +8,16 @@ import {
 } from "./core";
 import { createWorkflowEditorHistory, commitWorkflowEditorHistory } from "./history";
 import { type ReactNode, useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
@@ -1174,5 +1183,119 @@ describe("@moritzbrantner/workflow-editor editor shell", () => {
     expect(discardSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Discard and start fresh" }));
     await waitFor(() => expect(discardSave).toHaveBeenCalled());
+  });
+});
+
+describe("@moritzbrantner/workflow-editor undo and redo restore selection (#273)", () => {
+  const selectNode = (id: string) => ({
+    nodeIds: [id],
+    edgeIds: [],
+    primary: { type: "node" as const, id },
+  });
+
+  async function renderController() {
+    const hook = renderHook(() =>
+      useWorkflowEditorController({
+        initialLibrary: createWorkflowEditorLibrary({
+          activeDocumentId: "w",
+          documents: [createWorkflowEditorEntry({ id: "w", name: "W", document })],
+        }),
+        storage: {
+          loadLibrary: vi.fn(async () => ({ status: "empty" as const })),
+          saveLibrary: vi.fn(async () => {}),
+        },
+        nodeTemplates: [{ id: "review", label: "Review" }],
+      }),
+    );
+    await waitFor(() => expect(hook.result.current.saveState).toBe("saved"));
+    return hook;
+  }
+
+  test("undoing a delete reselects the deleted node and redo clears it again", async () => {
+    const { result } = await renderController();
+    act(() => result.current.workbench.actions.setSelection(selectNode("output")));
+    // A selection change alone is not an edit.
+    expect(result.current.history.past).toHaveLength(0);
+
+    act(() => result.current.workbench.actions.deleteSelection());
+    expect(result.current.activeDocument.nodes.map((node) => node.id)).not.toContain("output");
+    expect(result.current.selection.nodeIds).toEqual([]);
+
+    act(() => result.current.actions.undo());
+    expect(result.current.activeDocument.nodes.map((node) => node.id)).toContain("output");
+    expect(result.current.selection.nodeIds).toEqual(["output"]);
+
+    act(() => result.current.actions.redo());
+    expect(result.current.activeDocument.nodes.map((node) => node.id)).not.toContain("output");
+    expect(result.current.selection.nodeIds).toEqual([]);
+  });
+
+  test("redo restores the selection an edit produced, not the one current at redo", async () => {
+    const { result } = await renderController();
+    act(() => result.current.workbench.actions.setSelection(selectNode("input")));
+    act(() =>
+      result.current.workbench.actions.addTemplateNode(result.current.workbench.palette.items[0]!, {
+        x: 300,
+        y: 200,
+      }),
+    );
+    const added = result.current.selection.nodeIds;
+    expect(added).toHaveLength(1);
+    expect(added[0]).not.toBe("input");
+
+    act(() => result.current.actions.undo());
+    expect(result.current.selection.nodeIds).toEqual(["input"]);
+
+    act(() => result.current.actions.setSelection(selectNode("transform")));
+    expect(result.current.history.future).toHaveLength(1);
+    act(() => result.current.actions.redo());
+    expect(result.current.selection.nodeIds).toEqual(added);
+  });
+});
+
+describe("@moritzbrantner/workflow-editor WorkflowEditor undo restores selection (#273)", () => {
+  test("Undo after deleting a selected node brings it back selected", async () => {
+    const onSelectionChange = vi.fn();
+    render(
+      <WorkflowEditor
+        initialLibrary={createWorkflowEditorLibrary({
+          activeDocumentId: "w",
+          documents: [createWorkflowEditorEntry({ id: "w", name: "W", document })],
+        })}
+        storage={{
+          loadLibrary: vi.fn(async () => ({ status: "empty" as const })),
+          saveLibrary: vi.fn(async () => {}),
+        }}
+        onSelectionChange={onSelectionChange}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("active-node-count").textContent).toBe("3 nodes"),
+    );
+    const selectedId = () => onSelectionChange.mock.lastCall?.[0]?.id ?? null;
+    const outputNode = globalThis.document.querySelector<HTMLElement>(
+      "[data-slot='workflow-builder-node'][data-node-id='output']",
+    )!;
+    fireEvent.mouseDown(outputNode, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.mouseUp(outputNode, { button: 0, clientX: 0, clientY: 0 });
+    await waitFor(() => expect(selectedId()).toBe("output"));
+
+    fireEvent.keyDown(window, { key: "Delete" });
+    await waitFor(() =>
+      expect(screen.getByTestId("active-node-count").textContent).toBe("2 nodes"),
+    );
+    expect(selectedId()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("active-node-count").textContent).toBe("3 nodes"),
+    );
+    await waitFor(() => expect(selectedId()).toBe("output"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("active-node-count").textContent).toBe("2 nodes"),
+    );
+    expect(selectedId()).toBeNull();
   });
 });
