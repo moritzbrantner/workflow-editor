@@ -23,6 +23,7 @@ import {
   createWorkflowEditorHistory,
   moveWorkflowEditorGroup,
   normalizeWorkflowEditorDocument,
+  normalizeWorkflowEditorSelection,
   redoWorkflowEditorHistory,
   removeWorkflowEditorSelection,
   undoWorkflowEditorHistory,
@@ -317,30 +318,82 @@ function executeWorkbenchCommand(document: Document, action: Action, readOnly: b
   return emitted ?? document;
 }
 
-function commit(history: WorkflowEditorHistoryState, document: Document) {
-  return commitWorkflowEditorHistory(history, document);
+/** The editor's undo stack and the selection it shows. Selecting never enters `history`. */
+type EditorHistory = {
+  history: WorkflowEditorHistoryState;
+  selection: WorkflowEditorSelectionState;
+};
+
+const emptySelection: WorkflowEditorSelectionState = { nodeIds: [], edgeIds: [] };
+
+/**
+ * Commits as WorkflowEditor does: the edit records the shown selection before it and the
+ * selection the command produces after it.
+ */
+function commit(
+  state: EditorHistory,
+  document: Document,
+  selectionAfter = normalizeWorkflowEditorSelection(document, state.selection),
+): EditorHistory {
+  const history = commitWorkflowEditorHistory(state.history, document, {
+    selectionBefore: state.selection,
+    selectionAfter,
+  });
+  return history === state.history ? state : { history, selection: selectionAfter };
+}
+
+/** Selection-dependent commands first select their targets, as the canvas does. */
+function applyToHistory(state: EditorHistory, action: Action): EditorHistory {
+  const document = apply(state.history.present, action);
+  switch (action.type) {
+    case "select":
+      return { ...state, selection: action.selection };
+    case "add-node":
+      return commit(state, document, selectNodes(action.node.id));
+    case "connect":
+      return commit(state, document);
+    case "move-node":
+    case "update-node":
+      return commit({ ...state, selection: selectNodes(action.nodeId) }, document);
+    case "group":
+      return commit({ ...state, selection: selectNodes(...action.nodeIds) }, document);
+    case "delete-selection":
+      return commit({ ...state, selection: action.selection }, document, emptySelection);
+  }
+}
+
+/** Undo and redo restore the selection recorded with the edit, as WorkflowEditor does. */
+function restore(state: EditorHistory, history: WorkflowEditorHistoryState): EditorHistory {
+  return { history, selection: history.selection ?? state.selection };
 }
 
 const suite: EditorConformanceSuite<
   Document,
   Action,
-  WorkflowEditorHistoryState,
+  EditorHistory,
   string,
   string,
-  never,
+  WorkflowEditorSelectionState,
   string
 > = {
   createDocument,
   actions,
   apply,
   normalization: { normalize: normalized },
-  // `/history` is the editor's undo stack. It is document-only: see `notApplicableCapabilities`.
+  // `/history` is the editor's undo stack; undo and redo restore selection with it (#273).
   history: {
-    create: createWorkflowEditorHistory,
-    apply: (history, action) => commit(history, apply(history.present, action)),
-    undo: undoWorkflowEditorHistory,
-    redo: redoWorkflowEditorHistory,
-    getDocument: (history) => history.present,
+    // A non-empty starting selection keeps the selection check from passing vacuously.
+    create: (document) => ({
+      history: createWorkflowEditorHistory(document),
+      selection: selectNodes("note"),
+    }),
+    apply: applyToHistory,
+    undo: (state) => restore(state, undoWorkflowEditorHistory(state.history)),
+    redo: (state) => restore(state, redoWorkflowEditorHistory(state.history)),
+    getDocument: (state) => state.history.present,
+    // The editor shows the selection pruned to the document it shows.
+    getSelection: (state) =>
+      normalizeWorkflowEditorSelection(state.history.present, state.selection),
   },
   // Export / import of a single document file.
   serialization: {
@@ -428,19 +481,19 @@ const suite: EditorConformanceSuite<
     cancelled: [
       {
         name: "node drag cancelled: restored positions are committed",
-        cancel: (history) => commit(history, structuredClone(history.present)),
+        cancel: (state) => commit(state, structuredClone(state.history.present)),
       },
       {
         name: "group drag cancelled: returned to its origin",
-        cancel: (history) =>
-          commit(history, moveWorkflowEditorGroup(history.present, "pipeline", { x: 0, y: 0 })),
+        cancel: (state) =>
+          commit(state, moveWorkflowEditorGroup(state.history.present, "pipeline", { x: 0, y: 0 })),
       },
       {
         name: "connection drag dropped on an incompatible port",
-        cancel: (history) =>
+        cancel: (state) =>
           commit(
-            history,
-            connectWorkflowEditorNodes(history.present, {
+            state,
+            connectWorkflowEditorNodes(state.history.present, {
               sourceNodeId: "transform",
               sourcePortId: "out",
               targetNodeId: "source",
@@ -456,12 +509,6 @@ const suite: EditorConformanceSuite<
  * Capabilities without an adapter, and why. Adding one of these adapters means removing it here.
  */
 const notApplicableCapabilities = {
-  "history.getSelection":
-    "`/history` records documents only; WorkflowEditor keeps selection beside it and prunes it to " +
-    "the restored document instead of restoring it, so undo/redo do not restore selection. " +
-    "Known exclusion: moritzbrantner/workflow-editor#273. (The standalone " +
-    "WorkflowWorkbench without host history uses graph-editor's runtime history, which records " +
-    "selection; graph-editor#80 checks that.)",
   migration:
     "No versioned migration exists: the document file and the stored library are both at schema " +
     "version 1, a future version is rejected (covered by invalidImports), and a migration hook is " +
@@ -484,7 +531,7 @@ describe("editor-core conformance", () => {
   });
 
   test("records every capability it does not adapt", () => {
-    expect(suite.history?.getSelection).toBeUndefined();
+    expect(suite.history?.getSelection).toBeDefined();
     expect(suite.migration).toBeUndefined();
     expect(suite.dirtyState).toBeUndefined();
     for (const reason of Object.values(notApplicableCapabilities)) {
@@ -508,12 +555,33 @@ describe("editor-core conformance", () => {
         cancelled: [
           {
             name: "uncancelled drag",
-            cancel: (history) =>
-              commit(history, updateWorkflowEditorNode(history.present, "source", { x: 999 })),
+            cancel: (state) =>
+              commit(state, updateWorkflowEditorNode(state.history.present, "source", { x: 999 })),
           },
         ],
       },
     });
     expect(result.issues.map((issue) => issue.capability)).toContain("interaction");
+  });
+
+  test("the conformance adapter detects undo and redo that leave selection alone", () => {
+    // Guards against a vacuous selection check: history that keeps the current selection fails.
+    const history = suite.history!;
+    const result = checkEditorConformanceSuite({
+      ...suite,
+      history: {
+        ...history,
+        undo: (state) => ({ ...state, history: undoWorkflowEditorHistory(state.history) }),
+        redo: (state) => ({ ...state, history: redoWorkflowEditorHistory(state.history) }),
+      },
+    });
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          capability: "history",
+          message: expect.stringContaining("initial selection"),
+        }),
+      ]),
+    );
   });
 });

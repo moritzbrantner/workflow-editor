@@ -111,7 +111,8 @@ import type { GraphEditorOperation } from "@moritzbrantner/graph-editor/operatio
   for headless persistence.
 - `createWorkflowEditorHistory(...)`, `commitWorkflowEditorHistory(...)`,
   `undoWorkflowEditorHistory(...)`, and `redoWorkflowEditorHistory(...)` for
-  headless transaction history.
+  headless transaction history. Pass `selectionBefore` / `selectionAfter` when committing and
+  undo/redo set `history.selection` to the selection to restore with the document.
 - `encodeWorkflowEditorSharePayload(...)` and `decodeWorkflowEditorSharePayload(...)`
   for dependency-free share tokens.
 
