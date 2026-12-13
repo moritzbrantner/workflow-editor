@@ -111,6 +111,7 @@ import {
   type WorkflowWorkbenchController,
   type WorkflowWorkbenchTestRunOptions,
 } from "./react";
+import { ExactNumberInput } from "./react/exact-number-input";
 import { formatShortcutLabel } from "./shortcut-label";
 import {
   useWorkflowEditorBundleTransfer,
@@ -3032,20 +3033,20 @@ export function WorkflowEditorAppSettingsPanel<
                 }
               />
             ) : field.kind === "number" ? (
-              <Input
+              <ExactNumberInput
                 aria-label={field.label}
-                type="number"
-                value={typeof value === "number" ? value : 0}
+                value={typeof value === "number" ? value : null}
                 min={field.min}
                 max={field.max}
                 step={field.step}
                 disabled={disabled}
-                onChange={(event) =>
+                onValueChange={(nextValue) => {
+                  if (nextValue === null) return;
                   controller.catalog.actions.updateAppSetting(
                     field.key,
-                    Number(event.target.value) as TAppSettings[typeof field.key],
-                  )
-                }
+                    nextValue as TAppSettings[typeof field.key],
+                  );
+                }}
               />
             ) : field.kind === "select" ? (
               <select
@@ -3366,15 +3367,18 @@ function WorkflowEditorNumberSetting({
   return (
     <label className="grid gap-1.5">
       <span className="text-xs font-medium">{label}</span>
-      <Input
+      {/* Built-in numeric settings are whole-number counts. */}
+      <ExactNumberInput
         aria-label={label}
-        type="number"
         value={value}
         min={min}
         max={max}
         step={step}
+        integer
         disabled={disabled}
-        onChange={(event) => onChange(Number(event.target.value))}
+        onValueChange={(nextValue) => {
+          if (nextValue !== null) onChange(nextValue);
+        }}
       />
     </label>
   );

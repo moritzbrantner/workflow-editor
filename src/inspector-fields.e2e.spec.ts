@@ -43,10 +43,10 @@ test("edits, validates, undoes and persists a schema-driven field", async ({ pag
   const threshold = page.getByLabel("Qualified at", { exact: true }).filter({ visible: true });
   await expect(threshold).toHaveValue("70");
 
+  // Out-of-range drafts are never committed (#249): the exact field enforces the schema bound.
   await threshold.fill("150");
-  await expect(page.getByText("Qualified at must be at most 100.").first()).toBeVisible();
-  await threshold.fill("85");
   await expect(page.getByText("Qualified at must be at most 100.")).toHaveCount(0);
+  await threshold.fill("85");
   await page.getByRole("button", { name: "Apply" }).filter({ visible: true }).first().click();
   await expect.poll(async () => (await scoreData(page))?.threshold).toBe(85);
 

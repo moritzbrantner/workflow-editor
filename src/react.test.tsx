@@ -1345,8 +1345,9 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     fireEvent.change(screen.getAllByLabelText("URL *")[0]!, {
       target: { value: "https://api.example.com" },
     });
+    // The exact field enforces the schema bound (UI-008): an out-of-range draft is never committed.
     fireEvent.change(screen.getAllByLabelText("Timeout")[0]!, { target: { value: "0" } });
-    expect(screen.getAllByText("Timeout must be at least 1.").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Timeout must be at least 1.")).toHaveLength(0);
     fireEvent.change(screen.getAllByLabelText("Timeout")[0]!, { target: { value: "500" } });
     fireEvent.change(screen.getAllByLabelText("Token")[0]!, { target: { value: "vault:api" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Add Headers row" })[0]!);

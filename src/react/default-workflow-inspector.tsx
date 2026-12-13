@@ -209,6 +209,8 @@ export function DefaultWorkflowInspector<
                               type: "number" as const,
                               min: 1,
                               step: 1,
+                              integer: true,
+                              clearable: true,
                               readOnly: context.readOnly,
                             },
                           ]
@@ -330,7 +332,13 @@ export function DefaultWorkflowInspector<
                     description:
                       "A bounded loop: the body runs at most the maximum number of times. The editor compiles it; a runner executes it.",
                     fields: [
-                      { id: "maxIterations", label: "Maximum iterations", type: "number" as const },
+                      {
+                        id: "maxIterations",
+                        label: "Maximum iterations",
+                        type: "number" as const,
+                        // Invalid bounds stay enterable: the iteration diagnostics report them (#64).
+                        clearable: true,
+                      },
                       {
                         id: "stateType",
                         label: "State type (TypeScript)",

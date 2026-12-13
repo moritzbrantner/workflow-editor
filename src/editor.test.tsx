@@ -884,6 +884,54 @@ describe("@moritzbrantner/workflow-editor editor shell", () => {
     );
   });
 
+  test("numeric settings commit exact values and never an empty, invalid or fractional draft (#249)", () => {
+    const handleSettingsChange = vi.fn();
+
+    render(
+      <EditorControllerHarness
+        appSettings={{ ratio: 1.5 }}
+        settingsFields={[{ key: "ratio", label: "Ratio", kind: "number", min: -2, max: 2 }]}
+        onSettingsChange={handleSettingsChange}
+      >
+        {(controller) => (
+          <>
+            <WorkflowEditorBuiltInSettingsPanel controller={controller} />
+            <WorkflowEditorAppSettingsPanel controller={controller} />
+          </>
+        )}
+      </EditorControllerHarness>,
+    );
+    const maxVersions = screen.getByRole("spinbutton", { name: "Max versions" });
+    const ratio = screen.getByRole("spinbutton", { name: "Ratio" });
+
+    fireEvent.focus(maxVersions);
+    fireEvent.change(maxVersions, { target: { value: "" } });
+    fireEvent.blur(maxVersions);
+    fireEvent.focus(maxVersions);
+    fireEvent.change(maxVersions, { target: { value: "2.5" } });
+    fireEvent.change(maxVersions, { target: { value: "0" } });
+    fireEvent.keyDown(maxVersions, { key: "Escape" });
+    fireEvent.blur(maxVersions);
+    expect(handleSettingsChange).not.toHaveBeenCalled();
+
+    fireEvent.focus(maxVersions);
+    fireEvent.change(maxVersions, { target: { value: "12" } });
+    expect(handleSettingsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ editor: expect.objectContaining({ maxVersions: 12 }) }),
+    );
+
+    handleSettingsChange.mockClear();
+    fireEvent.focus(ratio);
+    for (const draft of ["", "-", "-.", "abc", "5"]) {
+      fireEvent.change(ratio, { target: { value: draft } });
+    }
+    expect(handleSettingsChange).not.toHaveBeenCalled();
+    fireEvent.change(ratio, { target: { value: "-0.75" } });
+    expect(handleSettingsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ app: expect.objectContaining({ ratio: -0.75 }) }),
+    );
+  });
+
   test("settings controls are disabled without onSettingsChange", () => {
     render(
       <EditorControllerHarness>

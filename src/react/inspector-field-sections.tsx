@@ -230,7 +230,13 @@ function toPanelField(
   }
   switch (field.kind) {
     case "number":
-      return { ...base, type: "number", min: field.min, max: field.max };
+      return {
+        ...base,
+        type: "number",
+        min: field.min,
+        max: field.max,
+        clearable: !field.required,
+      };
     case "boolean":
       return { ...base, type: "boolean" };
     case "select":
