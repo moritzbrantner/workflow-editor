@@ -55,6 +55,12 @@ import {
   qualifiedLeadType,
 } from "./reference-examples";
 import { describeTestRun, latestTriggeredRunId, readExampleEngineHostConfig } from "./engine-host";
+import {
+  ShellPreferencesPanel,
+  useWorkbenchSharedSettings,
+  useWorkbenchShellBindings,
+} from "./shell-preferences-panel";
+import { readOnlySettingId, workbenchShellActions } from "./shell-preferences";
 import "./styles.css";
 
 type ExampleNodeData = Record<string, unknown>;
@@ -1296,6 +1302,46 @@ function App() {
     }
   }, [editorSettings]);
 
+  // Shared settings and input bindings (#191): one canvas preference and a few shell commands.
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [shellStatus, setShellStatus] = useState("");
+  const [shellDispatches, setShellDispatches] = useState(0);
+  const sharedSettings = useWorkbenchSharedSettings(setShellStatus);
+  /** `fallback` is the toolbar context's document; the F8 shortcut has none. */
+  const compileActiveWorkflow = (fallback?: ExampleDocument) => {
+    const library = libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary);
+    // An iteration body view (#94) compiles the whole document that stores it.
+    const active = libraryRef.current?.documents.find(
+      (entry) => entry.id === library.activeDocumentId,
+    );
+    const document =
+      (active?.document as ExampleDocument | undefined) ??
+      fallback ??
+      initialLibrary.documents.find((entry) => entry.id === initialLibrary.activeDocumentId)
+        ?.document;
+    if (document) setCompilation(compileExample(document, library, catalog));
+  };
+  const toggleReadOnly = () => {
+    const next = !sharedSettings.readOnly;
+    sharedSettings.set(readOnlySettingId, { type: "bool", value: next });
+    setShellStatus(next ? "Canvas is read-only." : "Canvas is editable.");
+  };
+  const shellBindings = useWorkbenchShellBindings({
+    suspended: preferencesOpen,
+    onStatus: setShellStatus,
+    handlers: {
+      [workbenchShellActions.compileWorkflow]: () => {
+        setShellDispatches((count) => count + 1);
+        compileActiveWorkflow();
+        setShellStatus("Compiled the open workflow.");
+      },
+      [workbenchShellActions.toggleReadOnly]: () => {
+        setShellDispatches((count) => count + 1);
+        toggleReadOnly();
+      },
+    },
+  });
+
   const resetExamples = () => {
     window.localStorage.removeItem(storageKey);
     window.localStorage.removeItem(settingsStorageKey);
@@ -1306,7 +1352,11 @@ function App() {
   };
 
   return (
-    <main className="grid h-screen min-h-0 min-w-80 overflow-hidden bg-[#f6f7f8] bg-[linear-gradient(180deg,rgba(217,226,236,0.55),rgba(246,247,248,0)_24rem)] p-[0.45rem] font-sans text-[#17202a]">
+    <main
+      data-shell-dispatches={shellDispatches}
+      data-canvas-read-only={sharedSettings.readOnly ? "true" : "false"}
+      className="grid h-screen min-h-0 min-w-80 overflow-hidden bg-[#f6f7f8] bg-[linear-gradient(180deg,rgba(217,226,236,0.55),rgba(246,247,248,0)_24rem)] p-[0.45rem] font-sans text-[#17202a]"
+    >
       <h1 className="sr-only">Workflow Editor</h1>
       <WorkflowEditor
         key={resetToken}
@@ -1315,6 +1365,7 @@ function App() {
         onLibraryChange={onLibraryChange}
         settings={editorSettings}
         onSettingsChange={setEditorSettings}
+        readOnly={sharedSettings.readOnly}
         className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-[0.35rem] [&_[data-slot='workbench-layout']]:min-h-0 [&_[data-slot='workbench-layout']>div]:min-h-0"
         nodeTemplates={catalog}
         onNodeTemplatesChange={(templates) => {
@@ -1341,27 +1392,28 @@ function App() {
         showDocumentStats={false}
         showWorkbenchStats={false}
         renderToolbarActions={(context) => (
-          <button
-            type="button"
-            className="min-h-8 cursor-pointer rounded-[0.4rem] border border-[#aeb9c6] bg-white px-[0.62rem] py-[0.3rem] text-[0.82rem] font-[600] text-[#17202a] hover:bg-[#eef2f6]"
-            onClick={() => {
-              const library =
-                libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary);
-              // An iteration body view (#94) compiles the whole document that stores it.
-              const active = libraryRef.current?.documents.find(
-                (entry) => entry.id === library.activeDocumentId,
-              );
-              setCompilation(
-                compileExample(
-                  (active?.document as ExampleDocument | undefined) ?? context.document,
-                  library,
-                  catalog,
-                ),
-              );
-            }}
-          >
-            Compile workflow
-          </button>
+          <>
+            <button
+              type="button"
+              className={toolbarButtonClassName}
+              onClick={() => compileActiveWorkflow(context.document)}
+            >
+              Compile workflow
+            </button>
+            <button
+              type="button"
+              className={toolbarButtonClassName}
+              aria-expanded={preferencesOpen}
+              onClick={() => setPreferencesOpen((open) => !open)}
+            >
+              Preferences
+              {sharedSettings.readOnly ? (
+                <span className="ml-1.5 rounded-full bg-[#fef3c7] px-1.5 text-[0.72rem] font-[650] text-[#92400e]">
+                  Read-only
+                </span>
+              ) : null}
+            </button>
+          </>
         )}
         renderCompactMenuActions={() => (
           <button
@@ -1393,9 +1445,26 @@ function App() {
       {compilation ? (
         <CompilationPanel result={compilation} onClose={() => setCompilation(null)} />
       ) : null}
+      {preferencesOpen ? (
+        <ShellPreferencesPanel
+          session={sharedSettings.session}
+          values={sharedSettings.values}
+          onSettingChange={sharedSettings.set}
+          onResetSettings={sharedSettings.resetAll}
+          profile={shellBindings.profile}
+          onProfileChange={shellBindings.changeProfile}
+          onClose={() => setPreferencesOpen(false)}
+        />
+      ) : null}
+      <p role="status" className="sr-only" data-shell-status="">
+        {shellStatus}
+      </p>
     </main>
   );
 }
+
+const toolbarButtonClassName =
+  "min-h-8 cursor-pointer rounded-[0.4rem] border border-[#aeb9c6] bg-white px-[0.62rem] py-[0.3rem] text-[0.82rem] font-[600] text-[#17202a] hover:bg-[#eef2f6]";
 
 type CompilationResult =
   | { ok: true; compiled: CompiledWorkflow; summary: string }

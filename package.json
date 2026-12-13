@@ -70,6 +70,11 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@microsoft/api-extractor": "7.61.0",
+    "@moritzbrantner/input-bindings": "git+https://github.com/moritzbrantner/input-bindings.git#8f7c54bfa261aacf45c1a8b4b6c2730b9426f0e1",
+    "@moritzbrantner/input-bindings-react": "git+https://github.com/moritzbrantner/input-bindings.git#e8ea4eb7b7c2a8784ecd91318e822f6fcd25ddb2",
+    "@moritzbrantner/input-bindings-runtime": "git+https://github.com/moritzbrantner/input-bindings.git#9383a01f0b28153efdb856124d22600db6f4c618",
+    "@moritzbrantner/input-bindings-web": "git+https://github.com/moritzbrantner/input-bindings.git#2c7da61e384c5eda9a4b1621a864d82ad5ce58d7",
+    "@moritzbrantner/settings-browser": "git+https://github.com/moritzbrantner/settings.git#75529ba925dab6da02f1ce1d15ceac44baac99eb",
     "@playwright/test": "1.65.2",
     "@storybook/addon-docs": "10.6.10",
     "@storybook/react-vite": "10.6.10",
