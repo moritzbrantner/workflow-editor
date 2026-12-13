@@ -9,6 +9,11 @@ import type {
   WorkflowEditorTriggerStatus,
 } from "./core-triggers";
 import type { WorkflowEditorDocument } from "./core-types";
+import {
+  createWorkflowEngineHttpClient,
+  isRecord,
+  type WorkflowEngineHttpFetch,
+} from "./engine-http";
 
 /**
  * A Workflow Engine connected host's view of one activated workflow (`PUT .../activation` and
@@ -41,7 +46,7 @@ export type WorkflowEngineHttpTriggerHostOptions = {
     request: WorkflowEditorTriggerActivationRequest,
   ) => CompiledWorkflow;
   /** Defaults to the global `fetch`. */
-  fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+  fetch?: WorkflowEngineHttpFetch;
   /** Shown next to the activate action. */
   label?: string;
 };
@@ -75,26 +80,11 @@ function toWorkflowId(value: string) {
   return workflowIdPattern.test(id) ? id : undefined;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function parseActivation(value: unknown): WorkflowEngineHttpTriggerActivation {
   if (!isRecord(value) || typeof value.workflowId !== "string" || !Array.isArray(value.triggers)) {
     throw new Error("The Workflow Engine host answered with an unexpected trigger status.");
   }
   return value as WorkflowEngineHttpTriggerActivation;
-}
-
-function diagnosticsOf(body: Record<string, unknown>) {
-  const diagnostics = Array.isArray(body.diagnostics) ? body.diagnostics : [];
-  return diagnostics
-    .map((diagnostic) =>
-      isRecord(diagnostic) && typeof diagnostic.message === "string"
-        ? `${typeof diagnostic.path === "string" ? `${diagnostic.path}: ` : ""}${diagnostic.message}`
-        : "",
-    )
-    .filter(Boolean);
 }
 
 /**
@@ -106,9 +96,7 @@ function diagnosticsOf(body: Record<string, unknown>) {
 export function createWorkflowEngineHttpTriggerHost(
   options: WorkflowEngineHttpTriggerHostOptions,
 ): WorkflowEngineHttpTriggerHost {
-  if (!options.token) throw new Error("A Workflow Engine host needs a bearer token.");
-  const baseUrl = options.baseUrl.replace(/\/+$/u, "");
-  const send = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const client = createWorkflowEngineHttpClient(options);
   const compile =
     options.compile ?? ((document) => compileWorkflowEditorDocument(document as never));
 
@@ -127,40 +115,8 @@ export function createWorkflowEngineHttpTriggerHost(
     return workflowId;
   };
 
-  const request = async (path: string, init: RequestInit = {}) => {
-    let response: Response;
-    try {
-      response = await send(`${baseUrl}${path}`, {
-        ...init,
-        headers: {
-          authorization: `Bearer ${options.token}`,
-          ...(init.body === undefined ? {} : { "content-type": "application/json" }),
-        },
-      });
-    } catch (error) {
-      throw new Error(
-        `The Workflow Engine host at ${baseUrl} is not reachable: ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error },
-      );
-    }
-    const text = await response.text();
-    let body: unknown;
-    try {
-      body = text ? JSON.parse(text) : undefined;
-    } catch {
-      body = undefined;
-    }
-    if (!response.ok) {
-      if (response.status === 401) {
-        throw new Error("The Workflow Engine host rejected the token.");
-      }
-      const details = isRecord(body) ? body : {};
-      const message = typeof details.error === "string" ? details.error : `HTTP ${response.status}`;
-      const diagnostics = diagnosticsOf(details);
-      throw new Error(diagnostics.length ? `${message} ${diagnostics.join("; ")}` : message);
-    }
-    return parseActivation(body);
-  };
+  const request = async (path: string, init?: RequestInit) =>
+    parseActivation(await client.json(path, init));
 
   const describe = (inspection: WorkflowEditorTriggerInspectionRequest) =>
     request(`/v1/workflows/${encodeURIComponent(workflowIdOf(inspection))}/triggers`);

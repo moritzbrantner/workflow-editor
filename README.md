@@ -329,6 +329,15 @@ For smaller changes, use slots on the existing components:
   host owns scheduling, webhooks, event delivery (`POST /v1/events`) and dispatch. The example
   workbench connects when opened with `?engineHost=http://127.0.0.1:8790&engineToken=<token>`.
   It moves the token into session storage and removes it from the address bar.
+- `createWorkflowEngineHttpResultsHost({ baseUrl, token, fetch? })` reads run results and retained
+  artifacts from the same host (#102). `snapshot(runId)` turns `GET /v1/runs/:runId/results`
+  into a `WorkflowExecutionSnapshot` with node states, named outputs (files as artifact
+  references) and real/simulated evidence. `listArtifacts()` reads `GET /v1/artifacts`, and
+  `artifactAccess(available)` is the workbench's `artifactAccess`: downloads read the exact bytes
+  from `GET /v1/artifacts/:artifactId` and are checked against the recorded size and SHA-256.
+  Connected, the example workbench shows the latest triggered run of the active document whenever
+  the Triggers panel activates or refreshes status, and enables downloads and artifact inputs.
+  The host has no route that starts a run from the editor, so runs are started by triggers.
 - `WorkflowWorkbench` supports multi-select, copy/paste, duplicate, delete, and
   arrange actions. Use `selectedNodeIds`, `selectedEdgeIds`, and
   `onSelectionStateChange(...)` for controlled multi-selection; the older
@@ -373,6 +382,10 @@ or to the sibling checkout `../workflow-engine`. Without either, the test is ski
 ```sh
 WORKFLOW_ENGINE_SOURCE=/path/to/workflow-engine bun run test src/engine-host.acceptance.test.tsx
 ```
+
+`src/engine-results.acceptance.test.tsx` runs the connected results journey (#102) through the
+real host and Workflow Runner, both from source, with deterministic node executors. It also
+needs a workflow-runner checkout: `$WORKFLOW_RUNNER_SOURCE`, or the sibling `../workflow-runner`.
 
 Coverage gates are intentionally modest starting thresholds: 70% lines/functions/statements and
 62% branches. Raise them as focused tests land for lower-coverage UI chrome and keyboard flows.

@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -13,6 +13,7 @@ import {
   createWorkflowEditorEntry,
   createWorkflowEditorLibrary,
   createWorkflowEditorLibraryReferenceResolver,
+  createWorkflowEngineHttpResultsHost,
   createWorkflowEngineHttpTriggerHost,
   defaultWorkflowEditorNodeTemplates,
   defaultWorkflowEditorBuiltInSettings,
@@ -24,7 +25,10 @@ import {
   type WorkflowEditorSettings,
   type WorkflowEditorNodeTemplate,
   type WorkflowEditorPortType,
+  type WorkflowEditorTriggerStatus,
   type WorkflowEditorTypeDefinition,
+  type WorkflowExecutionArtifact,
+  type WorkflowExecutionSnapshot,
 } from "@moritzbrantner/workflow-editor";
 
 import {
@@ -44,7 +48,7 @@ import {
   mediaPipelineExampleId,
   qualifiedLeadType,
 } from "./reference-examples";
-import { readExampleEngineHostConfig } from "./engine-host";
+import { latestTriggeredRunId, readExampleEngineHostConfig } from "./engine-host";
 import "./styles.css";
 
 type ExampleNodeData = Record<string, unknown>;
@@ -1110,25 +1114,66 @@ function App() {
   const libraryRef = useRef<WorkflowEditorLibrary | null>(null);
   // Trigger activation needs a connected Workflow Engine host (#91); static Pages has none.
   const [engineHost] = useState(readExampleEngineHostConfig);
-  const triggerActivation = useMemo(
-    () =>
-      engineHost
-        ? createWorkflowEngineHttpTriggerHost({
-            ...engineHost,
-            label: `Workflow Engine · ${new URL(engineHost.baseUrl).host}`,
-            compile: (document) =>
-              compileWorkflowEditorDocument(document as WorkflowEditorDocument, {
-                typeDefinitions,
-                resolveWorkflowReference: createWorkflowEditorLibraryReferenceResolver(
-                  libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary),
-                ),
-                nodeTemplates: catalog as readonly WorkflowEditorNodeTemplate<unknown>[],
-                compositions: "expand",
-              }),
-          })
-        : undefined,
-    [engineHost, catalog, initialLibrary],
+  // Run results and artifact downloads come from the same host (#102). The latest run a trigger
+  // started is shown for its document; without a host nothing claims a run or a file.
+  const resultsHost = useMemo(
+    () => (engineHost ? createWorkflowEngineHttpResultsHost(engineHost) : undefined),
+    [engineHost],
   );
+  const [activeDocumentId, setActiveDocumentId] = useState<string>();
+  const [runResults, setRunResults] = useState<Record<string, WorkflowExecutionSnapshot>>({});
+  const [retainedArtifacts, setRetainedArtifacts] = useState<WorkflowExecutionArtifact[]>([]);
+  const artifactAccess = useMemo(
+    () => resultsHost?.artifactAccess(retainedArtifacts),
+    [resultsHost, retainedArtifacts],
+  );
+  const triggerActivation = useMemo(() => {
+    if (!engineHost || !resultsHost) return undefined;
+    const host = createWorkflowEngineHttpTriggerHost({
+      ...engineHost,
+      label: `Workflow Engine · ${new URL(engineHost.baseUrl).host}`,
+      compile: (document) =>
+        compileWorkflowEditorDocument(document as WorkflowEditorDocument, {
+          typeDefinitions,
+          resolveWorkflowReference: createWorkflowEditorLibraryReferenceResolver(
+            libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary),
+          ),
+          nodeTemplates: catalog as readonly WorkflowEditorNodeTemplate<unknown>[],
+          compositions: "expand",
+        }),
+    });
+    const showLatestRun = (
+      documentId: string | undefined,
+      statuses: readonly WorkflowEditorTriggerStatus[],
+    ) => {
+      const runId = latestTriggeredRunId(statuses);
+      if (!documentId || !runId) return statuses;
+      void Promise.all([resultsHost.snapshot(runId), resultsHost.listArtifacts()]).then(
+        ([snapshot, artifacts]) => {
+          setRunResults((current) => ({ ...current, [documentId]: snapshot }));
+          setRetainedArtifacts(artifacts);
+        },
+        // Results the host can no longer serve are not shown as if they were current.
+        () =>
+          setRunResults((current) => {
+            const { [documentId]: _stale, ...rest } = current;
+            return rest;
+          }),
+      );
+      return statuses;
+    };
+    return {
+      ...host,
+      activate: async (request: Parameters<typeof host.activate>[0]) =>
+        showLatestRun(request.documentId, await host.activate(request)),
+      inspect: async (request: Parameters<typeof host.inspect>[0]) =>
+        showLatestRun(request.documentId, await host.inspect(request)),
+    };
+  }, [engineHost, resultsHost, catalog, initialLibrary]);
+  const onLibraryChange = useCallback((library: WorkflowEditorLibrary<ExampleNodeData>) => {
+    libraryRef.current = library as unknown as WorkflowEditorLibrary;
+    setActiveDocumentId(library.activeDocumentId ?? undefined);
+  }, []);
 
   useEffect(() => {
     try {
@@ -1154,9 +1199,7 @@ function App() {
         key={resetToken}
         storageKey={storageKey}
         initialLibrary={initialLibrary}
-        onLibraryChange={(library) => {
-          libraryRef.current = library as unknown as WorkflowEditorLibrary;
-        }}
+        onLibraryChange={onLibraryChange}
         settings={editorSettings}
         onSettingsChange={setEditorSettings}
         className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-[0.35rem] [&_[data-slot='workbench-layout']]:min-h-0 [&_[data-slot='workbench-layout']>div]:min-h-0"
@@ -1175,6 +1218,8 @@ function App() {
         }}
         typeDefinitions={typeDefinitions}
         triggerActivation={triggerActivation}
+        execution={activeDocumentId ? runResults[activeDocumentId] : undefined}
+        artifactAccess={artifactAccess}
         compactControls
         showDocumentPath={false}
         showDocumentStats={false}

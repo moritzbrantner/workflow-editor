@@ -326,6 +326,7 @@ export {
   type WorkflowWorkbenchProps,
   type WorkflowWorkbenchSelection,
   type WorkflowGraphWorkbenchController,
+  type WorkflowWorkbenchArtifactAccess,
 } from "./react";
 export {
   WorkflowEditor,
@@ -453,9 +454,17 @@ export {
   workflowEditorShareTokenFromUrl,
   workflowEditorShareUrl,
 } from "./share";
+export type { WorkflowEngineHttpConnection, WorkflowEngineHttpFetch } from "./engine-http";
 export {
   createWorkflowEngineHttpTriggerHost,
   type WorkflowEngineHttpTriggerActivation,
   type WorkflowEngineHttpTriggerHost,
   type WorkflowEngineHttpTriggerHostOptions,
 } from "./engine-trigger-host";
+export {
+  createWorkflowEngineHttpResultsHost,
+  createWorkflowExecutionSnapshotFromEngineResults,
+  type WorkflowEngineHttpResultsHost,
+  type WorkflowEngineHttpResultsHostOptions,
+  type WorkflowEngineHttpRunResults,
+} from "./engine-results-host";
