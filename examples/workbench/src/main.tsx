@@ -1361,6 +1361,8 @@ function App() {
     <main
       data-shell-dispatches={shellDispatches}
       data-canvas-read-only={sharedSettings.readOnly ? "true" : "false"}
+      // Shell commands that change a preference apply once the shared settings session is ready.
+      data-shared-settings={sharedSettings.session ? "ready" : "loading"}
       // Studio theme metadata (#250); its tokens come from the single Studio stylesheet.
       {...studioTheme.dataAttribute}
       className={cn(
