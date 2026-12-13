@@ -1,4 +1,6 @@
-import { describe, expect, test, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { createWorkflowEngineHttpRunHost } from "@moritzbrantner/workflow-editor";
 
@@ -59,6 +61,82 @@ describe("createWorkflowEngineHttpRunHost", () => {
     await expect(runs.startRun({ documentId: "draft" })).rejects.toThrow(
       /no registered version of workflow draft\. Activate its triggers first/u,
     );
+  });
+
+  describe("test runs (#107)", () => {
+    // Keys out of order and an undefined field: the host digests the canonical JSON it receives.
+    const workflow = { b: 1, a: [{ d: 2, c: null, skipped: undefined }] } as never;
+    // sha256 of {"a":[{"c":null,"d":2}],"b":1}, as Workflow Engine's digestExecutableWorkflow.
+    const digest = "431902ba5227bb2011b8449c648f4c0be84f30211b59bc2da7acb8491f9999e4";
+    const registered = (body: unknown) => ({
+      "GET /v1/workflows/data-pipeline/triggers": () => ({ status: 200, body }),
+    });
+    beforeAll(() => vi.stubGlobal("crypto", webcrypto));
+    afterAll(() => vi.unstubAllGlobals());
+
+    test("pins the registered version that matches the open document", async () => {
+      const { runs, fetch } = host({
+        ...registered({ workflowId: "data-pipeline", workflowVersion: 3, workflowDigest: digest }),
+        "POST /v1/workflows/data-pipeline/runs": () => ({
+          status: 202,
+          body: {
+            runId: "run-9",
+            workflowId: "data-pipeline",
+            workflowVersion: 3,
+            mode: "simulated",
+          },
+        }),
+      });
+      await expect(
+        runs.startTestRun({
+          documentId: "data-pipeline",
+          workflow,
+          input: { exportDate: "2026-10-18" },
+          mode: "simulated",
+          maxWorkers: 2,
+        }),
+      ).resolves.toMatchObject({ runId: "run-9", mode: "simulated" });
+      const posted = fetch.mock.calls.find(([, init]) => init?.method === "POST")!;
+      expect(JSON.parse(String(posted[1]?.body))).toEqual({
+        input: { exportDate: "2026-10-18" },
+        mode: "simulated",
+        maxWorkers: 2,
+        workflowVersion: 3,
+      });
+      // A test never activates: no activation request was sent.
+      expect(fetch.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual(["GET", "POST"]);
+    });
+
+    test("refuses an unregistered workflow and a changed design without starting a run", async () => {
+      const unregistered = host(registered({ workflowId: "data-pipeline", triggers: [] }));
+      await expect(
+        unregistered.runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "real" }),
+      ).rejects.toThrow(
+        /no registered version of workflow data-pipeline\. Register it from Triggers/u,
+      );
+      const stale = host(
+        registered({ workflowId: "data-pipeline", workflowVersion: 2, workflowDigest: "other" }),
+      );
+      await expect(
+        stale.runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "simulated" }),
+      ).rejects.toThrow("The open document differs from version 2 of data-pipeline");
+      for (const { fetch } of [unregistered, stale]) {
+        expect(fetch.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
+      }
+    });
+
+    test("says so when the host started another mode than requested", async () => {
+      const { runs } = host({
+        ...registered({ workflowId: "data-pipeline", workflowVersion: 1, workflowDigest: digest }),
+        "POST /v1/workflows/data-pipeline/runs": () => ({
+          status: 202,
+          body: { runId: "run-2", workflowId: "data-pipeline", workflowVersion: 1, mode: "real" },
+        }),
+      });
+      await expect(
+        runs.startTestRun({ documentId: "data-pipeline", workflow, mode: "simulated" }),
+      ).rejects.toThrow("started run run-2 as a real run although a simulated test was requested");
+    });
   });
 
   test("lists pending tasks with the runner request unwrapped as context", async () => {

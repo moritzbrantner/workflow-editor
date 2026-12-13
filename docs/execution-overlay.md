@@ -129,3 +129,34 @@ let follower: WorkflowEngineHttpRunFollower | undefined;
 - **Static Pages.** Without `humanTasks`, a selected human task node says that no workflow host is connected and the task is only authored, validated and compiled. The Inputs panel says runs are unavailable.
 
 Waiting, answering and resuming never change the document, its undo history or its saved versions. `src/human-tasks.acceptance.test.tsx` runs the whole path against Workflow Engine's real host and Workflow Runner from source checkouts (skipped where they are absent).
+
+## Isolated and real test runs (#107)
+
+The toolbar's **Test** command opens document settings at the Test section (Decision Atlas 5.17). It takes the Inputs panel's validated values (a named profile such as the data pipeline's **Sample day**, or the typed form). Before anything starts, the user chooses a mode:
+
+- **Isolated** (`mode: "simulated"`): the host runs the compiled workflow through its Workflow Runner with registered mock executors for external operations. Results are labelled simulated and are not evidence of real execution.
+- **Real** (`mode: "real"`): the connected runner and the actual services. The section warns that a real test may cost money and change external systems.
+
+An optional **Workers** value is an exact concurrent worker limit (Runner TECH-012). The results show the limit the runner reports in its `run.started` event as `WorkflowExecutionSnapshot.maxWorkers`.
+
+```tsx
+<WorkflowEditor
+  execution={execution}
+  onTestWorkflow={async (values, _profile, options, { documentId, document }) => {
+    const started = await runs.startTestRun({
+      documentId,
+      workflow: compile(document), // compiled as for activation
+      input: values,
+      ...options, // { mode: "simulated" | "real", maxWorkers? }
+    });
+    follower = runs.follow(started.runId, { onUpdate: ({ snapshot }) => setExecution(snapshot) });
+    return `Started ${options.mode} test run ${started.runId}.`;
+  }}
+/>
+```
+
+- **Same version, no automation.** `startTestRun` reads the version the host last registered (`GET /v1/workflows/:id/triggers`). It compares that version's digest with the compiled open document's (Workflow Engine's canonical JSON SHA-256). It then starts a run pinned to that version (`POST /v1/workflows/:id/runs` with `mode`, `maxWorkers`, `workflowVersion`). A changed or unregistered design is reported, not tested stale. A test never sends an activation and never fires a trigger. A document without triggers is registered with **Register workflow** in the Triggers panel.
+- **Mocks belong to the host.** The editor doesn't execute or simulate anything. The host's dispatcher chooses the executors for each run. `examples/workbench/src/data-pipeline-host.ts` is the example composition: it gives Workflow Runner the data pipeline's real source and sink executors for `real` runs and registered deterministic mocks for `simulated` ones. It refuses an external operation that lacks either one. `examples/workbench/engine-dispatcher.ts` loads that composition into the engine's demo host (`WORKFLOW_ENGINE_DISPATCHER`).
+- **Static Pages.** Without `onTestWorkflow` the Test section says no runner is connected and nothing is tested; Pages still validates and compiles.
+
+`src/test-runs.acceptance.test.tsx` runs the whole path with Workflow Engine's real host and Workflow Runner from source checkouts. It tests the data pipeline isolated (mocks only, deterministic simulated output) and for real against a local fixture (CSV export and JSON-lines warehouse). It checks that the worker counts reach the dispatcher and the runner, and that the trigger registry and the design stay unchanged. CI has no checkouts and skips it.

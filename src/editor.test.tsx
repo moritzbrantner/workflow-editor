@@ -8,7 +8,7 @@ import {
 } from "./core";
 import { createWorkflowEditorHistory, commitWorkflowEditorHistory } from "./history";
 import { type ReactNode, useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
@@ -359,6 +359,94 @@ describe("@moritzbrantner/workflow-editor editor shell", () => {
       expect.objectContaining({ name: "EU nightly" }),
       expect.objectContaining({ documentId: expect.any(String), document: expect.any(Object) }),
     );
+  });
+
+  test("opens Test from the toolbar and launches isolated or real tests with a worker count", async () => {
+    const saveLibrary = vi.fn(async (_library: WorkflowEditorLibrary) => {});
+    const onTestWorkflow = vi.fn(async (_values, _profile, options: { mode: string }) =>
+      options.mode === "real" ? undefined : "Started isolated test run run-1.",
+    );
+    render(
+      <WorkflowEditor
+        initialLibrary={createWorkflowEditorLibrary({
+          documents: [
+            createWorkflowEditorEntry({
+              id: "w",
+              name: "W",
+              document: parameterDocument,
+              inputProfiles: [{ id: "eu", name: "EU", values: { region: "eu" } }],
+            }),
+          ],
+        })}
+        storage={{ loadLibrary: vi.fn(async () => ({ status: "empty" as const })), saveLibrary }}
+        onTestWorkflow={onTestWorkflow}
+      />,
+    );
+    await waitFor(() => expect(saveLibrary).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Test" }));
+    const section = screen.getByRole("group", { name: "Test run" });
+    const isolated = within(section).getByRole("radio", { name: /^Isolated/u });
+    // The command lands on the mode choice, so the mode is chosen before anything launches.
+    await waitFor(() => expect(globalThis.document.activeElement).toBe(isolated));
+    expect(onTestWorkflow).not.toHaveBeenCalled();
+    expect(within(section).queryByText(/may cost money/u)).toBeNull();
+
+    // An inexact worker count is refused before launch.
+    const workers = within(section).getByLabelText("Test workers");
+    fireEvent.change(workers, { target: { value: "1.5" } });
+    expect(within(section).getByRole("alert").textContent).toBe(
+      "Workers must be a positive whole number.",
+    );
+    const runIsolated = within(section).getByRole("button", { name: "Run isolated test" });
+    expect((runIsolated as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(workers, { target: { value: "3" } });
+    fireEvent.click(runIsolated);
+    await waitFor(() =>
+      expect(within(section).getByRole("status").textContent).toBe(
+        "Started isolated test run run-1.",
+      ),
+    );
+    expect(onTestWorkflow).toHaveBeenLastCalledWith(
+      { region: "eu", limit: 100 },
+      expect.objectContaining({ id: "eu" }),
+      { mode: "simulated", maxWorkers: 3 },
+      expect.objectContaining({ documentId: "w", document: expect.any(Object) }),
+    );
+
+    // Real mode warns about cost and side effects next to its launch button.
+    fireEvent.click(within(section).getByRole("radio", { name: /^Real/u }));
+    const runReal = within(section).getByRole("button", { name: "Run real test" });
+    expect(
+      globalThis.document.getElementById(runReal.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toContain("it may cost money and change external systems");
+    fireEvent.change(workers, { target: { value: "" } });
+    fireEvent.click(runReal);
+    await waitFor(() =>
+      expect(onTestWorkflow).toHaveBeenLastCalledWith(
+        { region: "eu", limit: 100 },
+        expect.objectContaining({ id: "eu" }),
+        { mode: "real" },
+        expect.objectContaining({ documentId: "w" }),
+      ),
+    );
+  });
+
+  test("says no runner is connected instead of offering a test", async () => {
+    render(
+      <WorkflowEditor
+        initialLibrary={createWorkflowEditorLibrary({
+          documents: [
+            createWorkflowEditorEntry({ id: "w", name: "W", document: parameterDocument }),
+          ],
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Test" }));
+    const section = screen.getByRole("group", { name: "Test run" });
+    expect(section.textContent).toContain("No workflow runner is connected, so nothing is tested");
+    expect(within(section).queryByRole("button")).toBeNull();
+    await waitFor(() => expect(globalThis.document.activeElement).toBe(section));
   });
 
   test("explains a rejected import until it is dismissed", async () => {

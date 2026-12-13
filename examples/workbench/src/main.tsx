@@ -31,6 +31,7 @@ import {
   type WorkflowExecutionArtifact,
   type WorkflowExecutionSnapshot,
   type WorkflowEngineHttpRunFollower,
+  type WorkflowWorkbenchTestRunOptions,
   type WorkflowWorkbenchHumanTasks,
   type WorkflowWorkbenchPendingHumanTask,
 } from "@moritzbrantner/workflow-editor";
@@ -43,6 +44,7 @@ import {
   crmTypeDefinitions,
   dataPipelineDocument,
   dataPipelineExampleId,
+  dataPipelineInputProfiles,
   enrichLeadDocument,
   enrichLeadExampleId,
   leadIntakeDocument,
@@ -52,7 +54,7 @@ import {
   mediaPipelineExampleId,
   qualifiedLeadType,
 } from "./reference-examples";
-import { latestTriggeredRunId, readExampleEngineHostConfig } from "./engine-host";
+import { describeTestRun, latestTriggeredRunId, readExampleEngineHostConfig } from "./engine-host";
 import "./styles.css";
 
 type ExampleNodeData = Record<string, unknown>;
@@ -484,6 +486,7 @@ function createExamplesLibrary(): ExampleLibrary {
       createdAt: seededAt,
       updatedAt: seededAt,
       document: dataPipelineDocument(),
+      inputProfiles: dataPipelineInputProfiles,
     }),
     createWorkflowEditorEntry({
       id: mediaPipelineExampleId,
@@ -1201,20 +1204,48 @@ function App() {
         : undefined,
     [runHost, followRun],
   );
+  // Activation and tests compile alike, so a test can match the version the host registered.
+  const compileForHost = useCallback(
+    (document: WorkflowEditorDocument<unknown, unknown>) =>
+      compileWorkflowEditorDocument(document as WorkflowEditorDocument, {
+        typeDefinitions,
+        resolveWorkflowReference: createWorkflowEditorLibraryReferenceResolver(
+          libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary),
+        ),
+        nodeTemplates: catalog as readonly WorkflowEditorNodeTemplate<unknown>[],
+        compositions: "expand",
+      }),
+    [catalog, initialLibrary],
+  );
+  // Isolated and real tests (#107) run the registered version through the host's Workflow
+  // Runner; the host's dispatcher swaps external operations for registered mocks when simulated.
+  const onTestWorkflow = useMemo(
+    () =>
+      runHost
+        ? async (
+            values: Record<string, unknown>,
+            _profile: unknown,
+            options: WorkflowWorkbenchTestRunOptions,
+            { documentId, document }: { documentId: string; document: ExampleDocument },
+          ) => {
+            const started = await runHost.startTestRun({
+              documentId,
+              workflow: compileForHost(document),
+              input: values,
+              ...options,
+            });
+            followRun(documentId, started.runId);
+            return describeTestRun(started, options);
+          }
+        : undefined,
+    [runHost, followRun, compileForHost],
+  );
   const triggerActivation = useMemo(() => {
     if (!engineHost || !resultsHost) return undefined;
     const host = createWorkflowEngineHttpTriggerHost({
       ...engineHost,
       label: `Workflow Engine · ${new URL(engineHost.baseUrl).host}`,
-      compile: (document) =>
-        compileWorkflowEditorDocument(document as WorkflowEditorDocument, {
-          typeDefinitions,
-          resolveWorkflowReference: createWorkflowEditorLibraryReferenceResolver(
-            libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary),
-          ),
-          nodeTemplates: catalog as readonly WorkflowEditorNodeTemplate<unknown>[],
-          compositions: "expand",
-        }),
+      compile: compileForHost,
     });
     const showLatestRun = (
       documentId: string | undefined,
@@ -1251,7 +1282,7 @@ function App() {
       inspect: async (request: Parameters<typeof host.inspect>[0]) =>
         showLatestRun(request.documentId, await host.inspect(request)),
     };
-  }, [engineHost, resultsHost, catalog, initialLibrary, followRun]);
+  }, [engineHost, resultsHost, compileForHost, followRun]);
   const onLibraryChange = useCallback((library: WorkflowEditorLibrary<ExampleNodeData>) => {
     libraryRef.current = library as unknown as WorkflowEditorLibrary;
     setActiveDocumentId(library.activeDocumentId ?? undefined);
@@ -1304,6 +1335,7 @@ function App() {
         artifactAccess={artifactAccess}
         humanTasks={humanTasks}
         onRunWorkflow={onRunWorkflow}
+        onTestWorkflow={onTestWorkflow}
         compactControls
         showDocumentPath={false}
         showDocumentStats={false}

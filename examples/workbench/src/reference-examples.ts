@@ -3,6 +3,7 @@ import {
   normalizeWorkflowEditorDocument,
   type WorkflowEditorConnectionInput,
   type WorkflowEditorDocument,
+  type WorkflowEditorInputProfile,
   type WorkflowEditorNode,
   type WorkflowEditorPortType,
   type WorkflowEditorTypeDefinition,
@@ -182,6 +183,14 @@ export function dataPipelineDocument(): ExampleDocument {
     ],
   }).document;
 }
+
+/**
+ * The data pipeline's sample input profile (#115): a fixed export date and currency, so an
+ * isolated test (#107) starts from the same deterministic inputs every time.
+ */
+export const dataPipelineInputProfiles: WorkflowEditorInputProfile[] = [
+  { id: "sample-day", name: "Sample day", values: { exportDate: "2026-10-18", currency: "EUR" } },
+];
 
 /** Raw CSV rows cannot be loaded into the warehouse without normalizing them first. */
 export const dataPipelineInvalidConnection: WorkflowEditorConnectionInput = {

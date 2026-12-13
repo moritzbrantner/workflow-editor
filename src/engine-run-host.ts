@@ -1,3 +1,4 @@
+import type { CompiledWorkflow } from "./compiler";
 import type { CompiledWorkflowHumanTask } from "./core-human-tasks";
 import { createWorkflowExecutionSnapshotFromLiveRun } from "./core-execution-events";
 import type { WorkflowExecutionSnapshot } from "./core-execution";
@@ -38,6 +39,21 @@ export type WorkflowEngineHttpRunRequest = {
   maxWorkers?: number;
   /** Pins a registered version; otherwise the host runs the version it last activated. */
   workflowVersion?: number;
+};
+
+/**
+ * One test run of the open document (Decision Atlas 5.17, #107). The host must already have the
+ * document's exact compiled workflow registered; the test pins that version and never activates
+ * or fires triggers.
+ */
+export type WorkflowEngineHttpTestRunRequest = Omit<
+  WorkflowEngineHttpRunRequest,
+  "mode" | "workflowVersion"
+> & {
+  /** `simulated` runs registered mock external operations; `real` the actual services. */
+  mode: "real" | "simulated";
+  /** The open document compiled as it was for activation; compared with the registered digest. */
+  workflow: CompiledWorkflow;
 };
 
 /**
@@ -98,6 +114,13 @@ export type WorkflowEngineHttpRunHost = {
    * `workflowVersion` the host runs the version it last activated.
    */
   startRun(request: WorkflowEngineHttpRunRequest): Promise<WorkflowEngineHttpStartedRun>;
+  /**
+   * Starts one isolated (`simulated`) or real test run of the open document. It runs only when
+   * the version the host last registered has the same digest as `workflow`, and pins that
+   * version; it rejects with a message that says so otherwise, and when the host reports another
+   * mode than requested. Triggers are never touched.
+   */
+  startTestRun(request: WorkflowEngineHttpTestRunRequest): Promise<WorkflowEngineHttpStartedRun>;
   liveStatus(runId: string): Promise<WorkflowEngineHttpLiveRunStatus>;
   /** Pending human tasks, oldest first, optionally narrowed to one workflow or run. */
   listTasks(filter?: {
@@ -128,6 +151,31 @@ export type WorkflowEngineHttpRunHost = {
 const humanTaskKinds = new Set(["approval", "input"]);
 /** Engine run states after which a run can still change: it is dispatched or waits for a person. */
 const unfinishedStates = new Set(["queued", "running", "waiting"]);
+
+/** Workflow Engine's canonical JSON: object keys sorted, as its `stableStringify`. */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+    .join(",")}}`;
+}
+
+/**
+ * The digest Workflow Engine registers a compiled workflow under: SHA-256 (hex) of the canonical
+ * JSON of the workflow as the host receives it.
+ */
+async function digestWorkflowEngineWorkflow(workflow: CompiledWorkflow): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) {
+    throw new Error("Comparing the open document with the host's version needs Web Crypto.");
+  }
+  const canonical = stableStringify(JSON.parse(JSON.stringify(workflow)) as unknown);
+  const hash = await subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 function isCompiledHumanTask(value: unknown): value is CompiledWorkflowHumanTask {
   return (
@@ -244,46 +292,87 @@ export function createWorkflowEngineHttpRunHost(
     return { status, snapshot, tasks, finished: !unfinishedStates.has(status.status) };
   };
 
+  const workflowIdOf = (
+    request: Pick<WorkflowEngineHttpRunRequest, "workflowId" | "documentId">,
+  ) => {
+    const workflowId =
+      request.workflowId ??
+      (request.documentId ? toWorkflowEngineWorkflowId(request.documentId) : undefined);
+    if (!workflowId || !isWorkflowEngineWorkflowId(workflowId)) {
+      throw new Error("The Workflow Engine host needs a workflow id for this document.");
+    }
+    return workflowId;
+  };
+
+  const startRun: WorkflowEngineHttpRunHost["startRun"] = async (request) => {
+    const workflowId = workflowIdOf(request);
+    const body = {
+      ...(request.input ? { input: request.input } : {}),
+      ...(request.mode ? { mode: request.mode } : {}),
+      ...(request.maxWorkers === undefined ? {} : { maxWorkers: request.maxWorkers }),
+      ...(request.workflowVersion === undefined
+        ? {}
+        : { workflowVersion: request.workflowVersion }),
+    };
+    let started: unknown;
+    try {
+      started = await client.json(`/v1/workflows/${encodeURIComponent(workflowId)}/runs`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      if (workflowEngineHttpErrorOf(error).status === 404) {
+        throw new Error(
+          `${label} has no registered version of workflow ${workflowId}. Activate its triggers first; a run uses the version last activated.`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+    if (
+      !isRecord(started) ||
+      typeof started.runId !== "string" ||
+      typeof started.workflowVersion !== "number"
+    ) {
+      throw new Error("The Workflow Engine host answered with an unexpected run.");
+    }
+    return started as WorkflowEngineHttpStartedRun;
+  };
+
   return {
     label,
-    async startRun(request) {
-      const workflowId =
-        request.workflowId ??
-        (request.documentId ? toWorkflowEngineWorkflowId(request.documentId) : undefined);
-      if (!workflowId || !isWorkflowEngineWorkflowId(workflowId)) {
-        throw new Error("The Workflow Engine host needs a workflow id for this document.");
+    startRun,
+    async startTestRun(request) {
+      const workflowId = workflowIdOf(request);
+      // The version the host last registered for this workflow (its activation record).
+      const registered = await client.json(
+        `/v1/workflows/${encodeURIComponent(workflowId)}/triggers`,
+      );
+      const version = isRecord(registered) ? registered.workflowVersion : undefined;
+      const digest = isRecord(registered) ? registered.workflowDigest : undefined;
+      if (typeof version !== "number" || typeof digest !== "string") {
+        throw new Error(
+          `${label} has no registered version of workflow ${workflowId}. Register it from Triggers in document settings first; a test itself never activates triggers.`,
+        );
       }
-      const body = {
+      if (digest !== (await digestWorkflowEngineWorkflow(request.workflow))) {
+        throw new Error(
+          `The open document differs from version ${version} of ${workflowId} registered on ${label}. Register the current design from Triggers first; a test itself never activates triggers.`,
+        );
+      }
+      const started = await startRun({
+        workflowId,
         ...(request.input ? { input: request.input } : {}),
-        ...(request.mode ? { mode: request.mode } : {}),
+        mode: request.mode,
         ...(request.maxWorkers === undefined ? {} : { maxWorkers: request.maxWorkers }),
-        ...(request.workflowVersion === undefined
-          ? {}
-          : { workflowVersion: request.workflowVersion }),
-      };
-      let started: unknown;
-      try {
-        started = await client.json(`/v1/workflows/${encodeURIComponent(workflowId)}/runs`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        });
-      } catch (error) {
-        if (workflowEngineHttpErrorOf(error).status === 404) {
-          throw new Error(
-            `${label} has no registered version of workflow ${workflowId}. Activate its triggers first; a run uses the version last activated.`,
-            { cause: error },
-          );
-        }
-        throw error;
+        workflowVersion: version,
+      });
+      if (started.mode !== request.mode) {
+        throw new Error(
+          `${label} started run ${started.runId} as a ${started.mode} run although a ${request.mode} test was requested.`,
+        );
       }
-      if (
-        !isRecord(started) ||
-        typeof started.runId !== "string" ||
-        typeof started.workflowVersion !== "number"
-      ) {
-        throw new Error("The Workflow Engine host answered with an unexpected run.");
-      }
-      return started as WorkflowEngineHttpStartedRun;
+      return started;
     },
     liveStatus,
     listTasks,

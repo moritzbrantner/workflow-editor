@@ -3019,6 +3019,10 @@ export type WorkflowEditorProps<TNodeData extends Record<string, unknown> = Reco
         documentId: string;
         document: WorkflowEditorDocument<TNodeData, TEdgeData>;
     }) => void | Promise<string | void>;
+    onTestWorkflow?: (values: Record<string, unknown>, profile: WorkflowEditorInputProfile | undefined, options: WorkflowWorkbenchTestRunOptions, context: {
+        documentId: string;
+        document: WorkflowEditorDocument<TNodeData, TEdgeData>;
+    }) => void | Promise<string | void>;
     inspectorFieldRenderers?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["inspectorFieldRenderers"];
     formatExecutionLabel?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["formatExecutionLabel"];
     renderExecutionDetails?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["renderExecutionDetails"];
@@ -3338,6 +3342,7 @@ export type WorkflowEngineHttpRunFollower = {
 export type WorkflowEngineHttpRunHost = {
     label: string;
     startRun(request: WorkflowEngineHttpRunRequest): Promise<WorkflowEngineHttpStartedRun>;
+    startTestRun(request: WorkflowEngineHttpTestRunRequest): Promise<WorkflowEngineHttpStartedRun>;
     liveStatus(runId: string): Promise<WorkflowEngineHttpLiveRunStatus>;
     listTasks(filter?: {
         workflowId?: string;
@@ -3406,6 +3411,12 @@ export type WorkflowEngineHttpTaskResponseResult = {
     workflowId: string;
     workflowVersion: number;
     status: string;
+};
+
+// @public
+export type WorkflowEngineHttpTestRunRequest = Omit<WorkflowEngineHttpRunRequest, "mode" | "workflowVersion"> & {
+    mode: "real" | "simulated";
+    workflow: CompiledWorkflow;
 };
 
 // @public
@@ -3514,6 +3525,7 @@ export type WorkflowExecutionSnapshot = {
     evidence?: WorkflowExecutionEvidence;
     outputs?: Readonly<Record<string, unknown>>;
     state?: WorkflowExecutionNodeState;
+    maxWorkers?: number;
     mode?: "live" | "historical";
     nodes: Readonly<Record<string, WorkflowExecutionNodeSnapshot>>;
     edges?: Readonly<Record<string, WorkflowExecutionEdgeSnapshot>>;
@@ -3533,6 +3545,7 @@ export type WorkflowRunnerLifecycleEvent = {
     type: "run.started";
     runId: string;
     timestamp: string;
+    maxWorkers?: number;
 } | {
     type: "node.started";
     runId: string;
@@ -3603,6 +3616,7 @@ export type WorkflowRunnerLifecycleEvent = {
     runId: string;
     nodeId: string;
     timestamp: string;
+    maxWorkers?: number;
 };
 
 // @public (undocumented)
@@ -3648,6 +3662,7 @@ export type WorkflowWorkbenchController<TNodeData extends Record<string, unknown
         documentReferences?: WorkflowEditorDocumentReferenceOption[];
         openSelectedNodeWorkflow?: () => void;
         createSelectedNodeWorkflow?: () => void;
+        openTest?: () => void;
     };
     palette: {
         groups: Array<WorkflowWorkbenchPaletteCategoryGroup<TTemplateData>>;
@@ -3900,6 +3915,15 @@ export type WorkflowWorkbenchSelection<TNodeData extends Record<string, unknown>
 export const WorkflowWorkbenchSelectionOverlay: typeof WorkflowSelectionOverlay;
 
 // @public
+export type WorkflowWorkbenchTestRunMode = "simulated" | "real";
+
+// @public
+export type WorkflowWorkbenchTestRunOptions = {
+    mode: WorkflowWorkbenchTestRunMode;
+    maxWorkers?: number;
+};
+
+// @public
 export function WorkflowWorkbenchToolbar<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData>(input: {
     controller: WorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>;
     overflow?: WorkflowWorkbenchToolbarOverflow;
@@ -3916,24 +3940,24 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 
 // Warnings were encountered during analysis:
 //
-// dist/core-workflow-outputs-HiCJj8hN.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
+// dist/core-workflow-outputs-FNI_M-YB.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:189:5 - (ae-forgotten-export) The symbol "ChromeController" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleActions" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonActions" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTabActions" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:442:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleImportState" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:443:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleError" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:444:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTab" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:445:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonState" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:446:5 - (ae-forgotten-export) The symbol "WorkflowEditorPendingRestore" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:447:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:484:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:64:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQIHm0sB.d.ts:198:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQIHm0sB.d.ts:202:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQIHm0sB.d.ts:204:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQIHm0sB.d.ts:230:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQIHm0sB.d.ts:237:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:453:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleImportState" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:454:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleError" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:455:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTab" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:456:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonState" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:457:5 - (ae-forgotten-export) The symbol "WorkflowEditorPendingRestore" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:458:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:495:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:182:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D4koP5ft.d.ts:214:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D4koP5ft.d.ts:218:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D4koP5ft.d.ts:220:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D4koP5ft.d.ts:251:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D4koP5ft.d.ts:258:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

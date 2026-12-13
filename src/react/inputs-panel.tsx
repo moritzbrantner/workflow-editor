@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button, Input } from "@moritzbrantner/ui";
 
@@ -28,6 +28,28 @@ export type WorkflowWorkbenchInputProfiles = {
     values: Record<string, unknown>,
     profile: WorkflowEditorInputProfile | undefined,
   ) => void | Promise<string | void>;
+  /**
+   * A connected host's Test seam (Decision Atlas 5.17): the same validated values, plus the test
+   * mode and an optional exact worker count. `simulated` must run the compiled workflow through
+   * the host's Workflow Runner with registered mock external operations; `real` uses the actual
+   * services. A test never activates or fires triggers. A returned promise is awaited like
+   * `onRun`'s. Without it the Test section says that no runner is connected.
+   */
+  onTest?: (
+    values: Record<string, unknown>,
+    profile: WorkflowEditorInputProfile | undefined,
+    options: WorkflowWorkbenchTestRunOptions,
+  ) => void | Promise<string | void>;
+};
+
+/** How a test run executes: isolated with mock external operations, or real and connected. */
+export type WorkflowWorkbenchTestRunMode = "simulated" | "real";
+
+/** The Test section's choices, passed to `onTest`. */
+export type WorkflowWorkbenchTestRunOptions = {
+  mode: WorkflowWorkbenchTestRunMode;
+  /** Exact concurrent worker limit for this run (Runner TECH-012); the runner default if absent. */
+  maxWorkers?: number;
 };
 
 function draftOf(value: unknown) {
@@ -85,6 +107,16 @@ export function WorkflowInputsPanel({
         <p className="text-xs text-muted-foreground">
           Add output ports to a Start node to declare typed workflow inputs.
         </p>
+        {inputProfiles ? (
+          <WorkflowTestRunControls
+            disabled={false}
+            onTest={
+              inputProfiles.onTest
+                ? (options) => inputProfiles.onTest?.({}, undefined, options)
+                : undefined
+            }
+          />
+        ) : null}
       </section>
     );
   }
@@ -286,6 +318,174 @@ export function WorkflowInputsPanel({
           library.
         </p>
       )}
+      {inputProfiles ? (
+        <WorkflowTestRunControls
+          disabled={diagnostics.length > 0}
+          onTest={
+            inputProfiles.onTest
+              ? (options) =>
+                  inputProfiles.onTest?.(
+                    resolveWorkflowEditorInputValues(document, values),
+                    selected,
+                    options,
+                  )
+              : undefined
+          }
+        />
+      ) : null}
     </section>
+  );
+}
+
+const testModeLabels: Record<WorkflowWorkbenchTestRunMode, { title: string; detail: string }> = {
+  simulated: {
+    title: "Isolated",
+    detail: "sample inputs and registered mock external operations; results are simulated.",
+  },
+  real: {
+    title: "Real",
+    detail: "the connected runner and the actual external services.",
+  },
+};
+
+/** The worker count draft: empty means the runner default, otherwise a positive whole number. */
+function parseWorkerCount(draft: string): { value?: number; error?: string } {
+  const text = draft.trim();
+  if (!text) return {};
+  const value = Number(text);
+  return /^\d+$/u.test(text) && Number.isSafeInteger(value) && value > 0
+    ? { value }
+    : { error: "Workers must be a positive whole number." };
+}
+
+/**
+ * The Test section (Decision Atlas 5.17): choose isolated or real execution before launching,
+ * optionally an exact worker count, and start one test run through the connected host. The
+ * toolbar's Test command opens it. Without a host it says so and never claims a test ran.
+ */
+function WorkflowTestRunControls({
+  disabled,
+  onTest,
+}: {
+  /** The input values do not validate. */
+  disabled: boolean;
+  onTest?: (options: WorkflowWorkbenchTestRunOptions) => void | Promise<string | void>;
+}) {
+  const id = useId();
+  const [mode, setMode] = useState<WorkflowWorkbenchTestRunMode>("simulated");
+  const [workersDraft, setWorkersDraft] = useState("");
+  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState<{ error: boolean; text: string } | null>(null);
+  const workers = parseWorkerCount(workersDraft);
+  const warningId = `${id}-real-warning`;
+
+  return (
+    <fieldset
+      data-slot="workflow-test-run"
+      aria-label="Test run"
+      tabIndex={-1}
+      className="mt-1 grid gap-2 rounded-md border p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      <legend className="px-1 text-xs font-semibold">Test</legend>
+      {onTest ? (
+        <>
+          <div role="radiogroup" aria-label="Test mode" className="grid gap-1">
+            {(["simulated", "real"] as const).map((value) => (
+              <label key={value} className="flex items-start gap-2 text-xs">
+                <input
+                  type="radio"
+                  name={`${id}-mode`}
+                  value={value}
+                  checked={mode === value}
+                  className="mt-0.5"
+                  onChange={() => {
+                    setMode(value);
+                    setStatus(null);
+                  }}
+                />
+                <span>
+                  <span className="font-medium">{testModeLabels[value].title}</span>
+                  <span className="text-muted-foreground"> — {testModeLabels[value].detail}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {mode === "real" ? (
+            <p
+              id={warningId}
+              data-slot="workflow-test-real-warning"
+              className="text-xs font-medium text-amber-700 dark:text-amber-400"
+            >
+              A real test calls the connected services: it may cost money and change external
+              systems.
+            </p>
+          ) : null}
+          <label className="grid gap-1 text-xs">
+            <span>Workers</span>
+            <Input
+              aria-label="Test workers"
+              inputMode="numeric"
+              className="h-8 w-32"
+              placeholder="Runner default"
+              value={workersDraft}
+              onChange={(event) => setWorkersDraft(event.currentTarget.value)}
+            />
+            {workers.error ? (
+              <span role="alert" className="text-destructive">
+                {workers.error}
+              </span>
+            ) : null}
+          </label>
+          <Button
+            type="button"
+            size="sm"
+            variant={mode === "real" ? "destructive" : "default"}
+            className="justify-self-start"
+            aria-describedby={mode === "real" ? warningId : undefined}
+            disabled={disabled || running || Boolean(workers.error)}
+            onClick={async () => {
+              setRunning(true);
+              setStatus(null);
+              try {
+                const message = await onTest({
+                  mode,
+                  ...(workers.value === undefined ? {} : { maxWorkers: workers.value }),
+                });
+                if (typeof message === "string") setStatus({ error: false, text: message });
+              } catch (reason) {
+                setStatus({
+                  error: true,
+                  text: reason instanceof Error ? reason.message : String(reason),
+                });
+              } finally {
+                setRunning(false);
+              }
+            }}
+          >
+            {running
+              ? "Starting test…"
+              : mode === "simulated"
+                ? "Run isolated test"
+                : "Run real test"}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            A test runs the version registered on the host and never activates or fires triggers.
+          </p>
+          {status ? (
+            <p
+              role={status.error ? "alert" : "status"}
+              className={status.error ? "text-xs text-destructive" : "text-xs"}
+            >
+              {status.text}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          No workflow runner is connected, so nothing is tested here. This editor validates and
+          compiles the workflow; isolated and real tests need a connected host.
+        </p>
+      )}
+    </fieldset>
   );
 }

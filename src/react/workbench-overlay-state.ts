@@ -130,6 +130,9 @@ export function useWorkflowWorkbenchOverlayState({
   const effectiveInspectorSize = inspectorPanelBehavior?.controlledState?.size ?? inspectorSize;
   // With nothing selected the panel stays collapsed until the user opens document settings (#91).
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
+  // The inspector's drawer on narrow workbenches (overlay presentation) opens independently of
+  // `collapsed`; it is controlled so commands such as Test can open it (#107).
+  const [inspectorOverlayOpen, setInspectorOverlayOpen] = useState(false);
   const inspectorCollapsed = nothingSelected ? !documentSettingsOpen : effectiveInspectorMinimized;
 
   useEffect(() => {
@@ -373,6 +376,16 @@ export function useWorkflowWorkbenchOverlayState({
       position: effectiveInspectorPosition,
       size: effectiveInspectorSize,
       setCollapsed: setInspectorCollapsedState,
+      overlayOpen: inspectorOverlayOpen,
+      setOverlayOpen: setInspectorOverlayOpen,
+      /**
+       * Opens document settings, shown once nothing is selected, docked or as the narrow drawer
+       * (the Test command, #107).
+       */
+      openDocumentSettings: () => {
+        setDocumentSettingsOpen(true);
+        setInspectorOverlayOpen(true);
+      },
       setMinimized: setInspectorMinimizedState,
       setPosition: setInspectorPositionState,
       setSize: setInspectorSizeState,

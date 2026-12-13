@@ -30,6 +30,13 @@ Quarantine batch.
 | Invalid connection                                                           | raw `Sales CSV Rows` → `Load warehouse Records`                                 |
 | Compilation into the runtime-neutral contract                                | `compileWorkflowEditorDocument` (the **Compile workflow** action)               |
 
+The entry seeds a **Sample day** input profile (`exportDate` 2026-10-18, `currency` EUR). With a
+connected host, the toolbar's **Test** command tests the pipeline isolated or for real (#107). The
+source and the two sinks are its external operations. `examples/workbench/src/data-pipeline-host.ts`
+gives a host the real executors for them and registered deterministic mocks for isolated runs. See
+[execution-overlay.md](execution-overlay.md#isolated-and-real-test-runs-107). Pages never claims a
+test ran.
+
 ## Product Image Generation (`media-pipeline`)
 
 Product photo + Style prompt → Build request → Generate variant (ComfyUI) → Resize for web →

@@ -100,6 +100,11 @@ export type WorkflowExecutionSnapshot = {
   outputs?: Readonly<Record<string, unknown>>;
   /** Overall run state, using the same vocabulary as node states. */
   state?: WorkflowExecutionNodeState;
+  /**
+   * The concurrent worker limit the Workflow Runner reported it applied to this run (Runner
+   * TECH-012), for example from its `run.started` event. Without it the editor makes no claim.
+   */
+  maxWorkers?: number;
   /** `historical` marks a finished run being inspected; the editor shows it as read-only evidence. */
   mode?: "live" | "historical";
   /** Execution state keyed by Workflow Document node ID. Nodes without an entry show no state. */

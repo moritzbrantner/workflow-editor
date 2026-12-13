@@ -10,6 +10,15 @@
 
 ### Minor Changes
 
+- Isolated and real test runs (#107, Decision Atlas 5.17): a **Test** toolbar command opens document settings at a new Test section. There the user chooses **Isolated** (sample inputs, registered mock external operations, simulated results) or **Real** (connected runner and actual services, with a cost and side-effect warning) before launch, and may set an exact worker count (Runner TECH-012). Tests use the input profile and typed form and never activate or fire triggers. Without a connected runner the section says nothing is tested.
+  - `WorkflowEditor` `onTestWorkflow(values, profile, { mode, maxWorkers? }, { documentId, document })` and `WorkflowWorkbenchInputProfiles.onTest` are the host seam. The controller exposes `workflow.openTest`. `WorkflowWorkbenchTestRunMode` and `WorkflowWorkbenchTestRunOptions` are exported.
+  - `createWorkflowEngineHttpRunHost(...).startTestRun({ documentId, workflow, input, mode, maxWorkers })` runs only when the host's registered version has the compiled document's digest. It pins that version and reports a changed or unregistered design instead of testing a stale version. It also reports a host that starts another mode than requested.
+  - `WorkflowExecutionSnapshot.maxWorkers` carries the worker limit the runner reports in `run.started`/`run.resumed`. The run results show it as the effective worker count.
+  - Run results read the End node's named outputs from an output Workflow Runner keys by terminal node (for example the data pipeline's End node and warehouse sink).
+  - The Triggers panel registers a workflow without triggers (**Register workflow**), so Run and Test can use it.
+  - On narrow workbenches the inspector drawer's open state is controlled by the workbench, so Test can open it.
+  - The example workbench seeds the data pipeline's **Sample day** input profile and tests connected documents. `examples/workbench/engine-dispatcher.ts` is a Workflow Engine dispatcher for the demo host. It runs Workflow Runner with the data pipeline's real executors for real runs and its registered mocks for isolated ones.
+
 - Connected runs and human tasks (#105, Decision Atlas 5.16): `createWorkflowEngineHttpRunHost({ baseUrl, token })` starts a run of the activated workflow with typed inputs (`POST /v1/workflows/:id/runs`), follows it (`GET /v1/runs/:runId/live`, `/results`), lists its pending human tasks (`GET /v1/tasks`) and answers them (`POST /v1/runs/:runId/tasks/:taskId/response`), so Workflow Engine resumes the same run. Duplicate answers report that the task was already answered; rejected answers show the host's problems.
   - `onRunWorkflow` now also receives `{ documentId, document }` and may return a promise; the Inputs panel shows its text as the run status and a rejection as an error.
   - The inspector lists every pending task while nothing is selected. A sent answer disables the form. `humanTasks.error` reports unreadable tasks instead of showing none. Without `humanTasks`, a selected human task node says that no workflow host is connected.

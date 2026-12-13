@@ -11,7 +11,7 @@ import type {
  * are summarized by their port names only; values never enter the snapshot.
  */
 export type WorkflowRunnerLifecycleEvent =
-  | { type: "run.started"; runId: string; timestamp: string }
+  | { type: "run.started"; runId: string; timestamp: string; maxWorkers?: number }
   | { type: "node.started"; runId: string; nodeId: string; attempt: number; timestamp: string }
   | {
       type: "node.succeeded";
@@ -59,12 +59,19 @@ export type WorkflowRunnerLifecycleEvent =
   | { type: "run.failed"; runId: string; timestamp: string }
   | { type: "run.cancelled"; runId: string; timestamp: string }
   | { type: "run.suspended"; runId: string; timestamp: string }
-  | { type: "run.resumed"; runId: string; nodeId: string; timestamp: string };
+  | { type: "run.resumed"; runId: string; nodeId: string; timestamp: string; maxWorkers?: number };
 
 function durationBetween(start?: string, end?: string) {
   if (!start || !end) return undefined;
   const value = Date.parse(end) - Date.parse(start);
   return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+/** The worker limit a `run.started`/`run.resumed` event reports (Runner TECH-012), if valid. */
+function workersOf(event: { maxWorkers?: unknown }): { maxWorkers?: number } {
+  return Number.isSafeInteger(event.maxWorkers) && (event.maxWorkers as number) > 0
+    ? { maxWorkers: event.maxWorkers as number }
+    : {};
 }
 
 /** Applies one runner event to a snapshot; unknown events and other runs are ignored. */
@@ -93,9 +100,9 @@ export function applyWorkflowRunnerEventToSnapshot(
 
   switch (known.type) {
     case "run.started":
-      return { ...current, state: "running" };
+      return { ...current, state: "running", ...workersOf(known) };
     case "run.resumed":
-      return { ...node(known.nodeId, { state: "running" }), state: "running" };
+      return { ...node(known.nodeId, { state: "running" }), state: "running", ...workersOf(known) };
     case "node.started":
       return node(known.nodeId, {
         state: "running",

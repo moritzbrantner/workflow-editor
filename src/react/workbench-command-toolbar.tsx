@@ -5,6 +5,7 @@ import {
   CopyIcon,
   CopyPlusIcon,
   ExternalLinkIcon,
+  FlaskConicalIcon,
   GitBranchPlusIcon,
   GroupIcon,
   LayoutGridIcon,
@@ -90,6 +91,16 @@ export function WorkflowWorkbenchCommandToolbar<
             selected
           </Badge>
         </div>
+        {controller.workflow.openTest ? (
+          <EditorToolbarGroup aria-label="Test">
+            <EditorToolbarButton
+              label="Test"
+              icon={<FlaskConicalIcon aria-hidden="true" />}
+              showLabel
+              onClick={controller.workflow.openTest}
+            />
+          </EditorToolbarGroup>
+        ) : null}
         <EditorToolbarGroup aria-label="Clipboard">
           <EditorToolbarButton
             label="Duplicate"

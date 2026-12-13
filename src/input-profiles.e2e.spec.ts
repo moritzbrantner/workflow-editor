@@ -50,6 +50,10 @@ test("saves, switches and reloads named input profiles on the data pipeline", as
   const inputs = await openInputs(page);
   const exportDate = inputs.getByLabel("Input Export date");
   const currency = inputs.getByLabel("Input Currency");
+  // The example seeds a sample profile (#107); new profiles start from an empty form.
+  await expect(inputs.getByLabel("Input profile")).toHaveValue("sample-day");
+  await expect(exportDate).toHaveValue("2026-10-18");
+  await inputs.getByLabel("Input profile").selectOption({ label: "New profile" });
   await expect(currency).toHaveAttribute("placeholder", "Default: EUR");
 
   // Diagnostics: the required date is missing and the currency is not a declared literal.
@@ -76,7 +80,7 @@ test("saves, switches and reloads named input profiles on the data pipeline", as
 
   await expect
     .poll(async () => (await storedEntry(page))?.inputProfiles?.map((profile) => profile.name))
-    .toEqual(["Daily", "Backfill"]);
+    .toEqual(["Sample day", "Daily", "Backfill"]);
   await page.reload();
 
   const reloaded = await openInputs(page);
