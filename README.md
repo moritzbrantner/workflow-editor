@@ -5,6 +5,18 @@ Typed DAG workflow document utilities and a controlled React editor shell built 
 
 [Open the example workbench](https://moritzbrantner.github.io/workflow-editor/)
 
+The example workbench dogfoods the shared, commit-pinned settings and input-bindings
+packages. Its toolbar's **Preferences** panel stores a **Read-only canvas** preference through
+a `@moritzbrantner/settings-browser` session (user scope). The panel also rebinds two
+workbench commands with the `@moritzbrantner/input-bindings-react` editor:
+**Compile workflow** (`F8`) and **Toggle read-only canvas** (`F9`). The
+`@moritzbrantner/input-bindings-web` runtime dispatches them while the panel is closed and
+pauses while it is open. Bindings persist in the portable input-bindings format with an
+explicit registry version. Corrupt stored preferences fall back to defaults. Canvas gestures,
+node shortcuts, panning, wiring and selection stay with the editor. Compare the
+[Graph Editor](https://moritzbrantner.github.io/graph-editor/) and
+[Timeline Editor](https://moritzbrantner.github.io/timeline-editor/) examples.
+
 [Product decisions and open questions](./docs/DECISION-ATLAS.md) describe the intended
 experience; implementation status remains in code and GitHub issues.
 
