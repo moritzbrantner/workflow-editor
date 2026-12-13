@@ -150,7 +150,7 @@ test("edits and validates the maximum iterations in the inspector", async ({ pag
 
   const bound = page.getByLabel("Maximum iterations", { exact: true });
   await expect(bound).toHaveValue("10");
-  await expect(bound).toHaveAttribute("type", "number");
+  await expect(bound).toHaveAttribute("role", "spinbutton");
   await expect(page.getByLabel("State type (TypeScript)", { exact: true })).toBeVisible();
 
   await setBound(page, "");
