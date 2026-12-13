@@ -10,6 +10,12 @@
 
 ### Minor Changes
 
+- Connected runs and human tasks (#105, Decision Atlas 5.16): `createWorkflowEngineHttpRunHost({ baseUrl, token })` starts a run of the activated workflow with typed inputs (`POST /v1/workflows/:id/runs`), follows it (`GET /v1/runs/:runId/live`, `/results`), lists its pending human tasks (`GET /v1/tasks`) and answers them (`POST /v1/runs/:runId/tasks/:taskId/response`), so Workflow Engine resumes the same run. Duplicate answers report that the task was already answered; rejected answers show the host's problems.
+  - `onRunWorkflow` now also receives `{ documentId, document }` and may return a promise; the Inputs panel shows its text as the run status and a rejection as an error.
+  - The inspector lists every pending task while nothing is selected. A sent answer disables the form. `humanTasks.error` reports unreadable tasks instead of showing none. Without `humanTasks`, a selected human task node says that no workflow host is connected.
+  - The example workbench, connected with `?engineHost=`, runs documents from the Inputs panel and shows and answers their tasks. The Approval Checklist has a manual trigger so a host can register it. The example's duplicate, non-executable "Approval" template was removed in favour of the built-in Human task templates.
+  - `WorkflowWorkbenchPendingHumanTask`, `WorkflowWorkbenchHumanTasks` and `WorkflowWorkbenchHumanTaskResponse` are now exported from the root entry.
+
 - Connected run results (#102): `createWorkflowEngineHttpResultsHost({ baseUrl, token })` reads a run's results from Workflow Engine's connected host (`GET /v1/runs/:runId/results`) as a `WorkflowExecutionSnapshot` (`createWorkflowExecutionSnapshotFromEngineResults`). It lists retained artifacts (`GET /v1/artifacts`) and provides the workbench's `artifactAccess`, which downloads exact bytes (`GET /v1/artifacts/:artifactId`) checked against size and SHA-256. The example workbench, connected with `?engineHost=`, shows the latest triggered run of the active document and enables downloads and artifact inputs. `WorkflowWorkbenchArtifactAccess`, `WorkflowEngineHttpConnection` and `WorkflowEngineHttpFetch` are now exported from the root entry.
 - Workflow triggers, continued (#91, Decision Atlas 5.11, 5.12, 5.17 and 5.23):
   - **External events.** A new `event` trigger type has `source`, `event` and an optional `filter`. The Triggers panel offers **File arrival** (`file` / `created` with a path pattern) and **Repository event** (`repository` / `push` with a ref), alongside Manual, Schedule and Webhook.

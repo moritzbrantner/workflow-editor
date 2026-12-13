@@ -327,6 +327,9 @@ export {
   type WorkflowWorkbenchSelection,
   type WorkflowGraphWorkbenchController,
   type WorkflowWorkbenchArtifactAccess,
+  type WorkflowWorkbenchHumanTaskResponse,
+  type WorkflowWorkbenchHumanTasks,
+  type WorkflowWorkbenchPendingHumanTask,
 } from "./react";
 export {
   WorkflowEditor,
@@ -468,3 +471,14 @@ export {
   type WorkflowEngineHttpResultsHostOptions,
   type WorkflowEngineHttpRunResults,
 } from "./engine-results-host";
+export {
+  createWorkflowEngineHttpRunHost,
+  type WorkflowEngineHttpLiveRunStatus,
+  type WorkflowEngineHttpRunFollower,
+  type WorkflowEngineHttpRunHost,
+  type WorkflowEngineHttpRunHostOptions,
+  type WorkflowEngineHttpRunRequest,
+  type WorkflowEngineHttpRunUpdate,
+  type WorkflowEngineHttpStartedRun,
+  type WorkflowEngineHttpTaskResponseResult,
+} from "./engine-run-host";

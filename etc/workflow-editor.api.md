@@ -219,6 +219,9 @@ export function createWorkflowEditorVersion<TNodeData = Record<string, unknown>,
 export function createWorkflowEngineHttpResultsHost(options: WorkflowEngineHttpResultsHostOptions): WorkflowEngineHttpResultsHost;
 
 // @public
+export function createWorkflowEngineHttpRunHost(options: WorkflowEngineHttpRunHostOptions): WorkflowEngineHttpRunHost;
+
+// @public
 export function createWorkflowEngineHttpTriggerHost(options: WorkflowEngineHttpTriggerHostOptions): WorkflowEngineHttpTriggerHost;
 
 // @public
@@ -3012,7 +3015,10 @@ export type WorkflowEditorProps<TNodeData extends Record<string, unknown> = Reco
     triggerActivation?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["triggerActivation"];
     humanTasks?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["humanTasks"];
     artifactAccess?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["artifactAccess"];
-    onRunWorkflow?: (values: Record<string, unknown>, profile: WorkflowEditorInputProfile | undefined) => void;
+    onRunWorkflow?: (values: Record<string, unknown>, profile: WorkflowEditorInputProfile | undefined, context: {
+        documentId: string;
+        document: WorkflowEditorDocument<TNodeData, TEdgeData>;
+    }) => void | Promise<string | void>;
     inspectorFieldRenderers?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["inspectorFieldRenderers"];
     formatExecutionLabel?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["formatExecutionLabel"];
     renderExecutionDetails?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["renderExecutionDetails"];
@@ -3293,6 +3299,21 @@ export type WorkflowEngineHttpConnection = {
 export type WorkflowEngineHttpFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 // @public
+export type WorkflowEngineHttpLiveRunStatus = {
+    runId: string;
+    workflowId: string;
+    workflowVersion: number;
+    status: string;
+    nodes: Record<string, {
+        state: string;
+        attempt?: number;
+        updatedAt?: string;
+    }>;
+    observations?: number;
+    live: boolean;
+};
+
+// @public
 export type WorkflowEngineHttpResultsHost = {
     label: string;
     results(runId: string): Promise<WorkflowEngineHttpRunResults>;
@@ -3305,6 +3326,45 @@ export type WorkflowEngineHttpResultsHost = {
 // @public
 export type WorkflowEngineHttpResultsHostOptions = WorkflowEngineHttpConnection & {
     label?: string;
+};
+
+// @public
+export type WorkflowEngineHttpRunFollower = {
+    refresh(): Promise<void>;
+    stop(): void;
+};
+
+// @public
+export type WorkflowEngineHttpRunHost = {
+    label: string;
+    startRun(request: WorkflowEngineHttpRunRequest): Promise<WorkflowEngineHttpStartedRun>;
+    liveStatus(runId: string): Promise<WorkflowEngineHttpLiveRunStatus>;
+    listTasks(filter?: {
+        workflowId?: string;
+        runId?: string;
+    }): Promise<WorkflowWorkbenchPendingHumanTask[]>;
+    respond(task: Pick<WorkflowWorkbenchPendingHumanTask, "runId" | "taskId">, response: WorkflowWorkbenchHumanTaskResponse): Promise<WorkflowEngineHttpTaskResponseResult>;
+    update(runId: string): Promise<WorkflowEngineHttpRunUpdate>;
+    follow(runId: string, options: {
+        onUpdate: (update: WorkflowEngineHttpRunUpdate) => void;
+        onError?: (error: unknown) => void;
+        intervalMs?: number;
+    }): WorkflowEngineHttpRunFollower;
+};
+
+// @public
+export type WorkflowEngineHttpRunHostOptions = WorkflowEngineHttpConnection & {
+    label?: string;
+};
+
+// @public
+export type WorkflowEngineHttpRunRequest = {
+    workflowId?: string;
+    documentId?: string;
+    input?: Record<string, unknown>;
+    mode?: "real" | "simulated";
+    maxWorkers?: number;
+    workflowVersion?: number;
 };
 
 // @public
@@ -3321,6 +3381,31 @@ export type WorkflowEngineHttpRunResults = {
     events?: readonly unknown[];
     error?: unknown;
     finishedAt?: string;
+};
+
+// @public
+export type WorkflowEngineHttpRunUpdate = {
+    status: WorkflowEngineHttpLiveRunStatus;
+    snapshot: WorkflowExecutionSnapshot;
+    tasks: WorkflowWorkbenchPendingHumanTask[];
+    finished: boolean;
+};
+
+// @public
+export type WorkflowEngineHttpStartedRun = {
+    runId: string;
+    workflowId: string;
+    workflowVersion: number;
+    mode: "real" | "simulated";
+};
+
+// @public
+export type WorkflowEngineHttpTaskResponseResult = {
+    runId: string;
+    taskId: string;
+    workflowId: string;
+    workflowVersion: number;
+    status: string;
 };
 
 // @public
@@ -3642,6 +3727,16 @@ export type WorkflowWorkbenchHistoryControls = {
 };
 
 // @public (undocumented)
+export type WorkflowWorkbenchHumanTaskResponse = WorkflowEditorHumanApprovalResponse | WorkflowEditorHumanInputResponse;
+
+// @public
+export type WorkflowWorkbenchHumanTasks = {
+    pending: readonly WorkflowWorkbenchPendingHumanTask[];
+    respond: (task: WorkflowWorkbenchPendingHumanTask, response: WorkflowWorkbenchHumanTaskResponse) => void | Promise<unknown>;
+    error?: string;
+};
+
+// @public (undocumented)
 export function WorkflowWorkbenchInspector<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData>(input: {
     controller: WorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>;
 }): react.JSX.Element;
@@ -3741,6 +3836,16 @@ export type WorkflowWorkbenchPanelState = {
     size?: number;
 };
 
+// @public
+export type WorkflowWorkbenchPendingHumanTask = {
+    runId: string;
+    nodeId: string;
+    taskId: string;
+    humanTask: CompiledWorkflowHumanTask;
+    request?: unknown;
+    since?: string;
+};
+
 // @public (undocumented)
 export type WorkflowWorkbenchProps<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData> = {
     document: WorkflowEditorDocument<TNodeData, TEdgeData>;
@@ -3816,20 +3921,19 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleActions" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonActions" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTabActions" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:437:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleImportState" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:438:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleError" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:439:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTab" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:440:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonState" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:441:5 - (ae-forgotten-export) The symbol "WorkflowEditorPendingRestore" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:442:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:479:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:442:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleImportState" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:443:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleError" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:444:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTab" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:445:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonState" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:446:5 - (ae-forgotten-export) The symbol "WorkflowEditorPendingRestore" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:447:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:484:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:64:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-FsBr_U6_.d.ts:189:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-FsBr_U6_.d.ts:193:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-FsBr_U6_.d.ts:195:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-FsBr_U6_.d.ts:221:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-FsBr_U6_.d.ts:228:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-FsBr_U6_.d.ts:308:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchHumanTasks" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQIHm0sB.d.ts:198:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQIHm0sB.d.ts:202:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQIHm0sB.d.ts:204:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQIHm0sB.d.ts:230:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQIHm0sB.d.ts:237:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

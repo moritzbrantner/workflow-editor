@@ -14,6 +14,7 @@ import {
   createWorkflowEditorLibrary,
   createWorkflowEditorLibraryReferenceResolver,
   createWorkflowEngineHttpResultsHost,
+  createWorkflowEngineHttpRunHost,
   createWorkflowEngineHttpTriggerHost,
   defaultWorkflowEditorNodeTemplates,
   defaultWorkflowEditorBuiltInSettings,
@@ -29,6 +30,9 @@ import {
   type WorkflowEditorTypeDefinition,
   type WorkflowExecutionArtifact,
   type WorkflowExecutionSnapshot,
+  type WorkflowEngineHttpRunFollower,
+  type WorkflowWorkbenchHumanTasks,
+  type WorkflowWorkbenchPendingHumanTask,
 } from "@moritzbrantner/workflow-editor";
 
 import {
@@ -261,15 +265,7 @@ const domainTemplates = [
     category: "Messaging",
     inputs: [{ id: "message", label: "Message", type: objectType }],
   },
-  {
-    id: "template-approval",
-    label: "Approval",
-    description: "Waits for a human decision.",
-    kind: "human.approval",
-    category: "Human task",
-    inputs: [{ id: "request", label: "Request", type: objectType }],
-    outputs: [{ id: "approved", label: "Approved", type: booleanType }],
-  },
+  // Human tasks come from the built-in "Human task" templates (Approval, Human input; #105).
   {
     // Deliberately invalid host template: its port type is not declared, so the palette lists it
     // disabled with the registry diagnostic instead of hiding it or creating a broken node.
@@ -1046,6 +1042,8 @@ function approvalChecklistDocument(): ExampleDocument {
       edge("correction", "value", "resubmit", "message"),
       edge("record", "approved", "end", "approved"),
     ],
+    // A manual trigger lets a connected host register the workflow, so Inputs can run it.
+    triggers: [{ id: "manual-1", type: "manual" }],
   }).document as ExampleDocument;
 }
 
@@ -1127,6 +1125,82 @@ function App() {
     () => resultsHost?.artifactAccess(retainedArtifacts),
     [resultsHost, retainedArtifacts],
   );
+  // Runs started from the Inputs panel, and their pending human tasks, come from the same host
+  // (#105). The host persists each wait and resumes the same run once a person answers.
+  const runHost = useMemo(
+    () =>
+      engineHost
+        ? createWorkflowEngineHttpRunHost({
+            ...engineHost,
+            label: `Workflow Engine · ${new URL(engineHost.baseUrl).host}`,
+          })
+        : undefined,
+    [engineHost],
+  );
+  const followers = useRef(new Map<string, WorkflowEngineHttpRunFollower>());
+  const followedRuns = useRef(new Map<string, string>());
+  const [pendingTasks, setPendingTasks] = useState<
+    Record<string, WorkflowWorkbenchPendingHumanTask[]>
+  >({});
+  const [tasksError, setTasksError] = useState<string>();
+  const followRun = useCallback(
+    (documentId: string, runId: string) => {
+      if (!runHost) return;
+      followers.current.get(documentId)?.stop();
+      followedRuns.current.set(runId, documentId);
+      followers.current.set(
+        documentId,
+        runHost.follow(runId, {
+          onUpdate: ({ snapshot, tasks, finished }) => {
+            setTasksError(undefined);
+            setRunResults((current) => ({ ...current, [documentId]: snapshot }));
+            setPendingTasks((current) => ({ ...current, [documentId]: tasks }));
+            if (finished && resultsHost) {
+              void resultsHost.listArtifacts().then(setRetainedArtifacts, () => {});
+            }
+          },
+          onError: (error) => setTasksError(error instanceof Error ? error.message : String(error)),
+        }),
+      );
+    },
+    [runHost, resultsHost],
+  );
+  useEffect(() => {
+    const active = followers.current;
+    return () => {
+      for (const follower of active.values()) follower.stop();
+    };
+  }, []);
+  const humanTasks = useMemo<WorkflowWorkbenchHumanTasks | undefined>(
+    () =>
+      runHost
+        ? {
+            pending: (activeDocumentId && pendingTasks[activeDocumentId]) || [],
+            respond: async (task, response) => {
+              await runHost.respond(task, response);
+              const documentId = followedRuns.current.get(task.runId);
+              if (documentId) void followers.current.get(documentId)?.refresh();
+            },
+            ...(tasksError ? { error: tasksError } : {}),
+          }
+        : undefined,
+    [runHost, activeDocumentId, pendingTasks, tasksError],
+  );
+  const onRunWorkflow = useMemo(
+    () =>
+      runHost
+        ? async (
+            values: Record<string, unknown>,
+            _profile: unknown,
+            { documentId }: { documentId: string },
+          ) => {
+            const started = await runHost.startRun({ documentId, input: values });
+            followRun(documentId, started.runId);
+            return `Started run ${started.runId} of ${started.workflowId} v${started.workflowVersion}, the version last activated on the host.`;
+          }
+        : undefined,
+    [runHost, followRun],
+  );
   const triggerActivation = useMemo(() => {
     if (!engineHost || !resultsHost) return undefined;
     const host = createWorkflowEngineHttpTriggerHost({
@@ -1152,6 +1226,14 @@ function App() {
         ([snapshot, artifacts]) => {
           setRunResults((current) => ({ ...current, [documentId]: snapshot }));
           setRetainedArtifacts(artifacts);
+          // A triggered run that is still going, or waits for a person, is followed (#105).
+          if (
+            snapshot.state === "queued" ||
+            snapshot.state === "running" ||
+            snapshot.state === "waiting"
+          ) {
+            followRun(documentId, runId);
+          }
         },
         // Results the host can no longer serve are not shown as if they were current.
         () =>
@@ -1169,7 +1251,7 @@ function App() {
       inspect: async (request: Parameters<typeof host.inspect>[0]) =>
         showLatestRun(request.documentId, await host.inspect(request)),
     };
-  }, [engineHost, resultsHost, catalog, initialLibrary]);
+  }, [engineHost, resultsHost, catalog, initialLibrary, followRun]);
   const onLibraryChange = useCallback((library: WorkflowEditorLibrary<ExampleNodeData>) => {
     libraryRef.current = library as unknown as WorkflowEditorLibrary;
     setActiveDocumentId(library.activeDocumentId ?? undefined);
@@ -1220,6 +1302,8 @@ function App() {
         triggerActivation={triggerActivation}
         execution={activeDocumentId ? runResults[activeDocumentId] : undefined}
         artifactAccess={artifactAccess}
+        humanTasks={humanTasks}
+        onRunWorkflow={onRunWorkflow}
         compactControls
         showDocumentPath={false}
         showDocumentStats={false}

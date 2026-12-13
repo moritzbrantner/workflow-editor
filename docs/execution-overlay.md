@@ -89,3 +89,43 @@ setExecution({
 - **Truthfulness.** `evidence: "simulated"` and `provenance.simulated` are labelled as not being evidence of real execution. Without a snapshot, the editor says there are no run results. Results never enter the document, its history or its saved versions.
 
 `src/workflow-results-host.test.tsx` runs the whole path against a deterministic test host. That host mirrors the Runner dispatch result and keeps a JSON-safe, Engine-style run record. Real Editor → Engine → Runner acceptance belongs to the connected integration fixture (asset-tooling #294).
+
+## Runs and human tasks on a Workflow Engine host (#105)
+
+`createWorkflowEngineHttpRunHost({ baseUrl, token })` connects the Inputs panel's **Run with these inputs** and pending human tasks to Workflow Engine's connected host (engine #74, #76). The host persists each wait, authorizes the answer with its bearer token and resumes the **same** run from Workflow Runner's checkpoint. The adapter starts no executor and stores no task.
+
+```tsx
+const runs = createWorkflowEngineHttpRunHost({ baseUrl, token });
+let follower: WorkflowEngineHttpRunFollower | undefined;
+
+<WorkflowEditor
+  execution={execution}
+  humanTasks={{
+    pending, // WorkflowWorkbenchPendingHumanTask[] of the followed run
+    respond: async (task, response) => {
+      await runs.respond(task, response); // POST /v1/runs/:runId/tasks/:taskId/response
+      void follower?.refresh();
+    },
+    error, // e.g. "The Workflow Engine host at … is not reachable"
+  }}
+  onRunWorkflow={async (values, _profile, { documentId }) => {
+    const started = await runs.startRun({ documentId, input: values }); // POST /v1/workflows/:id/runs
+    follower = runs.follow(started.runId, {
+      onUpdate: ({ snapshot, tasks }) => {
+        setExecution(snapshot);
+        setPending(tasks);
+      },
+      onError: (reason) => setError(String(reason)),
+    });
+    return `Started run ${started.runId}.`; // shown as the Inputs panel's status
+  }}
+/>;
+```
+
+- **Running.** `startRun` runs the version the host last activated, never a trigger. The workflow id is derived from the library entry id, as for trigger activation. An unregistered workflow is reported with the advice to activate it first.
+- **Following.** `follow` polls `GET /v1/runs/:runId/live`, `GET /v1/tasks?runId=` while the run waits and `GET /v1/runs/:runId/results` while it is not dispatched. It stops once the run succeeded, failed, was cancelled or interrupted; a waiting run is followed until it is answered.
+- **Tasks.** Each pending task carries its compiled `humanTask` and, as context, the value that reached it: the approval's `request` or the input's `context`. The inspector shows the selected node's task, or every pending task while nothing is selected, with **Approve**/**Reject** or a typed value form checked by `validateWorkflowEditorHumanTaskResponse`. A sent answer disables the form until the next poll.
+- **Refusals.** A stale or duplicate answer (`409`) says the task was already answered. An answer the host rejects (`400`) shows its problems. An unreachable host is reported, not shown as "no tasks".
+- **Static Pages.** Without `humanTasks`, a selected human task node says that no workflow host is connected and the task is only authored, validated and compiled. The Inputs panel says runs are unavailable.
+
+Waiting, answering and resuming never change the document, its undo history or its saved versions. `src/human-tasks.acceptance.test.tsx` runs the whole path against Workflow Engine's real host and Workflow Runner from source checkouts (skipped where they are absent).
