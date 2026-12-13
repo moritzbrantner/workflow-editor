@@ -374,10 +374,13 @@ export {
   commitWorkflowEditorHistory,
   createWorkflowEditorHistory,
   defaultWorkflowEditorHistoryLimit,
+  recordWorkflowEditorHistorySelectionAfter,
   redoWorkflowEditorHistory,
   resetWorkflowEditorHistory,
   undoWorkflowEditorHistory,
+  type WorkflowEditorHistoryCommitOptions,
   type WorkflowEditorHistoryOptions,
+  type WorkflowEditorHistorySelection,
   type WorkflowEditorHistoryState,
 } from "./history";
 export {

@@ -41,6 +41,7 @@ import {
   type WorkflowEditorComparisonState,
   type WorkflowEditorPendingRestore,
 } from "./editor/version-compare";
+import { useWorkflowEditorHistorySelection } from "./editor/history-selection";
 import { NativeWorkflowTypes } from "./editor/native-types";
 import { workflowEditorPortTypeSource } from "./core-type-source";
 
@@ -830,6 +831,10 @@ export function WorkflowEditor<
       ? { [initialActiveEntry.id]: createWorkflowEditorHistory(initialActiveEntry.document) }
       : {},
   );
+  const historySelection = useWorkflowEditorHistorySelection({
+    setSelection,
+    setHistoryByDocumentId,
+  });
   const activeEntry = workflowEditorEntryForPath(library, documentPath);
   const [nameDraft, setNameDraft] = useState(activeEntry?.name ?? "Untitled Workflow");
   const [selectedVersionId, setSelectedVersionId] = useState(activeEntry?.versions[0]?.id ?? "");
@@ -1107,14 +1112,18 @@ export function WorkflowEditor<
     }
 
     const nextRoot = options.root ? document : toRootDocument(document);
-    const nextHistory = commitWorkflowEditorHistory(history, nextRoot);
-    setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
-    setSelection((current) =>
-      normalizeWorkflowEditorSelection(
-        iterationBodyNode && !options.root ? document : nextHistory.present,
-        current,
+    const nextView = iterationBodyNode && !options.root ? document : nextRoot;
+    const nextHistory = commitWorkflowEditorHistory(history, nextRoot, {
+      selectionBefore: normalizedSelection,
+      selectionAfter: historySelection.selectionAfterEdit(
+        normalizeWorkflowEditorSelection(nextView, normalizedSelection),
       ),
-    );
+    });
+    setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
+    if (nextHistory !== history) {
+      historySelection.recordEdit(activeEntry.id);
+    }
+    setSelection((current) => normalizeWorkflowEditorSelection(nextView, current));
     updateActiveEntry((entry) => ({
       ...entry,
       updatedAt: new Date().toISOString(),
@@ -1224,8 +1233,13 @@ export function WorkflowEditor<
       return;
     }
 
+    if (!canUndoWorkflowEditorHistory(history)) {
+      return;
+    }
+
     const nextHistory = undoWorkflowEditorHistory(history);
     setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
+    historySelection.restore(nextHistory);
     updateActiveEntry((entry) => ({
       ...entry,
       updatedAt: new Date().toISOString(),
@@ -1238,8 +1252,13 @@ export function WorkflowEditor<
       return;
     }
 
+    if (!canRedoWorkflowEditorHistory(history)) {
+      return;
+    }
+
     const nextHistory = redoWorkflowEditorHistory(history);
     setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
+    historySelection.restore(nextHistory);
     updateActiveEntry((entry) => ({
       ...entry,
       updatedAt: new Date().toISOString(),
@@ -1329,7 +1348,9 @@ export function WorkflowEditor<
         documentId: childEntry.id,
       }),
     );
-    const nextParentHistory = commitWorkflowEditorHistory(history, nextParentDocument);
+    const nextParentHistory = commitWorkflowEditorHistory(history, nextParentDocument, {
+      selectionBefore: normalizedSelection,
+    });
     const nextParentEntry = {
       ...activeEntry,
       updatedAt: new Date().toISOString(),
@@ -1471,7 +1492,7 @@ export function WorkflowEditor<
     ...(iterationBody ? { iterationBody } : {}),
     onDocumentChange: updateDocument,
     onSelectionChange,
-    onSelectionStateChange: setSelection,
+    onSelectionStateChange: historySelection.setSelection,
     renderNodeTemplate,
     renderInspector,
     renderToolbarActions,
@@ -1550,7 +1571,7 @@ export function WorkflowEditor<
       selectDocumentPathItem,
       setNameDraft,
       setSelectedVersionId,
-      setSelection,
+      setSelection: historySelection.setSelection,
       undo,
       updateActiveDocument: updateDocument,
     },
@@ -2072,7 +2093,7 @@ export function WorkflowEditor<
           renderExecutionDetails={renderExecutionDetails}
           onDocumentChange={updateDocument}
           onSelectionChange={onSelectionChange}
-          onSelectionStateChange={(nextSelection) => setSelection(nextSelection)}
+          onSelectionStateChange={historySelection.setSelection}
           history={{
             canUndo: canUndoWorkflowEditorHistory(history),
             canRedo: canRedoWorkflowEditorHistory(history),
@@ -2221,6 +2242,10 @@ export function useWorkflowEditorController<
       ? { [initialActiveEntry.id]: createWorkflowEditorHistory(initialActiveEntry.document) }
       : {},
   );
+  const historySelection = useWorkflowEditorHistorySelection({
+    setSelection,
+    setHistoryByDocumentId,
+  });
   const activeEntry = workflowEditorEntryForPath(library, documentPath);
   const [nameDraft, setNameDraft] = useState(activeEntry?.name ?? "Untitled Workflow");
   const [selectedVersionId, setSelectedVersionId] = useState(activeEntry?.versions[0]?.id ?? "");
@@ -2457,14 +2482,18 @@ export function useWorkflowEditorController<
       return;
     }
     const nextRoot = options.root ? document : toRootDocument(document);
-    const nextHistory = commitWorkflowEditorHistory(history, nextRoot);
-    setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
-    setSelection((current) =>
-      normalizeWorkflowEditorSelection(
-        iterationBodyNode && !options.root ? document : nextHistory.present,
-        current,
+    const nextView = iterationBodyNode && !options.root ? document : nextRoot;
+    const nextHistory = commitWorkflowEditorHistory(history, nextRoot, {
+      selectionBefore: normalizedSelection,
+      selectionAfter: historySelection.selectionAfterEdit(
+        normalizeWorkflowEditorSelection(nextView, normalizedSelection),
       ),
-    );
+    });
+    setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
+    if (nextHistory !== history) {
+      historySelection.recordEdit(activeEntry.id);
+    }
+    setSelection((current) => normalizeWorkflowEditorSelection(nextView, current));
     updateActiveEntry((entry) => ({
       ...entry,
       updatedAt: new Date().toISOString(),
@@ -2556,8 +2585,13 @@ export function useWorkflowEditorController<
     if (!activeEntry || readOnly) {
       return;
     }
+    if (!canUndoWorkflowEditorHistory(history)) {
+      return;
+    }
+
     const nextHistory = undoWorkflowEditorHistory(history);
     setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
+    historySelection.restore(nextHistory);
     updateActiveEntry((entry) => ({
       ...entry,
       updatedAt: new Date().toISOString(),
@@ -2568,8 +2602,13 @@ export function useWorkflowEditorController<
     if (!activeEntry || readOnly) {
       return;
     }
+    if (!canRedoWorkflowEditorHistory(history)) {
+      return;
+    }
+
     const nextHistory = redoWorkflowEditorHistory(history);
     setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
+    historySelection.restore(nextHistory);
     updateActiveEntry((entry) => ({
       ...entry,
       updatedAt: new Date().toISOString(),
@@ -2648,7 +2687,9 @@ export function useWorkflowEditorController<
         documentId: childEntry.id,
       }),
     );
-    const nextParentHistory = commitWorkflowEditorHistory(history, nextParentDocument);
+    const nextParentHistory = commitWorkflowEditorHistory(history, nextParentDocument, {
+      selectionBefore: normalizedSelection,
+    });
     const nextParentEntry = {
       ...activeEntry,
       updatedAt: new Date().toISOString(),
@@ -2757,7 +2798,7 @@ export function useWorkflowEditorController<
     ...(iterationBody ? { iterationBody } : {}),
     onDocumentChange: updateActiveDocument,
     onSelectionChange,
-    onSelectionStateChange: setSelection,
+    onSelectionStateChange: historySelection.setSelection,
     renderNodeTemplate,
     renderInspector,
     renderToolbarActions,
@@ -2837,7 +2878,7 @@ export function useWorkflowEditorController<
       selectDocumentPathItem,
       setNameDraft,
       setSelectedVersionId,
-      setSelection,
+      setSelection: historySelection.setSelection,
       undo,
       updateActiveDocument,
     },
