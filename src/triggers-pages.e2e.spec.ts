@@ -60,3 +60,83 @@ test("authors and reloads triggers on Pages and reports activation as unavailabl
   await expect(reloaded.getByLabel("Trigger 1 filter")).toHaveValue("exports/*.csv");
   await expect(reloaded).toContainText("Activation unavailable");
 });
+
+test("connects the workbench to a Workflow Engine host given in the URL", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Desktop Pages acceptance");
+  // The host's HTTP API (workflow-engine `createWorkflowEngineHost`), answered in the browser.
+  const requests: Array<{ method: string; url: string; auth?: string; body?: unknown }> = [];
+  let activated: Array<{ triggerId: string; state: string; runCount: number }> = [];
+  await page.route("http://engine.test/**", async (route) => {
+    const request = route.request();
+    requests.push({
+      method: request.method(),
+      url: request.url(),
+      auth: request.headers().authorization,
+      body: request.postDataJSON() ?? undefined,
+    });
+    const headers = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "authorization, content-type",
+      "access-control-allow-methods": "GET, PUT, OPTIONS",
+    };
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    if (request.method() === "PUT") {
+      const { deployment } = request.postDataJSON() as {
+        deployment: { triggers: Array<{ trigger: { id: string } }> };
+      };
+      activated = deployment.triggers.map(({ trigger }) => ({
+        triggerId: trigger.id,
+        state: "active",
+        runCount: 0,
+      }));
+    }
+    await route.fulfill({
+      status: 200,
+      headers,
+      contentType: "application/json",
+      json: { workflowId: "data-pipeline", workflowVersion: 1, triggers: activated },
+    });
+  });
+
+  await page.goto(workbench);
+  await page.evaluate(() => window.localStorage.clear());
+  await page.goto(`${workbench}?engineHost=http://engine.test&engineToken=local-token`);
+  // The token leaves the address bar once it is read.
+  await expect.poll(() => new URL(page.url()).searchParams.get("engineToken")).toBeNull();
+  expect(new URL(page.url()).searchParams.get("engineHost")).toBe("http://engine.test");
+
+  const triggers = await openTriggers(page);
+  await expect(triggers).toContainText("Workflow Engine · engine.test");
+  await expect(triggers).not.toContainText("Activation unavailable");
+  await triggers.getByRole("button", { name: "Add trigger" }).click();
+  await triggers.getByLabel("Trigger 1 type").selectOption({ label: "Webhook" });
+  await triggers.getByLabel("Trigger 1 path").fill("/hooks/sales");
+  await triggers.getByRole("button", { name: "Apply triggers" }).click();
+  await triggers.getByRole("button", { name: "Activate triggers" }).click();
+  await expect(triggers.getByRole("status")).toHaveText("Triggers activated.");
+  await expect(triggers.getByLabel("Trigger 1 host status")).toHaveText("Active · 0 runs");
+
+  const activation = requests.find((request) => request.method === "PUT");
+  expect(activation?.url).toBe("http://engine.test/v1/workflows/data-pipeline/activation");
+  expect(activation?.auth).toBe("Bearer local-token");
+  expect(activation?.body).toMatchObject({
+    workflow: { format: "@moritzbrantner/workflow/compiled" },
+    deployment: {
+      format: "workflow-editor.trigger-deployment",
+      version: 1,
+      triggers: [{ trigger: { id: "manual-1", type: "webhook", path: "/hooks/sales" } }],
+    },
+  });
+  expect(
+    requests.some(
+      (request) =>
+        request.method === "GET" &&
+        request.url === "http://engine.test/v1/workflows/data-pipeline/triggers",
+    ),
+  ).toBe(true);
+});

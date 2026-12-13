@@ -13,6 +13,7 @@ import {
   createWorkflowEditorEntry,
   createWorkflowEditorLibrary,
   createWorkflowEditorLibraryReferenceResolver,
+  createWorkflowEngineHttpTriggerHost,
   defaultWorkflowEditorNodeTemplates,
   defaultWorkflowEditorBuiltInSettings,
   normalizeWorkflowEditorDocument,
@@ -43,6 +44,7 @@ import {
   mediaPipelineExampleId,
   qualifiedLeadType,
 } from "./reference-examples";
+import { readExampleEngineHostConfig } from "./engine-host";
 import "./styles.css";
 
 type ExampleNodeData = Record<string, unknown>;
@@ -1106,6 +1108,27 @@ function App() {
   const initialLibrary = useMemo(createExamplesLibrary, [resetToken]);
   // The latest library, so "Compile workflow" can resolve Workflow References (#95).
   const libraryRef = useRef<WorkflowEditorLibrary | null>(null);
+  // Trigger activation needs a connected Workflow Engine host (#91); static Pages has none.
+  const [engineHost] = useState(readExampleEngineHostConfig);
+  const triggerActivation = useMemo(
+    () =>
+      engineHost
+        ? createWorkflowEngineHttpTriggerHost({
+            ...engineHost,
+            label: `Workflow Engine · ${new URL(engineHost.baseUrl).host}`,
+            compile: (document) =>
+              compileWorkflowEditorDocument(document as WorkflowEditorDocument, {
+                typeDefinitions,
+                resolveWorkflowReference: createWorkflowEditorLibraryReferenceResolver(
+                  libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary),
+                ),
+                nodeTemplates: catalog as readonly WorkflowEditorNodeTemplate<unknown>[],
+                compositions: "expand",
+              }),
+          })
+        : undefined,
+    [engineHost, catalog, initialLibrary],
+  );
 
   useEffect(() => {
     try {
@@ -1151,6 +1174,7 @@ function App() {
           }
         }}
         typeDefinitions={typeDefinitions}
+        triggerActivation={triggerActivation}
         compactControls
         showDocumentPath={false}
         showDocumentStats={false}

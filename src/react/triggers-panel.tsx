@@ -10,6 +10,7 @@ import {
   type WorkflowEditorInputProfile,
   type WorkflowEditorTrigger,
   type WorkflowEditorTriggerActivationRequest,
+  type WorkflowEditorTriggerInspectionRequest,
   type WorkflowEditorTriggerStatus,
   type WorkflowEditorTypeDefinition,
 } from "../core";
@@ -27,9 +28,9 @@ export type WorkflowWorkbenchTriggerActivation = {
     | readonly WorkflowEditorTriggerStatus[]
     | Promise<void | readonly WorkflowEditorTriggerStatus[]>;
   /** Reports what the host has registered for this document. */
-  inspect?: (request: {
-    document: WorkflowEditorDocument<unknown, unknown>;
-  }) => readonly WorkflowEditorTriggerStatus[] | Promise<readonly WorkflowEditorTriggerStatus[]>;
+  inspect?: (
+    request: WorkflowEditorTriggerInspectionRequest,
+  ) => readonly WorkflowEditorTriggerStatus[] | Promise<readonly WorkflowEditorTriggerStatus[]>;
   /** Shown next to the activate action, for example the connected engine's name. */
   label?: string;
 };

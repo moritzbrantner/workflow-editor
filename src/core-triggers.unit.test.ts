@@ -78,13 +78,40 @@ describe("workflow triggers", () => {
         workflowId: "w",
       }),
     ).toThrow(/cron/u);
-    // Workflow Engine has no event triggers; the descriptor never drops one silently.
-    expect(() =>
+    // Workflow Engine registers external events; a host adapter delivers their occurrences.
+    expect(
       toWorkflowEditorEngineTriggerInputs(
-        [{ id: "files", type: "event", source: "file", event: "created" }],
+        [
+          {
+            id: "files",
+            type: "event",
+            source: "file",
+            event: "created",
+            filter: "exports/*.csv",
+          },
+          { id: "push", type: "event", source: "repository", event: "push", enabled: false },
+        ],
         { workflowId: "w" },
       ),
-    ).toThrow(/cannot register/u);
+    ).toEqual([
+      {
+        id: "files",
+        workflowId: "w",
+        enabled: true,
+        type: "event",
+        source: "file",
+        event: "created",
+        filter: "exports/*.csv",
+      },
+      {
+        id: "push",
+        workflowId: "w",
+        enabled: false,
+        type: "event",
+        source: "repository",
+        event: "push",
+      },
+    ]);
   });
 });
 

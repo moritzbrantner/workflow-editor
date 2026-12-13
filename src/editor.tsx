@@ -820,6 +820,23 @@ export function WorkflowEditor<
     () => activeEntry?.document ?? createBlankWorkflowEditorDocument<TNodeData, TEdgeData>(),
     [activeEntry?.document],
   );
+  // The host learns which library entry it activates, so it can keep a stable workflow id (#91).
+  const activeEntryId = activeEntry?.id;
+  const boundTriggerActivation = useMemo(() => {
+    if (!triggerActivation || !activeEntryId) return triggerActivation;
+    const { activate, inspect } = triggerActivation;
+    return {
+      ...triggerActivation,
+      activate: (request: Parameters<typeof activate>[0]) =>
+        activate({ ...request, documentId: activeEntryId }),
+      ...(inspect
+        ? {
+            inspect: (request: Parameters<typeof inspect>[0]) =>
+              inspect({ ...request, documentId: activeEntryId }),
+          }
+        : {}),
+    };
+  }, [triggerActivation, activeEntryId]);
   // An iteration body view (#94) edits the body stored inside the active document.
   const iterationBodyPath = workflowEditorIterationBodyPath(documentPath);
   const iterationBodyKey = iterationBodyPath.join("/");
@@ -1998,7 +2015,7 @@ export function WorkflowEditor<
           iterationBody={iterationBody}
           execution={execution}
           inspectorFieldRenderers={inspectorFieldRenderers}
-          triggerActivation={triggerActivation}
+          triggerActivation={boundTriggerActivation}
           humanTasks={humanTasks}
           artifactAccess={artifactAccess}
           inputProfiles={

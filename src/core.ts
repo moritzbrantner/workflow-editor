@@ -239,6 +239,7 @@ export {
   type WorkflowEditorTriggerBinding,
   type WorkflowEditorTriggerDeployment,
   type WorkflowEditorTriggerDiagnostic,
+  type WorkflowEditorTriggerInspectionRequest,
   type WorkflowEditorTriggerStatus,
   type WorkflowEditorTriggerType,
   type WorkflowEditorTriggerValidationContext,

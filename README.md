@@ -317,9 +317,18 @@ For smaller changes, use slots on the existing components:
   never schedules or listens. A connected host passes `triggerActivation={{ activate, inspect }}`.
   `activate` receives `{ document, deployment }`, where the deployment comes from
   `createWorkflowEditorTriggerDeployment` and holds each trigger with a snapshot of its resolved
-  input values. `inspect` returns a `WorkflowEditorTriggerStatus` for each trigger.
-  `toWorkflowEditorEngineTriggerInputs` maps manual, cron and webhook triggers to Workflow Engine
-  registrations. Without a host, the panel reports that activation is unavailable.
+  input values. `inspect` returns a `WorkflowEditorTriggerStatus` for each trigger. `WorkflowEditor`
+  adds the active library entry's id to both requests as `documentId`.
+  `toWorkflowEditorEngineTriggerInputs` maps manual, cron, webhook and event triggers to Workflow
+  Engine registrations. Without a host, the panel reports that activation is unavailable.
+- `createWorkflowEngineHttpTriggerHost({ baseUrl, token, compile?, workflowId?, fetch? })` connects
+  the Triggers panel to Workflow Engine's connected host (`createWorkflowEngineHost`, started with
+  `bun run host` in a workflow-engine checkout). `activate` compiles the document and sends
+  `PUT /v1/workflows/:workflowId/activation` with `{ workflow, deployment }`; `inspect` reads
+  `GET /v1/workflows/:workflowId/triggers`. The workflow id defaults to the library entry id. The
+  host owns scheduling, webhooks, event delivery (`POST /v1/events`) and dispatch. The example
+  workbench connects when opened with `?engineHost=http://127.0.0.1:8790&engineToken=<token>`.
+  It moves the token into session storage and removes it from the address bar.
 - `WorkflowWorkbench` supports multi-select, copy/paste, duplicate, delete, and
   arrange actions. Use `selectedNodeIds`, `selectedEdgeIds`, and
   `onSelectionStateChange(...)` for controlled multi-selection; the older
@@ -355,6 +364,15 @@ tooling.
 Local development may use sibling source aliases for related packages in Vite and Vitest configs,
 but package dependencies must use installable semver ranges so packed and git installs work in
 clean consumer projects.
+
+`src/engine-host.acceptance.test.tsx` runs the connected trigger journey (#91) against the real
+Workflow Engine host, started in-process from workflow-engine source with a deferred dispatcher
+and a fixed clock. Vitest aliases `workflow-engine-source` to `$WORKFLOW_ENGINE_SOURCE/src/index.ts`,
+or to the sibling checkout `../workflow-engine`. Without either, the test is skipped, as in CI:
+
+```sh
+WORKFLOW_ENGINE_SOURCE=/path/to/workflow-engine bun run test src/engine-host.acceptance.test.tsx
+```
 
 Coverage gates are intentionally modest starting thresholds: 70% lines/functions/statements and
 62% branches. Raise them as focused tests land for lower-coverage UI chrome and keyboard flows.
