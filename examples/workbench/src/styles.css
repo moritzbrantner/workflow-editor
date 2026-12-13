@@ -1,4 +1,4 @@
-@import "@moritzbrantner/ui/styles.css";
+@import "@moritzbrantner/ui/studio/styles.css";
 @import "@moritzbrantner/ui/component-sources.css";
 
 @source "../../../node_modules/@moritzbrantner/graph-editor/dist/**/*.js";
@@ -38,12 +38,30 @@
     padding: 0.25rem !important;
   }
 
-  [data-testid="workflow-editor"] > [data-slot="workbench-toolbar"] > button:first-of-type {
+  /* One header row on a phone: the document menu truncates and open tabs scroll beside it. */
+  [data-testid="workflow-editor"] > [data-slot="workbench-toolbar"] > div:first-child {
     min-width: 0;
-    max-width: calc(100vw - 10.75rem);
+    flex: 1 1 auto;
+    flex-wrap: nowrap !important;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  [data-testid="workflow-editor"] [data-slot="workflow-document-tabs"] {
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-testid="workflow-editor"] [data-slot="workflow-document-tabs"] > div {
+    flex: none;
+    flex-wrap: nowrap !important;
+  }
+
+  [data-testid="workflow-editor"] [data-workflow-document-menu-trigger] {
+    flex: 0 1 auto;
+    max-width: 52vw;
   }
 
   [data-testid="workflow-editor"] > [data-slot="workbench-toolbar"] > div:last-child {
@@ -83,7 +101,7 @@
     border-radius: 0.9rem;
     background: var(--card);
     padding: 0.6rem !important;
-    box-shadow: 0 16px 40px rgb(15 23 42 / 0.18);
+    box-shadow: var(--ui-shadow-surface);
     overscroll-behavior: contain;
   }
 
@@ -154,7 +172,7 @@
     border-radius: 0.9rem !important;
     background: var(--card) !important;
     padding: 0.75rem !important;
-    box-shadow: 0 16px 40px rgb(15 23 42 / 0.18) !important;
+    box-shadow: var(--ui-shadow-surface) !important;
   }
 
   [data-slot="workbench-layout"][data-mobile-workbench="true"][data-mobile-sheet="nodes"]
@@ -193,7 +211,7 @@
     border-radius: 0.9rem;
     background: color-mix(in srgb, var(--card) 96%, transparent);
     padding: 0.35rem;
-    box-shadow: 0 10px 30px rgb(15 23 42 / 0.16);
+    box-shadow: var(--ui-shadow-surface);
     backdrop-filter: blur(14px);
   }
 

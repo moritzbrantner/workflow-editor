@@ -50,6 +50,7 @@ import { type ChangeEvent, type ReactNode, useEffect, useMemo, useRef, useState 
 import {
   Badge,
   Button,
+  EditorToolbarButton,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -59,6 +60,7 @@ import {
   cn,
 } from "@moritzbrantner/ui";
 import { SearchField } from "@moritzbrantner/ui/data";
+import { BracesIcon, ChevronDownIcon, Redo2Icon, Undo2Icon } from "lucide-react";
 
 import {
   canRedoWorkflowEditorHistory,
@@ -1599,8 +1601,15 @@ export function WorkflowEditor<
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Popover>
               <PopoverTrigger asChild>
-                <Button type="button" size="sm" variant="outline">
-                  {activeEntry?.name ?? "Workflow"}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-workflow-document-menu-trigger=""
+                  className="min-w-0 max-w-full font-semibold"
+                >
+                  <span className="truncate">{activeEntry?.name ?? "Workflow"}</span>
+                  <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent
@@ -1789,29 +1798,44 @@ export function WorkflowEditor<
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={readOnly || !canUndoWorkflowEditorHistory(history)}
               onClick={undo}
               aria-label="Undo"
             >
-              Undo
+              <Undo2Icon aria-hidden="true" />
+              <span className="max-sm:sr-only">Undo</span>
             </Button>
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={readOnly || !canRedoWorkflowEditorHistory(history)}
               onClick={redo}
               aria-label="Redo"
             >
-              Redo
+              <Redo2Icon aria-hidden="true" />
+              <span className="max-sm:sr-only">Redo</span>
             </Button>
-            <Badge
-              variant={saveState === "error" ? "outline" : "secondary"}
-              data-testid="save-state"
-            >
-              {formatSaveState(saveState)}
-            </Badge>
+            {/* The routine saved state is quiet text; only states that need attention are badges. */}
+            {saveState === "saved" || saveState === "loading" ? (
+              <span
+                data-testid="save-state"
+                data-save-state={saveState}
+                className="px-1 text-xs text-muted-foreground"
+              >
+                {formatSaveState(saveState)}
+              </span>
+            ) : (
+              <Badge
+                variant={saveState === "error" ? "outline" : "secondary"}
+                data-testid="save-state"
+                data-save-state={saveState}
+                className={cn(saveState === "error" && "border-destructive/60 text-destructive")}
+              >
+                {formatSaveState(saveState)}
+              </Badge>
+            )}
           </div>
           <WorkflowEditorImportErrorAlert controller={editorController} />
           <WorkflowEditorBundleTransferStatus controller={editorController} />
@@ -2105,15 +2129,14 @@ export function WorkflowEditor<
           renderInspector={renderInspector}
           renderToolbarActions={(context) => (
             <>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
+              <EditorToolbarButton
+                label="Types"
+                icon={<BracesIcon aria-hidden="true" />}
+                showLabel
+                variant={showTypes ? "secondary" : "ghost"}
                 aria-expanded={showTypes}
                 onClick={() => setShowTypes(!showTypes)}
-              >
-                Types
-              </Button>
+              />
               {renderToolbarActions?.(context)}
             </>
           )}

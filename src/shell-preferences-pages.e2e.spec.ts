@@ -25,6 +25,11 @@ async function openFresh(page: Page) {
 
 async function waitForWorkbench(page: Page) {
   await expect(page.locator('[data-slot="workflow-builder-node"]').first()).toBeVisible();
+  // Preference commands (F9) apply once the shared settings session has loaded.
+  await expect(page.locator("main[data-shell-dispatches]")).toHaveAttribute(
+    "data-shared-settings",
+    "ready",
+  );
 }
 
 const shell = (page: Page) => page.locator("main[data-shell-dispatches]");

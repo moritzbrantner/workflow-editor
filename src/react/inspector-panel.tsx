@@ -243,9 +243,28 @@ function InspectorPanelSection({
   );
 }
 
+/**
+ * Single-line controls share one label column, so labels and exact fields line up down the
+ * inspector (#250). Multi-line and composite editors keep their label above a full-width control.
+ */
+const alignedInspectorFieldTypes: ReadonlySet<InspectorFieldDefinition["type"]> = new Set([
+  "text",
+  "number",
+  "select",
+  "boolean",
+]);
+
 function InspectorFieldGroup({ className, ...props }: InspectorFieldGroupProps) {
   return (
-    <div data-slot="inspector-field-group" className={cn("grid gap-3", className)} {...props} />
+    <div
+      data-slot="inspector-field-group"
+      // Any other child spans both columns, as in a single-column stack.
+      className={cn(
+        "grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-x-3 gap-y-2.5 *:col-span-full",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
@@ -255,6 +274,7 @@ function InspectorField({
   readOnly,
   validationMessage,
   onValueChange,
+  className,
   ...props
 }: InspectorFieldProps) {
   const disabled = readOnly || field.readOnly;
@@ -262,10 +282,12 @@ function InspectorField({
   const descriptionId = field.description ? `${id}-description` : undefined;
   const validationId = validationMessage ? `${id}-validation` : undefined;
   const describedBy = [descriptionId, validationId].filter(Boolean).join(" ") || undefined;
+  const aligned = alignedInspectorFieldTypes.has(field.type);
 
   return (
     <PropertyRow
       data-field-id={field.id}
+      data-field-layout={aligned ? "aligned" : "stacked"}
       label={field.label}
       // Custom controls name themselves; the label still points at a control using the field id.
       htmlFor={id}
@@ -274,6 +296,12 @@ function InspectorField({
       validationMessage={validationMessage}
       validationId={validationId}
       orientation="vertical"
+      className={cn(
+        "col-span-full",
+        // The label sits on the control's text baseline in the shared label column.
+        aligned && "grid grid-cols-subgrid items-baseline gap-y-1",
+        className,
+      )}
       {...props}
     >
       <InspectorFieldEditor

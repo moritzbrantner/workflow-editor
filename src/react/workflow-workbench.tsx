@@ -1036,7 +1036,7 @@ export function WorkflowWorkbench<
             data-slot="workbench-canvas"
             className="relative grid min-h-0 overflow-hidden bg-background"
           >
-            <div className="grid min-h-0 min-w-0 p-3">
+            <div className="grid min-h-0 min-w-0 p-2">
               <div
                 ref={containerRef}
                 className="relative min-h-0 min-w-0"

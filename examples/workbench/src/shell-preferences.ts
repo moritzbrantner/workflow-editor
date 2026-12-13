@@ -63,12 +63,26 @@ export const workbenchShellRegistry: ActionRegistry = {
 };
 
 export const readOnlySettingId = "workflow.canvas.readOnly";
+/**
+ * The Studio theme's light or dark tokens; `system` follows `prefers-color-scheme` (#250). Light
+ * stays the default until graph-editor node surfaces take the theme tokens (graph-editor#159).
+ */
+export const colorSchemeSettingId = "workflow.appearance.colorScheme";
+export const colorSchemes = ["system", "light", "dark"] as const;
+export type WorkbenchColorScheme = (typeof colorSchemes)[number];
 
 export const workbenchSettings: readonly SettingDefinition[] = [
   {
     id: readOnlySettingId,
     kind: { type: "bool" },
     default: { type: "bool", value: false },
+    scope: "user",
+    apply_mode: "immediate",
+  },
+  {
+    id: colorSchemeSettingId,
+    kind: { type: "choice", options: [...colorSchemes] },
+    default: { type: "choice", value: "light" },
     scope: "user",
     apply_mode: "immediate",
   },
@@ -84,6 +98,15 @@ export const workbenchSettingsPresentation: readonly PresentationEntry[] = [
       discoverability: "primary",
     },
   },
+  {
+    id: colorSchemeSettingId,
+    metadata: {
+      label_key: "workflow.appearance.colorScheme.label",
+      description_key: "workflow.appearance.colorScheme.description",
+      category_key: "workflow.appearance",
+      discoverability: "primary",
+    },
+  },
 ];
 
 const settingsMessages: Readonly<Record<string, string>> = {
@@ -91,6 +114,10 @@ const settingsMessages: Readonly<Record<string, string>> = {
   "workflow.canvas.readOnly.description":
     "Lock node dragging, wiring and edits. Saved for you on this device.",
   "workflow.canvas": "Canvas",
+  "workflow.appearance.colorScheme.label": "Appearance",
+  "workflow.appearance.colorScheme.description":
+    "Use the light or dark Studio theme, or follow the system. Saved for you on this device.",
+  "workflow.appearance": "Appearance",
 };
 
 export const localizeWorkbenchSetting = (key: string): string => settingsMessages[key] ?? key;
@@ -186,4 +213,13 @@ export function restoreUserSettings(
 export function readOnlyFrom(values: Readonly<Record<string, SettingValue>>): boolean {
   const value = values[readOnlySettingId];
   return value?.type === "bool" && value.value;
+}
+
+export function colorSchemeFrom(
+  values: Readonly<Record<string, SettingValue>>,
+): WorkbenchColorScheme {
+  const value = values[colorSchemeSettingId];
+  return value?.type === "choice" && (colorSchemes as readonly string[]).includes(value.value)
+    ? (value.value as WorkbenchColorScheme)
+    : "light";
 }

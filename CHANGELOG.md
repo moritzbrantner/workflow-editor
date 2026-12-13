@@ -4,6 +4,12 @@
 
 ### Patch Changes
 
+- Shared Studio editor visual contract (#250). The hosted workbench, Storybook and the e2e harness import `@moritzbrantner/ui/studio/styles.css`; the workbench shell carries the Studio theme metadata, uses theme tokens only, and adds an Appearance preference (light by default, dark, or follow the system). Library chrome is quieter and keeps the canvas dominant:
+  - With `showWorkbenchStats={false}` the command toolbar no longer shows the routine selection count.
+  - The compact document bar uses ghost history buttons (icon-only on small screens) and shows the routine **Saved** state as quiet text; unsaved, saving and error states stay badges.
+  - `InspectorPanel` aligns single-line properties (text, number, select, boolean) on one label column; multi-line and custom editors stay full width. The default workflow inspector sits flat in its pane.
+  - In the port connection menu a blocked target highlights on a neutral surface and carries an icon with its diagnostic, so the message keeps its contrast in light and dark.
+  - In-node value controls use the shared input tokens instead of fixed white/zinc colors.
 - Shared-template revisions that change port cardinality require an explicit upgrade. The upgrade
   preview identifies retained connections above the new maximum. Draft workflows keep those
   connections until the user repairs the document.

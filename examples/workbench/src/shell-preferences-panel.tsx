@@ -12,8 +12,12 @@ import {
   type SettingValue,
 } from "@moritzbrantner/settings-browser";
 import { SettingsBooleanField } from "@moritzbrantner/settings-browser/react";
+import { Button, ToggleGroup, ToggleGroupItem } from "@moritzbrantner/ui";
 
 import {
+  colorSchemeFrom,
+  colorSchemes,
+  colorSchemeSettingId,
   emptyBindingsProfile,
   loadBindingsProfile,
   localizeWorkbenchSetting,
@@ -21,6 +25,7 @@ import {
   readOnlySettingId,
   restoreUserSettings,
   saveBindingsProfile,
+  type WorkbenchColorScheme,
   SETTINGS_STORAGE_KEY,
   workbenchSettings,
   workbenchSettingsPresentation,
@@ -96,7 +101,14 @@ export function useWorkbenchSharedSettings(onStatus: (message: string) => void) 
     persist(session);
   }, [persist, session]);
 
-  return { session, values, readOnly: readOnlyFrom(values), set, resetAll };
+  return {
+    session,
+    values,
+    readOnly: readOnlyFrom(values),
+    colorScheme: colorSchemeFrom(values),
+    set,
+    resetAll,
+  };
 }
 
 /**
@@ -160,7 +172,34 @@ export function useWorkbenchShellBindings({
   return { profile, changeProfile };
 }
 
-const linkClassName = "font-[600] text-[#1d4ed8] underline-offset-2 hover:underline";
+/**
+ * Applies the Studio theme's light or dark tokens to the whole document (#250), so portalled
+ * menus and popovers follow the workbench. `system` tracks `prefers-color-scheme` live.
+ */
+export function useStudioColorScheme(scheme: WorkbenchColorScheme) {
+  useEffect(() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = scheme === "dark" || (scheme === "system" && media.matches);
+      root.classList.toggle("dark", dark);
+      root.style.colorScheme = dark ? "dark" : "light";
+      root.dataset.colorScheme = dark ? "dark" : "light";
+    };
+    apply();
+    if (scheme !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [scheme]);
+}
+
+const colorSchemeLabels: Readonly<Record<WorkbenchColorScheme, string>> = {
+  system: "System",
+  light: "Light",
+  dark: "Dark",
+};
+
+const linkClassName = "font-semibold text-primary underline-offset-2 hover:underline";
 
 export function ShellPreferencesPanel({
   session,
@@ -184,24 +223,26 @@ export function ShellPreferencesPanel({
     session?.presentation().find((entry) => entry.id === readOnlySettingId) ??
     workbenchSettingsPresentation[0]!;
   const readOnlyValue = values[readOnlySettingId] ?? readOnlyDefinition.default;
+  const colorScheme = colorSchemeFrom(values);
 
   return (
     <section
       aria-label="Workbench preferences"
       data-workbench-preferences=""
       // Above the mobile workbench sheets and dock (z-index 20060), like a modal sheet.
-      className="fixed top-14 right-3 z-[20100] grid max-h-[calc(100dvh-4.5rem)] w-[min(54rem,calc(100vw-1.5rem))] grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-auto rounded-[0.5rem] border border-[#aeb9c6] bg-white p-3 text-[0.82rem] text-[#17202a] shadow-lg"
+      className="fixed top-14 right-3 z-[20100] grid max-h-[calc(100dvh-4.5rem)] w-[min(54rem,calc(100vw-1.5rem))] grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-auto rounded-md border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-[0.95rem] font-[700]">Preferences</h2>
-        <button
+        <h2 className="text-sm font-semibold">Preferences</h2>
+        <Button
           type="button"
-          className="cursor-pointer rounded border border-[#aeb9c6] px-2 py-0.5"
+          size="sm"
+          variant="outline"
           aria-label="Close preferences"
           onClick={onClose}
         >
           Close
-        </button>
+        </Button>
       </div>
       <section aria-label="Canvas settings" className="grid gap-2">
         {readOnlyValue.type === "bool" ? (
@@ -218,21 +259,51 @@ export function ShellPreferencesPanel({
             }
           />
         ) : null}
-        <button
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid gap-0.5">
+            <span id="workbench-appearance-label" className="font-medium">
+              {localizeWorkbenchSetting("workflow.appearance.colorScheme.label")}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {localizeWorkbenchSetting("workflow.appearance.colorScheme.description")}
+            </span>
+          </div>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-labelledby="workbench-appearance-label"
+            value={colorScheme}
+            disabled={!session}
+            onValueChange={(next) => {
+              // A single toggle group reports "" when the pressed item is clicked again.
+              if (next) onSettingChange(colorSchemeSettingId, { type: "choice", value: next });
+            }}
+          >
+            {colorSchemes.map((scheme) => (
+              <ToggleGroupItem key={scheme} value={scheme}>
+                {colorSchemeLabels[scheme]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <Button
           type="button"
-          className="justify-self-start cursor-pointer rounded border border-[#aeb9c6] px-2 py-0.5 disabled:cursor-default disabled:opacity-60"
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
           disabled={!session}
           onClick={onResetSettings}
         >
           Reset preferences
-        </button>
+        </Button>
       </section>
       <section
         aria-label="Workbench shortcuts"
         className="grid grid-cols-[minmax(0,1fr)] gap-2 [&_.ib-editor]:overflow-x-auto"
       >
-        <h3 className="text-[0.88rem] font-[700]">Workbench shortcuts</h3>
-        <p className="text-[#52606d]">
+        <h3 className="text-sm font-semibold">Workbench shortcuts</h3>
+        <p className="text-muted-foreground">
           Shortcuts pause while this panel is open. Canvas gestures and node shortcuts stay with the
           editor.
         </p>
@@ -243,7 +314,7 @@ export function ShellPreferencesPanel({
           presentation="list"
         />
       </section>
-      <p className="text-[#52606d]">
+      <p className="text-muted-foreground">
         Compare the same shared preferences in the{" "}
         <a className={linkClassName} href="https://moritzbrantner.github.io/graph-editor/">
           Graph Editor

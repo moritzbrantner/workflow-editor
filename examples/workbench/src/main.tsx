@@ -1,6 +1,10 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { Badge, Button, EditorToolbarButton, cn } from "@moritzbrantner/ui";
+import { uiTheme as studioTheme } from "@moritzbrantner/ui/studio";
+import { FileCode2Icon, SlidersHorizontalIcon } from "lucide-react";
+
 import {
   compileWorkflowEditorDocument,
   WorkflowEditorCompileError,
@@ -58,6 +62,7 @@ import { describeTestRun, latestTriggeredRunId, readExampleEngineHostConfig } fr
 import {
   ShellPreferencesPanel,
   useWorkbenchSharedSettings,
+  useStudioColorScheme,
   useWorkbenchShellBindings,
 } from "./shell-preferences-panel";
 import { readOnlySettingId, workbenchShellActions } from "./shell-preferences";
@@ -1307,6 +1312,7 @@ function App() {
   const [shellStatus, setShellStatus] = useState("");
   const [shellDispatches, setShellDispatches] = useState(0);
   const sharedSettings = useWorkbenchSharedSettings(setShellStatus);
+  useStudioColorScheme(sharedSettings.colorScheme);
   /** `fallback` is the toolbar context's document; the F8 shortcut has none. */
   const compileActiveWorkflow = (fallback?: ExampleDocument) => {
     const library = libraryRef.current ?? (initialLibrary as unknown as WorkflowEditorLibrary);
@@ -1355,7 +1361,14 @@ function App() {
     <main
       data-shell-dispatches={shellDispatches}
       data-canvas-read-only={sharedSettings.readOnly ? "true" : "false"}
-      className="grid h-screen min-h-0 min-w-80 overflow-hidden bg-[#f6f7f8] bg-[linear-gradient(180deg,rgba(217,226,236,0.55),rgba(246,247,248,0)_24rem)] p-[0.45rem] font-sans text-[#17202a]"
+      // Shell commands that change a preference apply once the shared settings session is ready.
+      data-shared-settings={sharedSettings.session ? "ready" : "loading"}
+      // Studio theme metadata (#250); its tokens come from the single Studio stylesheet.
+      {...studioTheme.dataAttribute}
+      className={cn(
+        studioTheme.className,
+        "grid h-screen min-h-0 min-w-80 overflow-hidden bg-background font-sans text-foreground",
+      )}
     >
       <h1 className="sr-only">Workflow Editor</h1>
       <WorkflowEditor
@@ -1366,7 +1379,9 @@ function App() {
         settings={editorSettings}
         onSettingsChange={setEditorSettings}
         readOnly={sharedSettings.readOnly}
-        className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-[0.35rem] [&_[data-slot='workbench-layout']]:min-h-0 [&_[data-slot='workbench-layout']>div]:min-h-0"
+        // The canvas owns the viewport: chrome is one compact header row above an edge-to-edge
+        // workbench, with no outer frame or gutter (#250).
+        className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-0 [&_[data-slot='workbench-layout']]:min-h-0 [&_[data-slot='workbench-layout']]:rounded-none [&_[data-slot='workbench-layout']]:border-0 [&_[data-slot='workbench-layout']>div]:min-h-0"
         nodeTemplates={catalog}
         onNodeTemplatesChange={(templates) => {
           // Only published shared revisions are host-writable here; built-in templates stay fixed.
@@ -1393,51 +1408,52 @@ function App() {
         showWorkbenchStats={false}
         renderToolbarActions={(context) => (
           <>
-            <button
-              type="button"
-              className={toolbarButtonClassName}
+            <EditorToolbarButton
+              label="Compile workflow"
+              icon={<FileCode2Icon aria-hidden="true" />}
+              showLabel
               onClick={() => compileActiveWorkflow(context.document)}
-            >
-              Compile workflow
-            </button>
-            <button
-              type="button"
-              className={toolbarButtonClassName}
+            />
+            <EditorToolbarButton
+              label="Preferences"
+              icon={<SlidersHorizontalIcon aria-hidden="true" />}
+              showLabel
+              variant={preferencesOpen ? "secondary" : "ghost"}
               aria-expanded={preferencesOpen}
               onClick={() => setPreferencesOpen((open) => !open)}
             >
               Preferences
               {sharedSettings.readOnly ? (
-                <span className="ml-1.5 rounded-full bg-[#fef3c7] px-1.5 text-[0.72rem] font-[650] text-[#92400e]">
+                <Badge variant="outline" className="ml-0.5 border-warning/60 text-foreground">
                   Read-only
-                </span>
+                </Badge>
               ) : null}
-            </button>
+            </EditorToolbarButton>
           </>
         )}
         renderCompactMenuActions={() => (
-          <button
-            type="button"
-            className="min-h-8 w-full cursor-pointer rounded-[0.4rem] border border-[#aeb9c6] bg-[#1f2937] px-[0.62rem] py-[0.36rem] text-[0.82rem] font-[650] text-white hover:bg-[#111827]"
-            onClick={resetExamples}
-          >
+          <Button type="button" size="sm" variant="outline" onClick={resetExamples}>
             Reset examples
-          </button>
+          </Button>
         )}
+        // Compact palette rows: name and category on one line, a muted one-line summary (#250).
         renderNodeTemplate={(template) => (
-          <span className="grid w-full min-w-0 gap-[0.3rem]">
-            <span className="flex min-w-0 items-center justify-between gap-3">
-              <strong className="[overflow-wrap:anywhere] text-[0.9rem] font-[680] text-[#17202a]">
+          <span className="grid w-full min-w-0 gap-0.5">
+            <span className="flex min-w-0 items-baseline justify-between gap-3">
+              <strong className="truncate text-sm font-medium text-foreground">
                 {template.label}
               </strong>
-              <small className="flex-none text-[0.74rem] text-[#697586]">
+              <small className="flex-none text-xs text-muted-foreground">
                 {template.category ?? template.kind ?? "Node"}
               </small>
             </span>
             {template.description ? (
-              <em className="block [overflow-wrap:anywhere] text-[0.78rem] leading-[1.3] text-[#52606d] not-italic">
+              <span
+                className="block truncate text-xs font-normal text-muted-foreground"
+                title={template.description}
+              >
                 {template.description}
-              </em>
+              </span>
             ) : null}
           </span>
         )}
@@ -1462,9 +1478,6 @@ function App() {
     </main>
   );
 }
-
-const toolbarButtonClassName =
-  "min-h-8 cursor-pointer rounded-[0.4rem] border border-[#aeb9c6] bg-white px-[0.62rem] py-[0.3rem] text-[0.82rem] font-[600] text-[#17202a] hover:bg-[#eef2f6]";
 
 type CompilationResult =
   | { ok: true; compiled: CompiledWorkflow; summary: string }
@@ -1514,7 +1527,7 @@ function CompilationPanel({ result, onClose }: { result: CompilationResult; onCl
   return (
     <section
       aria-label={result.ok ? "Compiled contract" : "Compilation failed"}
-      className="fixed top-14 right-3 z-50 grid max-h-[70vh] w-[min(30rem,calc(100vw-1.5rem))] gap-2 overflow-auto rounded-[0.5rem] border border-[#aeb9c6] bg-white p-3 text-[0.82rem] shadow-lg"
+      className="fixed top-14 right-3 z-50 grid max-h-[70vh] w-[min(30rem,calc(100vw-1.5rem))] gap-2 overflow-auto rounded-md border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
     >
       <div className="flex items-start justify-between gap-2">
         {result.ok ? (
@@ -1522,21 +1535,22 @@ function CompilationPanel({ result, onClose }: { result: CompilationResult; onCl
         ) : (
           <strong>Compilation failed</strong>
         )}
-        <button
+        <Button
           type="button"
-          className="cursor-pointer rounded border border-[#aeb9c6] px-2 py-0.5"
+          size="sm"
+          variant="outline"
           aria-label="Close compiled contract"
           onClick={onClose}
         >
           Close
-        </button>
+        </Button>
       </div>
       {result.ok ? (
-        <pre className="max-h-[50vh] overflow-auto rounded bg-[#f6f7f8] p-2 text-[0.72rem]">
+        <pre className="max-h-[50vh] overflow-auto rounded-md bg-muted p-2 font-mono text-xs">
           {JSON.stringify(result.compiled, null, 2)}
         </pre>
       ) : (
-        <ul role="alert" className="grid list-disc gap-1 pl-5 text-[#b42318]">
+        <ul role="alert" className="grid list-disc gap-1 pl-5 text-destructive">
           {result.problems.map((problem, index) => (
             <li key={`${index}:${problem}`} className="[overflow-wrap:anywhere]">
               {problem}
