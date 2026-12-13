@@ -19,10 +19,7 @@ import type { WorkflowExecutionSnapshot } from "../core-execution";
 import type { WorkflowEditorDocument } from "../core-types";
 import { DefaultWorkflowInspector } from "./default-workflow-inspector";
 import { WorkflowExecutionDetails } from "./execution-details";
-import {
-  WorkflowPendingHumanTaskPanel,
-  type WorkflowWorkbenchHumanTasks,
-} from "./human-task-panel";
+import { WorkflowHumanTasksSection, type WorkflowWorkbenchHumanTasks } from "./human-task-panel";
 import { WorkflowWorkbenchInvalidPaletteTemplate } from "./invalid-palette-template";
 import type {
   WorkflowWorkbenchPaletteCategoryGroup,
@@ -280,20 +277,14 @@ export function WorkflowWorkbenchInspectorPane<
         // The inspector's sticky Apply/Reset footer sits flush with the pane's bottom edge.
         className="grid content-start gap-3 overscroll-contain pb-0"
       >
-        {selectedNode
-          ? humanTasks?.pending
-              .filter((task) => task.nodeId === selectedNode.id)
-              .map((task) => (
-                <WorkflowPendingHumanTaskPanel
-                  key={`${task.runId}:${task.taskId}`}
-                  task={task}
-                  respond={humanTasks.respond}
-                  readOnly={false}
-                  typeDeclarations={controller.document.typeDeclarations}
-                  typeDefinitions={typeDefinitions}
-                />
-              ))
-          : null}
+        <WorkflowHumanTasksSection
+          humanTasks={humanTasks}
+          nodes={controller.document.nodes}
+          selectedNode={selectedNode}
+          showAll={!inspectorContext.selectedEdge}
+          typeDeclarations={controller.document.typeDeclarations}
+          typeDefinitions={typeDefinitions}
+        />
         {execution && selectedNode ? (
           <WorkflowExecutionDetails
             execution={execution}

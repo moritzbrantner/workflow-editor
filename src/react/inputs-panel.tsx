@@ -19,11 +19,15 @@ import { findWorkflowEditorArtifactPortMismatch } from "../core-workflow-outputs
 export type WorkflowWorkbenchInputProfiles = {
   profiles: readonly WorkflowEditorInputProfile[];
   onChange: (profiles: WorkflowEditorInputProfile[]) => void;
-  /** A connected host's Run/Test seam; it receives validated values with defaults filled in. */
+  /**
+   * A connected host's Run/Test seam; it receives validated values with defaults filled in. A
+   * returned promise is awaited: its text (for example the started run) is shown as the status and
+   * a rejection as an error.
+   */
   onRun?: (
     values: Record<string, unknown>,
     profile: WorkflowEditorInputProfile | undefined,
-  ) => void;
+  ) => void | Promise<string | void>;
 };
 
 function draftOf(value: unknown) {
@@ -71,6 +75,8 @@ export function WorkflowInputsPanel({
     ),
   );
   const [name, setName] = useState(selected?.name ?? "");
+  const [running, setRunning] = useState(false);
+  const [runStatus, setRunStatus] = useState<{ error: boolean; text: string } | null>(null);
 
   if (declarations.length === 0) {
     return (
@@ -238,16 +244,42 @@ export function WorkflowInputsPanel({
         </div>
       ) : null}
       {inputProfiles?.onRun ? (
-        <Button
-          type="button"
-          size="sm"
-          disabled={diagnostics.length > 0}
-          onClick={() =>
-            inputProfiles.onRun?.(resolveWorkflowEditorInputValues(document, values), selected)
-          }
-        >
-          Run with these inputs
-        </Button>
+        <div className="grid gap-1">
+          <Button
+            type="button"
+            size="sm"
+            className="justify-self-start"
+            disabled={diagnostics.length > 0 || running}
+            onClick={async () => {
+              setRunning(true);
+              setRunStatus(null);
+              try {
+                const message = await inputProfiles.onRun?.(
+                  resolveWorkflowEditorInputValues(document, values),
+                  selected,
+                );
+                if (typeof message === "string") setRunStatus({ error: false, text: message });
+              } catch (reason) {
+                setRunStatus({
+                  error: true,
+                  text: reason instanceof Error ? reason.message : String(reason),
+                });
+              } finally {
+                setRunning(false);
+              }
+            }}
+          >
+            {running ? "Starting run…" : "Run with these inputs"}
+          </Button>
+          {runStatus ? (
+            <p
+              role={runStatus.error ? "alert" : "status"}
+              className={runStatus.error ? "text-xs text-destructive" : "text-xs"}
+            >
+              {runStatus.text}
+            </p>
+          ) : null}
+        </div>
       ) : (
         <p className="text-xs text-muted-foreground">
           No workflow host is connected, so runs are unavailable; profiles are saved with the

@@ -17,13 +17,41 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 function diagnosticsOf(body: Record<string, unknown>) {
   const diagnostics = Array.isArray(body.diagnostics) ? body.diagnostics : [];
-  return diagnostics
-    .map((diagnostic) =>
+  const problems = Array.isArray(body.problems) ? body.problems : [];
+  return [
+    ...diagnostics.map((diagnostic) =>
       isRecord(diagnostic) && typeof diagnostic.message === "string"
         ? `${typeof diagnostic.path === "string" ? `${diagnostic.path}: ` : ""}${diagnostic.message}`
         : "",
-    )
-    .filter(Boolean);
+    ),
+    // Problems of a rejected human task response (engine #76).
+    ...problems.map((problem) => (typeof problem === "string" ? problem : "")),
+  ].filter(Boolean);
+}
+
+/** HTTP status and engine error code of a failed Workflow Engine request, when it answered. */
+export function workflowEngineHttpErrorOf(error: unknown): { status?: number; code?: string } {
+  const cause = error instanceof Error && isRecord(error.cause) ? error.cause : {};
+  return {
+    ...(typeof cause.status === "number" ? { status: cause.status } : {}),
+    ...(typeof cause.code === "string" ? { code: cause.code } : {}),
+  };
+}
+
+const workflowIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+/** Whether a Workflow Engine host accepts this workflow id. */
+export function isWorkflowEngineWorkflowId(value: string) {
+  return workflowIdPattern.test(value);
+}
+
+/** A Workflow Engine workflow id derived from a library entry id. */
+export function toWorkflowEngineWorkflowId(value: string) {
+  const id = value
+    .replace(/[^A-Za-z0-9._-]+/gu, "-")
+    .replace(/^[^A-Za-z0-9]+/u, "")
+    .slice(0, 200);
+  return workflowIdPattern.test(id) ? id : undefined;
 }
 
 function parseJson(text: string): unknown {
@@ -69,7 +97,10 @@ export function createWorkflowEngineHttpClient(connection: WorkflowEngineHttpCon
     const message = typeof details.error === "string" ? details.error : `HTTP ${response.status}`;
     const diagnostics = diagnosticsOf(details);
     throw new Error(diagnostics.length ? `${message} ${diagnostics.join("; ")}` : message, {
-      cause: { status: response.status },
+      cause: {
+        status: response.status,
+        ...(typeof details.code === "string" ? { code: details.code } : {}),
+      },
     });
   };
 

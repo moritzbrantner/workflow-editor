@@ -98,4 +98,49 @@ describe("pending human tasks of connected runs (#105)", () => {
     render(<WorkflowWorkbench document={document} selectedNodeId="approve" />);
     expect(screen.queryByRole("region", { name: "Pending task" })).toBeNull();
   });
+
+  test("says on a human task node that no host is connected", () => {
+    render(<WorkflowWorkbench document={document} selectedNodeId="approve" />);
+    expect(screen.queryByRole("region", { name: "Pending task" })).toBeNull();
+    expect(
+      screen.getByText(/No workflow host is connected, so this task never waits/u),
+    ).not.toBeNull();
+  });
+
+  test("lists every pending task while nothing is selected and answers it there", async () => {
+    const respond = vi.fn().mockResolvedValue(undefined);
+    render(
+      <WorkflowWorkbench
+        document={document}
+        humanTasks={{ pending: [approvalTask, inputTask], respond }}
+      />,
+    );
+    const show = screen.queryAllByRole("button", { name: "Show Inspector" });
+    if (show.length) fireEvent.click(show[0]!);
+    const approval = screen.getByRole("region", { name: "Pending task Approval" });
+    expect(approval.textContent).toContain("Pay this expense?");
+    expect(screen.getByRole("region", { name: "Pending task Human input" })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() =>
+      expect(respond).toHaveBeenCalledWith(approvalTask, { decision: "rejected" }),
+    );
+    expect(await screen.findByText("Answer sent. The host resumes the same run.")).not.toBeNull();
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  test("reports unreadable pending tasks instead of claiming none are waiting", () => {
+    render(
+      <WorkflowWorkbench
+        document={document}
+        selectedNodeId="approve"
+        humanTasks={{ pending: [], respond: vi.fn(), error: "The host is not reachable." }}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Pending tasks are unavailable: The host is not reachable.",
+    );
+    expect(screen.queryByText("No task of this node is waiting for a person.")).toBeNull();
+  });
 });

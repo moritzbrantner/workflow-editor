@@ -357,6 +357,7 @@ describe("@moritzbrantner/workflow-editor editor shell", () => {
     expect(onRunWorkflow).toHaveBeenCalledWith(
       { region: "eu", limit: 100 },
       expect.objectContaining({ name: "EU nightly" }),
+      expect.objectContaining({ documentId: expect.any(String), document: expect.any(Object) }),
     );
   });
 

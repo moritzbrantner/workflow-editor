@@ -337,7 +337,13 @@ For smaller changes, use slots on the existing components:
   from `GET /v1/artifacts/:artifactId` and are checked against the recorded size and SHA-256.
   Connected, the example workbench shows the latest triggered run of the active document whenever
   the Triggers panel activates or refreshes status, and enables downloads and artifact inputs.
-  The host has no route that starts a run from the editor, so runs are started by triggers.
+- `createWorkflowEngineHttpRunHost({ baseUrl, token, fetch? })` starts runs and answers human
+  tasks on the same host (#105). `startRun({ documentId, input })` sends
+  `POST /v1/workflows/:workflowId/runs` (the version last activated; triggers are untouched),
+  `follow(runId, { onUpdate })` polls live status, pending tasks and results until the run
+  finishes, and `respond(task, response)` answers a task so the host resumes the same run.
+  Connected, the example workbench wires it to **Run with these inputs** (`onRunWorkflow`) and to
+  `humanTasks`; see [docs/execution-overlay.md](docs/execution-overlay.md).
 - `WorkflowWorkbench` supports multi-select, copy/paste, duplicate, delete, and
   arrange actions. Use `selectedNodeIds`, `selectedEdgeIds`, and
   `onSelectionStateChange(...)` for controlled multi-selection; the older

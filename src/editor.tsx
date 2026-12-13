@@ -434,12 +434,15 @@ export type WorkflowEditorProps<
   artifactAccess?: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>["artifactAccess"];
   /**
    * Connected host's Run/Test seam (#115): receives validated input values (defaults filled in)
-   * and the selected profile. Without it the Inputs panel only authors profiles.
+   * and the selected profile, and the library entry it runs (`documentId`, the id the trigger host
+   * also receives). Without it the Inputs panel only authors profiles. A returned promise is
+   * awaited: its text is shown as the run status and a rejection as an error (#105).
    */
   onRunWorkflow?: (
     values: Record<string, unknown>,
     profile: WorkflowEditorInputProfile | undefined,
-  ) => void;
+    context: { documentId: string; document: WorkflowEditorDocument<TNodeData, TEdgeData> },
+  ) => void | Promise<string | void>;
   inspectorFieldRenderers?: WorkflowWorkbenchProps<
     TNodeData,
     TEdgeData,
@@ -2029,7 +2032,15 @@ export function WorkflowEditor<
                         ? { inputProfiles: profiles }
                         : { inputProfiles: undefined }),
                     })),
-                  ...(onRunWorkflow ? { onRun: onRunWorkflow } : {}),
+                  ...(onRunWorkflow
+                    ? {
+                        onRun: (values, profile) =>
+                          onRunWorkflow(values, profile, {
+                            documentId: activeEntry.id,
+                            document: activeEntry.document,
+                          }),
+                      }
+                    : {}),
                 }
               : undefined
           }

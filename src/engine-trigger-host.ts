@@ -12,6 +12,8 @@ import type { WorkflowEditorDocument } from "./core-types";
 import {
   createWorkflowEngineHttpClient,
   isRecord,
+  isWorkflowEngineWorkflowId,
+  toWorkflowEngineWorkflowId,
   type WorkflowEngineHttpFetch,
 } from "./engine-http";
 
@@ -69,17 +71,6 @@ export type WorkflowEngineHttpTriggerHost = {
   ): Promise<WorkflowEngineHttpTriggerActivation>;
 };
 
-const workflowIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
-
-/** A Workflow Engine workflow id derived from a library entry id. */
-function toWorkflowId(value: string) {
-  const id = value
-    .replace(/[^A-Za-z0-9._-]+/gu, "-")
-    .replace(/^[^A-Za-z0-9]+/u, "")
-    .slice(0, 200);
-  return workflowIdPattern.test(id) ? id : undefined;
-}
-
 function parseActivation(value: unknown): WorkflowEngineHttpTriggerActivation {
   if (!isRecord(value) || typeof value.workflowId !== "string" || !Array.isArray(value.triggers)) {
     throw new Error("The Workflow Engine host answered with an unexpected trigger status.");
@@ -104,8 +95,9 @@ export function createWorkflowEngineHttpTriggerHost(
     const configured =
       typeof options.workflowId === "function" ? options.workflowId(request) : options.workflowId;
     const workflowId =
-      configured ?? (request.documentId ? toWorkflowId(request.documentId) : undefined);
-    if (!workflowId || !workflowIdPattern.test(workflowId)) {
+      configured ??
+      (request.documentId ? toWorkflowEngineWorkflowId(request.documentId) : undefined);
+    if (!workflowId || !isWorkflowEngineWorkflowId(workflowId)) {
       throw new Error(
         configured
           ? `Workflow id "${configured}" must start with a letter or digit and use letters, digits, ".", "_" or "-".`
