@@ -10,6 +10,7 @@
 
 ### Minor Changes
 
+- Connected run results (#102): `createWorkflowEngineHttpResultsHost({ baseUrl, token })` reads a run's results from Workflow Engine's connected host (`GET /v1/runs/:runId/results`) as a `WorkflowExecutionSnapshot` (`createWorkflowExecutionSnapshotFromEngineResults`). It lists retained artifacts (`GET /v1/artifacts`) and provides the workbench's `artifactAccess`, which downloads exact bytes (`GET /v1/artifacts/:artifactId`) checked against size and SHA-256. The example workbench, connected with `?engineHost=`, shows the latest triggered run of the active document and enables downloads and artifact inputs. `WorkflowWorkbenchArtifactAccess`, `WorkflowEngineHttpConnection` and `WorkflowEngineHttpFetch` are now exported from the root entry.
 - Workflow triggers, continued (#91, Decision Atlas 5.11, 5.12, 5.17 and 5.23):
   - **External events.** A new `event` trigger type has `source`, `event` and an optional `filter`. The Triggers panel offers **File arrival** (`file` / `created` with a path pattern) and **Repository event** (`repository` / `push` with a ref), alongside Manual, Schedule and Webhook.
   - **Input profiles.** A trigger can bind one of the library entry's named input profiles (`inputProfileId`). `validateWorkflowEditorTriggers(triggers, { document, inputProfiles, typeDefinitions })` reports unknown profiles, ill-typed profile values, and a schedule that leaves a required input unset.

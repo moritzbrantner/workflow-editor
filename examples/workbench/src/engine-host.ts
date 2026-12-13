@@ -58,3 +58,20 @@ export function readExampleEngineHostConfig(): ExampleEngineHostConfig | null {
   }
   return config;
 }
+
+/**
+ * The run a connected host started most recently for one workflow, from its trigger statuses
+ * (`lastRunId` / `lastOccurrenceAt`). The workbench shows that run's results (#102).
+ */
+export function latestTriggeredRunId(
+  statuses: readonly { lastRunId?: string; lastOccurrenceAt?: string }[],
+): string | undefined {
+  let latest: { lastRunId?: string; lastOccurrenceAt?: string } | undefined;
+  for (const status of statuses) {
+    if (!status.lastRunId) continue;
+    if (!latest || (status.lastOccurrenceAt ?? "") > (latest.lastOccurrenceAt ?? "")) {
+      latest = status;
+    }
+  }
+  return latest?.lastRunId;
+}

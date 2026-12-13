@@ -11,6 +11,12 @@ const workflowEngineEntry = path.join(
   path.resolve(rootDir, process.env.WORKFLOW_ENGINE_SOURCE ?? "../workflow-engine"),
   "src/index.ts",
 );
+// The connected results acceptance test (#102) also runs Workflow Runner from source behind the
+// engine host: WORKFLOW_RUNNER_SOURCE, or the sibling checkout ../workflow-runner.
+const workflowRunnerEntry = path.join(
+  path.resolve(rootDir, process.env.WORKFLOW_RUNNER_SOURCE ?? "../workflow-runner"),
+  "src/index.ts",
+);
 const workerCount = parseWorkerCount(
   process.env.WORKFLOW_EDITOR_TEST_WORKERS ?? process.env.WORKFLOW_EDITOR_WORKERS,
   1,
@@ -24,6 +30,12 @@ export default defineConfig({
         replacement: existsSync(workflowEngineEntry)
           ? workflowEngineEntry
           : path.resolve(rootDir, "scripts/workflow-engine-source-unavailable.ts"),
+      },
+      {
+        find: /^workflow-runner-source$/,
+        replacement: existsSync(workflowRunnerEntry)
+          ? workflowRunnerEntry
+          : path.resolve(rootDir, "scripts/workflow-runner-source-unavailable.ts"),
       },
       {
         find: "react/jsx-runtime",
