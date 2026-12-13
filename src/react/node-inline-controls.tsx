@@ -1,6 +1,5 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type SyntheticEvent,
   useEffect,
   useRef,
@@ -83,7 +82,9 @@ export function WorkflowNodeRenameControl<TNodeData extends Record<string, unkno
     onCancel();
   };
 
-  const stopInteractionPropagation = (event: SyntheticEvent) => {
+  // A double-click that selects a word in the field must not reach the canvas, where it opens the
+  // node's nested workflow.
+  const stopDoubleClickPropagation = (event: SyntheticEvent) => {
     event.stopPropagation();
   };
 
@@ -103,13 +104,7 @@ export function WorkflowNodeRenameControl<TNodeData extends Record<string, unkno
   };
 
   return (
-    <div
-      data-slot="workflow-node-rename-control"
-      onPointerDownCapture={stopInteractionPropagation}
-      onMouseDownCapture={stopInteractionPropagation}
-      onClick={stopInteractionPropagation}
-      onDoubleClick={stopInteractionPropagation}
-    >
+    <div data-slot="workflow-node-rename-control" onDoubleClick={stopDoubleClickPropagation}>
       <Input
         ref={inputRef}
         aria-label={`${node.label} node name`}
@@ -125,12 +120,10 @@ export function WorkflowNodeRenameControl<TNodeData extends Record<string, unkno
 
 export function WorkflowJsonPrimitiveNodeValueControl<TNodeData extends Record<string, unknown>>({
   node,
-  onFocusNode,
   onValueChange,
   readOnly,
 }: {
   node: WorkflowEditorNode<TNodeData>;
-  onFocusNode: (nodeId: string) => void;
   onValueChange: (nodeId: string, value: string | number | boolean | null) => void;
   readOnly: boolean;
 }) {
@@ -143,23 +136,12 @@ export function WorkflowJsonPrimitiveNodeValueControl<TNodeData extends Record<s
     setNumberDraft(String(numberValue));
   }, [node.id, numberValue]);
 
-  const handleInteractionStart = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    onFocusNode(node.id);
-  };
-  const stopInteractionPropagation = (event: SyntheticEvent) => {
-    event.stopPropagation();
-  };
-
+  // Node selection and drag ownership stay with GraphCanvas: a press here selects the node and,
+  // being on form controls in a consumer slot, never starts a drag (graph-editor#46).
   switch (node.kind) {
     case "json.string":
       return (
-        <div
-          data-slot="workflow-json-primitive-node-control"
-          onPointerDownCapture={handleInteractionStart}
-          onMouseDownCapture={stopInteractionPropagation}
-          onClick={stopInteractionPropagation}
-        >
+        <div data-slot="workflow-json-primitive-node-control">
           <Input
             aria-label={label}
             className={workflowJsonPrimitiveTextControlClassName}
@@ -171,12 +153,7 @@ export function WorkflowJsonPrimitiveNodeValueControl<TNodeData extends Record<s
       );
     case "json.number":
       return (
-        <div
-          data-slot="workflow-json-primitive-node-control"
-          onPointerDownCapture={handleInteractionStart}
-          onMouseDownCapture={stopInteractionPropagation}
-          onClick={stopInteractionPropagation}
-        >
+        <div data-slot="workflow-json-primitive-node-control">
           <Input
             aria-label={label}
             className={workflowJsonPrimitiveTextControlClassName}
@@ -205,9 +182,6 @@ export function WorkflowJsonPrimitiveNodeValueControl<TNodeData extends Record<s
           role="group"
           aria-label={label}
           className={cn("inline-flex", workflowNodeToggleGroupControlClassName)}
-          onPointerDownCapture={handleInteractionStart}
-          onMouseDownCapture={stopInteractionPropagation}
-          onClick={stopInteractionPropagation}
         >
           {[false, true].map((option) => (
             <Toggle
@@ -226,12 +200,7 @@ export function WorkflowJsonPrimitiveNodeValueControl<TNodeData extends Record<s
     }
     case "json.null":
       return (
-        <div
-          data-slot="workflow-json-primitive-node-control"
-          onPointerDownCapture={handleInteractionStart}
-          onMouseDownCapture={stopInteractionPropagation}
-          onClick={stopInteractionPropagation}
-        >
+        <div data-slot="workflow-json-primitive-node-control">
           <Input
             aria-label={label}
             className={workflowJsonPrimitiveTextControlClassName}
@@ -251,13 +220,11 @@ export function WorkflowObjectConstructorExpressionControl<
 >({
   node,
   onDraftChange,
-  onFocusNode,
   onValueChange,
   readOnly,
 }: {
   node: WorkflowEditorNode<TNodeData>;
   onDraftChange: (nodeId: string, value: string) => void;
-  onFocusNode: (nodeId: string) => void;
   onValueChange: (nodeId: string, value: string) => void;
   readOnly: boolean;
 }) {
@@ -274,13 +241,6 @@ export function WorkflowObjectConstructorExpressionControl<
     }
   }, [focused, node.id, expression, onDraftChange, validationMessage]);
 
-  const handleInteractionStart = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    onFocusNode(node.id);
-  };
-  const stopInteractionPropagation = (event: SyntheticEvent) => {
-    event.stopPropagation();
-  };
   const commitDraft = () => {
     if (!validationMessage && draft !== expression) {
       onValueChange(node.id, draft);
@@ -299,9 +259,6 @@ export function WorkflowObjectConstructorExpressionControl<
     <div
       data-slot="workflow-object-constructor-node-control"
       className="flex h-full flex-col gap-1"
-      onPointerDownCapture={handleInteractionStart}
-      onMouseDownCapture={stopInteractionPropagation}
-      onClick={stopInteractionPropagation}
     >
       <Textarea
         aria-label={`${node.label} object expression`}

@@ -124,7 +124,36 @@ async function rightClickPort(
       `[data-slot="workflow-builder-node"][data-node-id="${nodeId}"] [data-slot="workflow-node-port"][data-port-direction="${direction}"][data-port-id="${portId}"]`,
     )
     .first();
-  const box = await port.boundingBox();
+  // Fixture nodes overlap by a few pixels and the pinned palette covers the first column, so press
+  // the port where its own node is on top, as a user would.
+  const point = await port.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const node = element.closest("[data-slot='workflow-builder-node']");
+    for (let x = rect.left + 1; x < rect.right; x += 2) {
+      const y = rect.top + rect.height / 2;
+      if (node?.contains(document.elementFromPoint(x, y))) {
+        return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(point).not.toBeNull();
+  await page.mouse.click(point!.x, point!.y, { button: "right" });
+}
+
+/** Right-clicks the center of a port even when something else covers it there. */
+async function rightClickPortCenter(
+  page: Page,
+  nodeId: string,
+  direction: "input" | "output",
+  portId: string,
+) {
+  const box = await page
+    .locator(
+      `[data-slot="workflow-builder-node"][data-node-id="${nodeId}"] [data-slot="workflow-node-port"][data-port-direction="${direction}"][data-port-id="${portId}"]`,
+    )
+    .first()
+    .boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2, { button: "right" });
 }
@@ -384,6 +413,48 @@ test.describe("WorkflowWorkbench desktop", () => {
     await page.getByRole("button", { name: "Show Inspector", exact: true }).click();
     await expect(inspector).toBeVisible();
     await expect(inspector).toContainText("Workflow node");
+  });
+
+  test("selects but never drags a node from its embedded value control", async ({
+    page,
+  }, testInfo) => {
+    await gotoWorkflowEditor(page, testInfo);
+
+    await page.getByLabel("Search node palette").fill("string");
+    await page
+      .locator('[data-slot="workflow-palette-overlay"]')
+      .first()
+      .getByRole("button", { name: /String/ })
+      .first()
+      .click();
+    await expect(page.getByTestId("node-count")).toHaveText("4");
+    await page.getByRole("button", { name: "Minimize node palette" }).click();
+    await selectNode(page, "Output");
+
+    const node = page.locator('[data-slot="workflow-builder-node"][data-node-id="json-string"]');
+    const positionOf = async () => {
+      const stored = (await readDocument(page)).nodes.find(
+        (candidate) => candidate.id === "json-string",
+      );
+      return { x: stored?.x, y: stored?.y };
+    };
+    const before = await positionOf();
+    await expect(node).not.toHaveAttribute("data-selected", "true");
+
+    // A press-and-drag on the form control selects the node and edits text; it never moves it
+    // (graph-editor owns drag ownership: form controls in node content are never drag surfaces).
+    const valueInput = page.getByLabel("String JSON value");
+    const inputBox = await valueInput.boundingBox();
+    expect(inputBox).not.toBeNull();
+    await page.mouse.move(inputBox!.x + 6, inputBox!.y + inputBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(inputBox!.x + 120, inputBox!.y + 90, { steps: 6 });
+    await page.mouse.up();
+    await expect(node).toHaveAttribute("data-selected", "true");
+    expect(await positionOf()).toEqual(before);
+    await valueInput.fill("typed");
+    await expect(valueInput).toHaveValue("typed");
+    await expect(valueInput).toBeFocused();
   });
 
   test("keeps JSON primitive value controls visible while minimized", async ({
@@ -939,12 +1010,17 @@ test.describe("WorkflowWorkbench desktop", () => {
   test("creates an edge from an output context menu", async ({ page }, testInfo) => {
     await gotoWorkflowEditor(page, testInfo);
 
-    await rightClickPort(page, "input", "output", "out");
+    // The pinned node palette covers the Input node on desktop: a right-click there belongs to the
+    // palette and opens no menu for the port underneath.
+    await rightClickPortCenter(page, "input", "output", "out");
+    await expect(page.locator("[data-slot='workflow-port-connection-menu']")).toHaveCount(0);
+
+    await rightClickPort(page, "transform", "output", "out");
     await expect(page.getByRole("menu", { name: /Possible inputs/ })).toBeVisible();
     await page.getByRole("menuitem", { name: "Output In", exact: true }).click();
 
     await expectEdgeCount(page, 2);
-    await expect(page.getByTestId("summary-json")).toContainText("input:out->output:in");
+    await expect(page.getByTestId("summary-json")).toContainText("transform:out->output:in");
   });
 
   test("creates an edge from an input context menu", async ({ page }, testInfo) => {

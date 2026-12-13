@@ -63,7 +63,7 @@ function PortNameEditor({
       {onRename ? (
         <Input
           aria-label={`${label} name`}
-          className="h-6 min-w-0 flex-1 px-1 text-[11px]"
+          className="h-6 min-h-0 min-w-0 flex-1 px-1 text-[11px]"
           value={draft}
           disabled={readOnly}
           onChange={(event) => setDraft(event.currentTarget.value)}
@@ -85,10 +85,7 @@ function PortNameEditor({
         aria-label={`Remove ${label}`}
         disabled={readOnly}
         className="h-6 rounded px-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
-        onClick={(event) => {
-          event.stopPropagation();
-          onRemove();
-        }}
+        onClick={onRemove}
       >
         ×
       </button>
@@ -96,8 +93,12 @@ function PortNameEditor({
   );
 }
 
-/** Port-card content for a dynamic port, or null for other ports. */
-export function WorkflowDynamicPortControl<TNodeData, TEdgeData>({
+/**
+ * Port-row content for a dynamic port, or null for every other port. A plain function rather than
+ * a component: GraphCanvas covers a port row only when there is content, so an element that renders
+ * nothing would still hide the port label (graph-editor#47 compact rows).
+ */
+export function renderWorkflowDynamicPortControl<TNodeData, TEdgeData>({
   document,
   node,
   portId,
@@ -209,10 +210,7 @@ export function WorkflowDynamicPortAddAction<TNodeData, TEdgeData>({
       className="h-7 px-2 text-xs"
       disabled={readOnly}
       aria-label={`${label} to ${node.label}`}
-      onClick={(event) => {
-        event.stopPropagation();
-        commit(updateWorkflowEditorNode(document, node.id, pickPorts(next)));
-      }}
+      onClick={() => commit(updateWorkflowEditorNode(document, node.id, pickPorts(next)))}
     >
       + {label}
     </Button>

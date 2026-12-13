@@ -3,6 +3,7 @@
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -18,6 +19,8 @@ import {
 import {
   getGraphWorkbenchCommandFromKeyboardEvent,
   isGraphWorkbenchEditableTarget,
+  type GraphCanvasConnection,
+  type GraphCanvasConnectionRejection,
   type GraphWorkbenchAction,
   type GraphWorkbenchController,
 } from "@moritzbrantner/graph-editor/react";
@@ -54,7 +57,7 @@ import {
 import {
   isWorkflowEditorDynamicPortNode,
   WorkflowDynamicPortAddAction,
-  WorkflowDynamicPortControl,
+  renderWorkflowDynamicPortControl,
 } from "./dynamic-port-controls";
 import { WorkflowGroupOverlays } from "./group-overlays";
 import {
@@ -71,7 +74,10 @@ import {
 } from "./palette-model";
 import { useWorkflowPortConnectionMenu, WorkflowPortConnectionMenu } from "./port-connection-menu";
 import { WorkflowSelectionOverlay } from "./selection-overlay";
-import { describeWorkflowWorkbenchDocumentChange } from "./workbench-announcements";
+import {
+  describeWorkflowWorkbenchConnectionRejection,
+  describeWorkflowWorkbenchDocumentChange,
+} from "./workbench-announcements";
 import { useWorkflowWorkbenchCanvasInteractions } from "./workbench-canvas-interactions";
 import {
   WorkflowWorkbenchInspectorPane,
@@ -361,7 +367,6 @@ export function WorkflowWorkbench<
     restoreComposition,
     runGraphCommand,
     selectAll,
-    selectWorkflowJsonPrimitiveNode,
     selectedNodeHasWorkflowReference,
     selectedNodeWorkflowReferenceValid,
     toggleSelectedGroupMinimized,
@@ -444,6 +449,40 @@ export function WorkflowWorkbench<
     emitSelectionState,
     viewport: document.viewport,
   });
+  // GraphCanvas evaluates this once per candidate port during a drag, keyboard connection or
+  // rewire, and again when the hovered node changes; keep its identity tied to the inputs.
+  const isWorkflowConnectionValid = useCallback(
+    (connection: GraphCanvasConnection) => {
+      const validity = validateWorkflowEditorConnection(
+        document,
+        toWorkflowWorkbenchConnectionInput(connection),
+        { typeDefinitions },
+      );
+
+      return {
+        valid: validity.valid,
+        reason: toUiConnectionInvalidReason(validity.reason),
+      };
+    },
+    [document, typeDefinitions],
+  );
+  // The workbench announcer is the one live region for refused connections, with the workflow's
+  // own reason (the canvas only knows its closed set of generic reasons).
+  const announceWorkflowConnectionRejection = useCallback(
+    (rejection: GraphCanvasConnectionRejection) => {
+      const validity = validateWorkflowEditorConnection(
+        document,
+        toWorkflowWorkbenchConnectionInput(rejection.connection),
+        { typeDefinitions },
+      );
+      setAnnouncement(
+        describeWorkflowWorkbenchConnectionRejection(
+          validity.valid ? { valid: false, message: rejection.message } : validity,
+        ),
+      );
+    },
+    [document, typeDefinitions],
+  );
 
   const updateWorkflowObjectConstructorExpressionDraft = (nodeId: string, expression: string) => {
     setObjectConstructorExpressionDrafts((current) =>
@@ -814,6 +853,9 @@ export function WorkflowWorkbench<
       setShowPalette: () => {},
       setShowInspector: () => {},
       setShowMiniMap: () => {},
+      // Wire ties belong to workflow-editor#168; the workflow canvas does not offer them yet.
+      wireTieMode: false,
+      setWireTieMode: () => {},
       setZoom: (zoom: number) => {
         commitViewportChange({
           ...normalizeWorkflowEditorViewport(document.viewport),
@@ -849,6 +891,8 @@ export function WorkflowWorkbench<
       autoLayout: arrangeAll,
       groupSelection,
       ungroupSelection,
+      tieSelection: () => {},
+      untieSelection: () => {},
       importJson: async (file?: File) => {
         if (readOnly || !file) {
           return;
@@ -1092,13 +1136,11 @@ export function WorkflowWorkbench<
                       <WorkflowJsonPrimitiveNodeValueControl
                         node={workflowNode}
                         readOnly={readOnly}
-                        onFocusNode={selectWorkflowJsonPrimitiveNode}
                         onValueChange={updateWorkflowJsonPrimitiveNodeValue}
                       />
                     ) : null;
                   }}
                   // One geometry model (#48): graph-editor sizes nodes from these options.
-                  minimizedNodeLayout="inline"
                   getNodeBodyHeight={(node) =>
                     getWorkflowEditorNodeBodyHeight(node, {
                       objectConstructorExpressions: objectConstructorExpressionDrafts,
@@ -1123,7 +1165,6 @@ export function WorkflowWorkbench<
                         <WorkflowJsonPrimitiveNodeValueControl
                           node={workflowNode}
                           readOnly={readOnly}
-                          onFocusNode={selectWorkflowJsonPrimitiveNode}
                           onValueChange={updateWorkflowJsonPrimitiveNodeValue}
                         />
                       );
@@ -1143,7 +1184,6 @@ export function WorkflowWorkbench<
                           node={workflowNode}
                           readOnly={readOnly}
                           onDraftChange={updateWorkflowObjectConstructorExpressionDraft}
-                          onFocusNode={selectWorkflowJsonPrimitiveNode}
                           onValueChange={updateWorkflowObjectConstructorExpressionValue}
                         />
                         {addAction}
@@ -1244,16 +1284,16 @@ export function WorkflowWorkbench<
                   }}
                   renderPortContent={({ node, port, direction }) => {
                     const workflowNode = documentContext.nodeById.get(node.id);
-                    return workflowNode && isWorkflowEditorDynamicPortNode(workflowNode) ? (
-                      <WorkflowDynamicPortControl
-                        document={document}
-                        node={workflowNode}
-                        portId={port.id}
-                        direction={direction}
-                        readOnly={readOnly}
-                        commit={(nextDocument) => commitDocument(nextDocument)}
-                      />
-                    ) : null;
+                    return workflowNode && isWorkflowEditorDynamicPortNode(workflowNode)
+                      ? renderWorkflowDynamicPortControl({
+                          document,
+                          node: workflowNode,
+                          portId: port.id,
+                          direction,
+                          readOnly,
+                          commit: (nextDocument) => commitDocument(nextDocument),
+                        })
+                      : null;
                   }}
                   minZoom={workflowEditorMinZoom}
                   maxZoom={workflowEditorMaxZoom}
@@ -1351,18 +1391,9 @@ export function WorkflowWorkbench<
                   onConnectionCancel={() => {
                     connectionInProgressRef.current = false;
                   }}
-                  isConnectionValid={(connection) => {
-                    const validity = validateWorkflowEditorConnection(
-                      document,
-                      toWorkflowWorkbenchConnectionInput(connection),
-                      { typeDefinitions },
-                    );
-
-                    return {
-                      valid: validity.valid,
-                      reason: toUiConnectionInvalidReason(validity.reason),
-                    };
-                  }}
+                  isConnectionValid={isWorkflowConnectionValid}
+                  onConnectionReject={announceWorkflowConnectionRejection}
+                  showConnectionRejectionStatus={false}
                   onConnectionComplete={(connection) => {
                     connectionInProgressRef.current = false;
                     if (!readOnly) {

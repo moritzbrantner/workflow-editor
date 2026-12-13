@@ -24,3 +24,32 @@ node's own editors. Description, category and kind are shown in the inspector in
 `fromUiWorkflowBuilderNodes` restores it from the document node. The workbench hides the
 category/kind chip with graph-editor's `showNodeCategory={false}`; kind and category stay on the
 canvas node because node geometry depends on them.
+
+## Canvas gestures
+
+graph-editor's `GraphCanvas` owns generic gestures. That covers node and group drag, drag
+ownership inside nodes, marquee selection, connecting, rewiring, keyboard navigation and
+connection-target validation. Its status region for refused connections is turned off
+(`showConnectionRejectionStatus={false}`); `onConnectionReject` sends the workflow's own reason to
+the workbench announcer instead. Workflow Editor supplies only workflow semantics. These are
+`isConnectionValid` (memoized: it runs once per candidate port), port-snap positions, group drag
+sets and the node and port content.
+
+Controls on a node face (JSON values, the object expression, port names, add/remove actions) do not
+stop events. A press on them selects the node through `GraphCanvas`. Being form controls in a
+consumer slot, they never start a node drag (graph-editor#46). Port-name editors cover the label and
+type of their compact port row (graph-editor#47); the socket at the outer edge stays a drop target.
+
+Some generic handlers still live in `src/react/workbench-canvas-interactions.ts`. They keep the
+current workflow defaults until graph-editor provides them:
+
+| Workflow default                                                 | GraphCanvas today                   | Waits for              |
+| ---------------------------------------------------------------- | ----------------------------------- | ---------------------- |
+| Plain wheel pans horizontally, Shift+wheel vertically            | ignored                             | graph-editor#191       |
+| Ctrl/Cmd+wheel zooms continuously around the pointer             | zooms in fixed 10% steps            | graph-editor#191       |
+| Background drag keeps panning outside the canvas; one-finger pan | drag ends at the edge; no touch pan | graph-editor#178, #179 |
+| Clicking the empty canvas clears the selection                   | keeps the selection                 | graph-editor#177       |
+| Ctrl/Cmd-click on a node title toggles it once                   | the press is handled twice          | graph-editor#176       |
+
+The wheel mapping is an intentional input-profile difference from the Graph Editor workbench. The
+other rows compensate for graph-editor defects and go away when they are fixed.

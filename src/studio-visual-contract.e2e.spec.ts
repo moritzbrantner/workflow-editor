@@ -2,8 +2,8 @@
 // state checks on the realistic typed asset workflow; no screenshot is used as a pixel oracle.
 //
 // V1 The Studio stylesheet is the active theme and the shell carries Studio theme metadata.
-// V2 The Appearance preference switches the Studio light and dark tokens, follows the system on
-//    request and survives a reload.
+// V2 The Appearance preference follows the system by default, switches the Studio light and dark
+//    tokens and survives a reload.
 // V3 At 1440 and 1920 the canvas dominates: compact one-row chrome, no routine selection count,
 //    no page overflow, and the canvas keeps most of the viewport with the inspector open.
 // V4 Single-line inspector properties share one label column and one aligned control edge.
@@ -85,9 +85,12 @@ test.describe("desktop", () => {
     await page.emulateMedia({ colorScheme: "dark" });
     await openAssetWorkflow(page);
     const html = page.locator("html");
-    // Light is the default whatever the system prefers.
+    // The default follows the system now that graph-editor nodes take the tokens (graph-editor#159).
+    await expect(html).toHaveClass(/\bdark\b/);
+    await page.emulateMedia({ colorScheme: "light" });
     await expect(html).not.toHaveClass(/\bdark\b/);
     const lightBackground = await rootToken(page, "--background");
+    await page.emulateMedia({ colorScheme: "dark" });
 
     await chooseAppearance(page, "Dark");
     await expect(html).toHaveClass(/\bdark\b/);

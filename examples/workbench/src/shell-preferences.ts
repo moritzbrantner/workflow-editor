@@ -64,8 +64,8 @@ export const workbenchShellRegistry: ActionRegistry = {
 
 export const readOnlySettingId = "workflow.canvas.readOnly";
 /**
- * The Studio theme's light or dark tokens; `system` follows `prefers-color-scheme` (#250). Light
- * stays the default until graph-editor node surfaces take the theme tokens (graph-editor#159).
+ * The Studio theme's light or dark tokens; `system` (the default) follows `prefers-color-scheme`
+ * (#250). graph-editor draws nodes, ports and canvas chrome from the same tokens (graph-editor#159).
  */
 export const colorSchemeSettingId = "workflow.appearance.colorScheme";
 export const colorSchemes = ["system", "light", "dark"] as const;
@@ -82,7 +82,7 @@ export const workbenchSettings: readonly SettingDefinition[] = [
   {
     id: colorSchemeSettingId,
     kind: { type: "choice", options: [...colorSchemes] },
-    default: { type: "choice", value: "light" },
+    default: { type: "choice", value: "system" },
     scope: "user",
     apply_mode: "immediate",
   },
@@ -221,5 +221,5 @@ export function colorSchemeFrom(
   const value = values[colorSchemeSettingId];
   return value?.type === "choice" && (colorSchemes as readonly string[]).includes(value.value)
     ? (value.value as WorkbenchColorScheme)
-    : "light";
+    : "system";
 }
