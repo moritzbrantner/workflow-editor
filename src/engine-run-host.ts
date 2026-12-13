@@ -42,9 +42,9 @@ export type WorkflowEngineHttpRunRequest = {
 };
 
 /**
- * One test run of the open document (Decision Atlas 5.17, #107). The host must already have the
- * document's exact compiled workflow registered; the test pins that version and never activates
- * or fires triggers.
+ * One test run of the open document (Decision Atlas 5.17, #107, #271). The test registers the
+ * document's compiled workflow as a version of its own, pins the run to it and never activates or
+ * fires triggers.
  */
 export type WorkflowEngineHttpTestRunRequest = Omit<
   WorkflowEngineHttpRunRequest,
@@ -52,7 +52,7 @@ export type WorkflowEngineHttpTestRunRequest = Omit<
 > & {
   /** `simulated` runs registered mock external operations; `real` the actual services. */
   mode: "real" | "simulated";
-  /** The open document compiled as it was for activation; compared with the registered digest. */
+  /** The open document, compiled as for activation; registered as the version this test runs. */
   workflow: CompiledWorkflow;
 };
 
@@ -115,10 +115,12 @@ export type WorkflowEngineHttpRunHost = {
    */
   startRun(request: WorkflowEngineHttpRunRequest): Promise<WorkflowEngineHttpStartedRun>;
   /**
-   * Starts one isolated (`simulated`) or real test run of the open document. It runs only when
-   * the version the host last registered has the same digest as `workflow`, and pins that
-   * version; it rejects with a message that says so otherwise, and when the host reports another
-   * mode than requested. Triggers are never touched.
+   * Starts one isolated (`simulated`) or real test run of the open document. It registers
+   * `workflow` as a version (`POST /v1/workflows/:workflowId/versions`; a known digest reuses its
+   * version) and pins the run to that version, so an edited design is tested without activating
+   * it. Triggers, their pinned versions and the activation are never touched. It rejects with a
+   * message that says so when the host refuses the workflow, cannot register versions, or starts
+   * another version or mode than requested.
    */
   startTestRun(request: WorkflowEngineHttpTestRunRequest): Promise<WorkflowEngineHttpStartedRun>;
   liveStatus(runId: string): Promise<WorkflowEngineHttpLiveRunStatus>;
@@ -151,31 +153,6 @@ export type WorkflowEngineHttpRunHost = {
 const humanTaskKinds = new Set(["approval", "input"]);
 /** Engine run states after which a run can still change: it is dispatched or waits for a person. */
 const unfinishedStates = new Set(["queued", "running", "waiting"]);
-
-/** Workflow Engine's canonical JSON: object keys sorted, as its `stableStringify`. */
-function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  const record = value as Record<string, unknown>;
-  return `{${Object.keys(record)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
-    .join(",")}}`;
-}
-
-/**
- * The digest Workflow Engine registers a compiled workflow under: SHA-256 (hex) of the canonical
- * JSON of the workflow as the host receives it.
- */
-async function digestWorkflowEngineWorkflow(workflow: CompiledWorkflow): Promise<string> {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) {
-    throw new Error("Comparing the open document with the host's version needs Web Crypto.");
-  }
-  const canonical = stableStringify(JSON.parse(JSON.stringify(workflow)) as unknown);
-  const hash = await subtle.digest("SHA-256", new TextEncoder().encode(canonical));
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 function isCompiledHumanTask(value: unknown): value is CompiledWorkflowHumanTask {
   return (
@@ -339,34 +316,58 @@ export function createWorkflowEngineHttpRunHost(
     return started as WorkflowEngineHttpStartedRun;
   };
 
+  /**
+   * `POST /v1/workflows/:workflowId/versions` (engine #77): registers the compiled workflow as a
+   * version only. Trigger registrations, their pinned versions and the activation stay as they
+   * are; a known digest returns the existing version.
+   */
+  const registerVersion = async (workflowId: string, workflow: CompiledWorkflow) => {
+    let registered: unknown;
+    try {
+      registered = await client.json(`/v1/workflows/${encodeURIComponent(workflowId)}/versions`, {
+        method: "POST",
+        body: JSON.stringify({ workflow }),
+      });
+    } catch (error) {
+      const { status } = workflowEngineHttpErrorOf(error);
+      if (status === 404 || status === 405) {
+        throw new Error(
+          `${label} cannot register a version of ${workflowId} for a test without activating it. A test needs a Workflow Engine host with POST /v1/workflows/:workflowId/versions.`,
+          { cause: error },
+        );
+      }
+      if (status === 400) {
+        throw new Error(
+          `${label} refused the open document as a version of ${workflowId}: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+    if (!isRecord(registered) || typeof registered.workflowVersion !== "number") {
+      throw new Error("The Workflow Engine host answered with an unexpected registered version.");
+    }
+    return registered.workflowVersion;
+  };
+
   return {
     label,
     startRun,
     async startTestRun(request) {
       const workflowId = workflowIdOf(request);
-      // The version the host last registered for this workflow (its activation record).
-      const registered = await client.json(
-        `/v1/workflows/${encodeURIComponent(workflowId)}/triggers`,
-      );
-      const version = isRecord(registered) ? registered.workflowVersion : undefined;
-      const digest = isRecord(registered) ? registered.workflowDigest : undefined;
-      if (typeof version !== "number" || typeof digest !== "string") {
-        throw new Error(
-          `${label} has no registered version of workflow ${workflowId}. Register it from Triggers in document settings first; a test itself never activates triggers.`,
-        );
-      }
-      if (digest !== (await digestWorkflowEngineWorkflow(request.workflow))) {
-        throw new Error(
-          `The open document differs from version ${version} of ${workflowId} registered on ${label}. Register the current design from Triggers first; a test itself never activates triggers.`,
-        );
-      }
+      const workflowVersion = await registerVersion(workflowId, request.workflow);
       const started = await startRun({
         workflowId,
         ...(request.input ? { input: request.input } : {}),
         mode: request.mode,
         ...(request.maxWorkers === undefined ? {} : { maxWorkers: request.maxWorkers }),
-        workflowVersion: version,
+        workflowVersion,
       });
+      if (started.workflowVersion !== workflowVersion) {
+        throw new Error(
+          `${label} started run ${started.runId} of version ${started.workflowVersion} of ${workflowId} although version ${workflowVersion} was registered for the test.`,
+        );
+      }
       if (started.mode !== request.mode) {
         throw new Error(
           `${label} started run ${started.runId} as a ${started.mode} run although a ${request.mode} test was requested.`,
