@@ -214,9 +214,33 @@ function isRunnerSummary(value: unknown, payload: "binary" | "stream") {
 }
 
 /**
+ * A run with several terminal nodes (an End node and, say, a sink) gets an output keyed by node
+ * id from Workflow Runner; the End nodes' entries carry the named outputs, the other terminal
+ * nodes' entries are not workflow outputs. Other outputs are already keyed by output id.
+ */
+function namedOutputValues(
+  document: WorkflowEditorDocument<unknown, unknown>,
+  outputs: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const keys = Object.keys(outputs);
+  const nodeIds = new Set(document.nodes.map((node) => node.id));
+  const endIds = document.nodes
+    .filter((node) => node.kind === "control.end" && Object.hasOwn(outputs, node.id))
+    .map((node) => node.id);
+  if (keys.length < 2 || endIds.length === 0 || !keys.every((key) => nodeIds.has(key))) {
+    return outputs;
+  }
+  return Object.assign(
+    {},
+    ...endIds.map((id) => (isRecord(outputs[id]) ? (outputs[id] as Record<string, unknown>) : {})),
+  ) as Record<string, unknown>;
+}
+
+/**
  * Classifies a run's named outputs against the document's output declarations. Structured values
  * and artifact references are checked with the editor's TypeScript checker. Raw bytes and streams
  * are never rendered: without a host artifact reference they cannot be inspected or downloaded.
+ * An output keyed by terminal node is read from its End node's entry.
  */
 export function getWorkflowEditorOutputResults(
   document: WorkflowEditorDocument<unknown, unknown>,
@@ -228,7 +252,7 @@ export function getWorkflowEditorOutputResults(
     document.typeDeclarations,
   );
   const declarations = getWorkflowEditorOutputDeclarations(document);
-  const values = outputs ?? {};
+  const values = namedOutputValues(document, outputs ?? {});
   const results: WorkflowEditorOutputResult[] = [];
   const seen = new Set<string>();
   const classify = (

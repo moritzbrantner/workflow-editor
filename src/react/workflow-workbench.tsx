@@ -396,6 +396,33 @@ export function WorkflowWorkbench<
     nothingSelected,
     overlayBehavior,
   });
+  const layoutRef = useRef<HTMLDivElement | null>(null);
+  // The Test command (#107): clear the selection so document settings show, open them and move
+  // focus to the Test section's mode choice, where the user picks isolated or real before launch.
+  const openTest =
+    inputProfiles && !iterationBody
+      ? () => {
+          emitSelectionState(emptyWorkflowEditorSelection);
+          overlays.inspector.openDocumentSettings();
+          const view = layoutRef.current?.ownerDocument.defaultView;
+          let frames = 0;
+          const focusTest = () => {
+            const section = layoutRef.current?.querySelector<HTMLElement>(
+              "[data-slot='workflow-test-run']",
+            );
+            if (section) {
+              section.scrollIntoView?.({ block: "nearest" });
+              // Without a connected runner the section only explains that; it takes focus itself.
+              (
+                section.querySelector<HTMLElement>("input[type='radio']:checked") ?? section
+              ).focus();
+            } else if ((frames += 1) < 10) {
+              view?.requestAnimationFrame(focusTest);
+            }
+          };
+          view?.requestAnimationFrame(focusTest);
+        }
+      : undefined;
   const inspectorPaneId = `workflow-inspector-${useId().replaceAll(":", "")}`;
   const [panePresentation, setPanePresentation] = useState<EditorPanePresentation>("docked");
   const { openPortConnectionMenu, portConnectionMenu, setPortConnectionMenu } =
@@ -856,6 +883,7 @@ export function WorkflowWorkbench<
         documentReferences && onOpenWorkflowReference ? openSelectedNodeWorkflow : undefined,
       createSelectedNodeWorkflow:
         documentReferences && onCreateWorkflowReference ? createSelectedNodeWorkflow : undefined,
+      ...(openTest ? { openTest } : {}),
     },
     palette: {
       groups: paletteGroups,
@@ -938,6 +966,7 @@ export function WorkflowWorkbench<
 
   return (
     <div
+      ref={layoutRef}
       data-slot="workbench-layout"
       onFocusCapture={() => {
         focusWithinWorkbenchRef.current = true;
@@ -994,7 +1023,13 @@ export function WorkflowWorkbench<
           selectedNodeWorkflowReferenceValid={selectedNodeWorkflowReferenceValid}
         />
       )}
-      <EditorPaneLayout onPresentationChange={setPanePresentation}>
+      <EditorPaneLayout
+        onPresentationChange={(presentation) => {
+          setPanePresentation(presentation);
+          // As the pane's own drawer state did: a drawer does not stay open across docking.
+          if (presentation !== "overlay") overlays.inspector.setOverlayOpen(false);
+        }}
+      >
         {/* `isolate` keeps canvas overlays below the inspector drawer on narrow workbenches. */}
         <EditorPaneMain className="isolate grid overflow-hidden">
           <main

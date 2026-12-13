@@ -6,7 +6,9 @@
  *
  * Start the host from a workflow-engine checkout with
  * `WORKFLOW_ENGINE_HOST_TOKEN=<token> bun run host`. The token is moved into session storage and
- * removed from the address bar, so it does not stay in history or get shared with the URL.
+ * removed from the address bar, so it does not stay in history or get shared with the URL. To test
+ * the data pipeline isolated or for real (#107), also pass
+ * `WORKFLOW_ENGINE_DISPATCHER=../workflow-editor/examples/workbench/engine-dispatcher.ts`.
  */
 const sessionKey = "moritzbrantner.workflow-editor.examples.engine-host.v1";
 
@@ -74,4 +76,21 @@ export function latestTriggeredRunId(
     }
   }
   return latest?.lastRunId;
+}
+
+/**
+ * The Test section's status for a started test run (#107): which run, which registered version,
+ * and whether its results will be simulated or come from the actual services.
+ */
+export function describeTestRun(
+  started: { runId: string; workflowId: string; workflowVersion: number; mode: string },
+  options: { maxWorkers?: number },
+): string {
+  const workers =
+    options.maxWorkers === undefined
+      ? "the runner's default worker count"
+      : `${options.maxWorkers} worker${options.maxWorkers === 1 ? "" : "s"} requested`;
+  return started.mode === "simulated"
+    ? `Started isolated test run ${started.runId} of ${started.workflowId} v${started.workflowVersion} with ${workers}: external operations are mocked and results are simulated.`
+    : `Started real test run ${started.runId} of ${started.workflowId} v${started.workflowVersion} with ${workers}: it uses the actual connected services.`;
 }

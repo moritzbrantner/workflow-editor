@@ -108,6 +108,7 @@ import {
   type WorkflowWorkbenchProps,
   type WorkflowWorkbenchSelection,
   type WorkflowWorkbenchController,
+  type WorkflowWorkbenchTestRunOptions,
 } from "./react";
 import { formatShortcutLabel } from "./shortcut-label";
 import {
@@ -443,6 +444,19 @@ export type WorkflowEditorProps<
     profile: WorkflowEditorInputProfile | undefined,
     context: { documentId: string; document: WorkflowEditorDocument<TNodeData, TEdgeData> },
   ) => void | Promise<string | void>;
+  /**
+   * Connected host's Test seam (Decision Atlas 5.17, #107): like `onRunWorkflow`, plus the chosen
+   * mode (`simulated`: registered mock external operations; `real`: actual services) and an
+   * optional exact worker count. The host runs the compiled document through its Workflow Runner
+   * and never activates or fires triggers for a test. Without it the Test section says no runner
+   * is connected.
+   */
+  onTestWorkflow?: (
+    values: Record<string, unknown>,
+    profile: WorkflowEditorInputProfile | undefined,
+    options: WorkflowWorkbenchTestRunOptions,
+    context: { documentId: string; document: WorkflowEditorDocument<TNodeData, TEdgeData> },
+  ) => void | Promise<string | void>;
   inspectorFieldRenderers?: WorkflowWorkbenchProps<
     TNodeData,
     TEdgeData,
@@ -752,6 +766,7 @@ export function WorkflowEditor<
   humanTasks,
   artifactAccess,
   onRunWorkflow,
+  onTestWorkflow,
   formatExecutionLabel,
   renderExecutionDetails,
   renderToolbarActions,
@@ -2036,6 +2051,15 @@ export function WorkflowEditor<
                     ? {
                         onRun: (values, profile) =>
                           onRunWorkflow(values, profile, {
+                            documentId: activeEntry.id,
+                            document: activeEntry.document,
+                          }),
+                      }
+                    : {}),
+                  ...(onTestWorkflow
+                    ? {
+                        onTest: (values, profile, options) =>
+                          onTestWorkflow(values, profile, options, {
                             documentId: activeEntry.id,
                             document: activeEntry.document,
                           }),

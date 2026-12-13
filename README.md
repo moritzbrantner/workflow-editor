@@ -344,6 +344,10 @@ For smaller changes, use slots on the existing components:
   finishes, and `respond(task, response)` answers a task so the host resumes the same run.
   Connected, the example workbench wires it to **Run with these inputs** (`onRunWorkflow`) and to
   `humanTasks`; see [docs/execution-overlay.md](docs/execution-overlay.md).
+  `startTestRun({ documentId, workflow, input, mode, maxWorkers })` starts an isolated
+  (`simulated`, registered mock external operations) or real test of the version the host
+  registered, only when it matches the compiled open document, and never touches triggers (#107).
+  The toolbar's **Test** command and `onTestWorkflow` drive it.
 - `WorkflowWorkbench` supports multi-select, copy/paste, duplicate, delete, and
   arrange actions. Use `selectedNodeIds`, `selectedEdgeIds`, and
   `onSelectionStateChange(...)` for controlled multi-selection; the older

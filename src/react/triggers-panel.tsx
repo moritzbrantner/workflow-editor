@@ -135,6 +135,8 @@ export function WorkflowTriggersPanel({
   const diagnostics = validateWorkflowEditorTriggers(draft, context);
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedTriggers ?? []);
   const declaresInputs = getWorkflowEditorInputDeclarations(document).length > 0;
+  // Without triggers, activation only registers the compiled version for Run and Test (#107).
+  const registersOnly = (savedTriggers ?? []).length === 0;
   const update = (index: number, trigger: WorkflowEditorTrigger) =>
     setDraft((current) => current.map((item, i) => (i === index ? trigger : item)));
   const messageFor = (id: string) =>
@@ -177,7 +179,11 @@ export function WorkflowTriggersPanel({
       });
       const result = await activation.activate({ document, deployment });
       if (!mounted.current) return;
-      setStatus("Triggers activated.");
+      setStatus(
+        registersOnly
+          ? "Workflow registered; it has no triggers, so nothing starts it on its own."
+          : "Triggers activated.",
+      );
       if (result) setHostStatus(result);
       else await inspect();
     } catch (error) {
@@ -379,12 +385,10 @@ export function WorkflowTriggersPanel({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={
-                  readOnly || dirty || diagnostics.length > 0 || (savedTriggers ?? []).length === 0
-                }
+                disabled={readOnly || dirty || diagnostics.length > 0}
                 onClick={() => void activate()}
               >
-                Activate triggers
+                {registersOnly ? "Register workflow" : "Activate triggers"}
               </Button>
               {activation.inspect ? (
                 <Button type="button" size="sm" variant="ghost" onClick={() => void inspect()}>

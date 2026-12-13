@@ -98,6 +98,20 @@ describe("runner events → execution snapshot", () => {
       createWorkflowExecutionSnapshotFromRunnerEvents(events, { mode: "historical" })?.mode,
     ).toBe("historical");
   });
+
+  it("keeps the worker limit the runner reports for the run (Runner TECH-012, #107)", () => {
+    expect(
+      createWorkflowExecutionSnapshotFromRunnerEvents([
+        { type: "run.started", runId: "r2", timestamp: t(0), maxWorkers: 2 },
+        { type: "run.succeeded", runId: "r2", timestamp: t(1) },
+      ])?.maxWorkers,
+    ).toBe(2);
+    expect(
+      createWorkflowExecutionSnapshotFromRunnerEvents([
+        { type: "run.started", runId: "r3", timestamp: t(0), maxWorkers: 0 },
+      ]),
+    ).not.toHaveProperty("maxWorkers");
+  });
 });
 
 describe("engine live runs (#20, Engine #24)", () => {

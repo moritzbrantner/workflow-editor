@@ -270,6 +270,8 @@ export function WorkflowWorkbenchInspectorPane<
       onResizeEnd={panel.commitSize}
       collapsed={panel.collapsed}
       onCollapsedChange={panel.setCollapsed}
+      overlayOpen={panel.overlayOpen}
+      onOverlayOpenChange={panel.setOverlayOpen}
     >
       <EditorPaneHeader title={workflowWorkbenchInspectorLabel} />
       <EditorPaneContent

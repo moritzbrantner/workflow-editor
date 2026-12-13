@@ -157,6 +157,26 @@ describe("typed workflow outputs (#102)", () => {
     });
   });
 
+  test("reads the End node's entry of a run output keyed by terminal node (#107)", () => {
+    // The data pipeline ends in an End node and a warehouse sink: Workflow Runner keys the output
+    // of its several terminal nodes by node id.
+    const pipeline = dataPipelineDocument() as WorkflowEditorDocument;
+    const records = [{ region: "north", amountCents: 12050, currency: "EUR" }];
+    const shown = getWorkflowEditorOutputResults(pipeline, {
+      results: { records, valid: true },
+      warehouse: {},
+    });
+    expect(shown.map((result) => [result.id, result.kind, result.typeCheck])).toEqual([
+      ["records", "value", "match"],
+      ["valid", "value", "match"],
+    ]);
+    expect(shown[0]).toMatchObject({ value: records });
+    // An output keyed by output id is read as is, even when an id happens to be a node id.
+    expect(
+      getWorkflowEditorOutputResults(pipeline, { records, valid: false }).map((r) => r.id),
+    ).toEqual(["records", "valid"]);
+  });
+
   test("recognizes only well-formed artifact references", () => {
     expect(isWorkflowExecutionArtifact(png)).toBe(true);
     expect(isWorkflowExecutionArtifact({ ...png, byteLength: -1 })).toBe(false);

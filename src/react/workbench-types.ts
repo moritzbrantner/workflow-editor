@@ -123,6 +123,11 @@ export type WorkflowWorkbenchController<
     documentReferences?: WorkflowEditorDocumentReferenceOption[];
     openSelectedNodeWorkflow?: () => void;
     createSelectedNodeWorkflow?: () => void;
+    /**
+     * Opens document settings at the Test section (#107), where isolated or real execution is
+     * chosen before launch. Present when the workbench has input profiles.
+     */
+    openTest?: () => void;
   };
   palette: {
     groups: Array<WorkflowWorkbenchPaletteCategoryGroup<TTemplateData>>;

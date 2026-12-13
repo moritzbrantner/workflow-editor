@@ -269,6 +269,11 @@ export function WorkflowRunResults({
       ) : execution.evidence === "real" ? (
         <p className="text-xs text-muted-foreground">Results reported by the connected host.</p>
       ) : null}
+      {execution.maxWorkers ? (
+        <p data-slot="workflow-run-workers" className="text-xs text-muted-foreground">
+          {`Effective workers: up to ${execution.maxWorkers} at once, as reported by the runner.`}
+        </p>
+      ) : null}
       {execution.outputs === undefined ? (
         <p className="text-xs text-muted-foreground">
           {execution.state && !terminalStates.has(execution.state)

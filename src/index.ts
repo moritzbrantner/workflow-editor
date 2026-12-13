@@ -330,6 +330,8 @@ export {
   type WorkflowWorkbenchHumanTaskResponse,
   type WorkflowWorkbenchHumanTasks,
   type WorkflowWorkbenchPendingHumanTask,
+  type WorkflowWorkbenchTestRunMode,
+  type WorkflowWorkbenchTestRunOptions,
 } from "./react";
 export {
   WorkflowEditor,
@@ -481,4 +483,5 @@ export {
   type WorkflowEngineHttpRunUpdate,
   type WorkflowEngineHttpStartedRun,
   type WorkflowEngineHttpTaskResponseResult,
+  type WorkflowEngineHttpTestRunRequest,
 } from "./engine-run-host";
