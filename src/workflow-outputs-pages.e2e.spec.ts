@@ -92,7 +92,8 @@ test("shows a connected host's latest triggered run and downloads its file", asy
       producedAt: "2026-12-13T09:00:03.000Z",
     },
   };
-  let triggers: Array<Record<string, unknown>> = [];
+  let activated = false;
+  let runStarted = false;
   const requested: string[] = [];
   const headers = {
     "access-control-allow-origin": "*",
@@ -117,6 +118,20 @@ test("shows a connected host's latest triggered run and downloads its file", asy
       });
       return;
     }
+    if (request.method() === "PUT") activated = true;
+    const triggers = !activated
+      ? []
+      : runStarted
+        ? [
+            {
+              triggerId: "manual-1",
+              state: "active",
+              runCount: 1,
+              lastRunId: "run-42",
+              lastOccurrenceAt: "2026-12-13T09:00:00.000Z",
+            },
+          ]
+        : [{ triggerId: "manual-1", state: "active", runCount: 0 }];
     const json =
       path === "/v1/runs/run-42/results"
         ? {
@@ -145,20 +160,6 @@ test("shows a connected host's latest triggered run and downloads its file", asy
         : path === "/v1/artifacts"
           ? { artifacts: [artifact] }
           : { workflowId: "media-pipeline", workflowVersion: 1, triggers };
-    if (request.method() === "PUT") {
-      triggers = [{ triggerId: "manual-1", state: "active", runCount: 0 }];
-    } else if (path.endsWith("/triggers") && triggers.length) {
-      // By the next inspection the host's webhook has started run-42.
-      triggers = [
-        {
-          triggerId: "manual-1",
-          state: "active",
-          runCount: 1,
-          lastRunId: "run-42",
-          lastOccurrenceAt: "2026-12-13T09:00:00.000Z",
-        },
-      ];
-    }
     await route.fulfill({ status: 200, headers, contentType: "application/json", json });
   });
 
@@ -186,6 +187,8 @@ test("shows a connected host's latest triggered run and downloads its file", asy
   await expect(triggersPanel.getByRole("status")).toHaveText("Triggers activated.");
   const designBefore = await storedDocument(page, "media-pipeline");
 
+  // Meanwhile the host's webhook starts run-42; the next inspection reports it.
+  runStarted = true;
   await triggersPanel.getByRole("button", { name: "Refresh status" }).click();
   await expect(triggersPanel.getByLabel("Trigger 1 host status")).toContainText("run-42");
   await expect(outputs).toContainText("Results reported by the connected host.");
