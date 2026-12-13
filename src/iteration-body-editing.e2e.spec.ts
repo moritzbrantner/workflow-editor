@@ -65,7 +65,10 @@ async function connect(page: Page, sourcePort: string, target: string) {
 
 async function deleteNode(page: Page, label: string) {
   await page.getByRole("button", { name: label, exact: true }).first().click();
-  await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  // The workbench keeps routine selection counts out of its toolbar (#250): the inspector shows it.
+  await expect(
+    page.locator('[data-workflow-pane="inspector"]').getByLabel("Label", { exact: true }),
+  ).toHaveValue(label);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
 }

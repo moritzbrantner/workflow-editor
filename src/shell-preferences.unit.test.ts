@@ -11,6 +11,8 @@ import { describe, expect, it } from "vitest";
 import {
   BINDINGS_REGISTRY_VERSION,
   BINDINGS_STORAGE_KEY,
+  colorSchemeFrom,
+  colorSchemeSettingId,
   emptyBindingsProfile,
   loadBindingsProfile,
   readOnlyFrom,
@@ -124,7 +126,7 @@ describe("workbench shell bindings", () => {
 });
 
 describe("workbench shared settings", () => {
-  it("owns one user-scoped canvas preference", () => {
+  it("owns a user-scoped canvas preference and a Studio color scheme preference", () => {
     expect(workbenchSettings).toEqual([
       {
         id: readOnlySettingId,
@@ -133,9 +135,24 @@ describe("workbench shared settings", () => {
         scope: "user",
         apply_mode: "immediate",
       },
+      {
+        id: colorSchemeSettingId,
+        kind: { type: "choice", options: ["system", "light", "dark"] },
+        default: { type: "choice", value: "light" },
+        scope: "user",
+        apply_mode: "immediate",
+      },
     ]);
     expect(readOnlyFrom({})).toBe(false);
     expect(readOnlyFrom({ [readOnlySettingId]: { type: "bool", value: true } })).toBe(true);
+    expect(colorSchemeFrom({})).toBe("light");
+    expect(colorSchemeFrom({ [colorSchemeSettingId]: { type: "choice", value: "dark" } })).toBe(
+      "dark",
+    );
+    // An unknown stored choice falls back to the default light scheme.
+    expect(colorSchemeFrom({ [colorSchemeSettingId]: { type: "choice", value: "neon" } })).toBe(
+      "light",
+    );
   });
 
   it("imports the stored user scope and reports a rejected snapshot as recovered", () => {

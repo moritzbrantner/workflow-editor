@@ -67,6 +67,7 @@ export function WorkflowWorkbenchCommandToolbar<
     readOnly,
     selectedGroup,
     selection,
+    toolbar: { showGraphStats },
   } = controller;
   const hasSelection = hasWorkflowWorkbenchSelection(selection);
   const hostActions = renderToolbarActions?.(inspectorContext);
@@ -79,18 +80,23 @@ export function WorkflowWorkbenchCommandToolbar<
         overflow={overflow}
         className="rounded-none border-0 border-b bg-card/75 shadow-none"
       >
-        <div
-          data-slot="workbench-toolbar-status"
-          className="flex min-w-max items-center gap-1.5 whitespace-nowrap"
-        >
-          {status}
-          <Badge variant="outline" data-testid="selection-count">
-            {selection.nodeIds.length +
-              selection.edgeIds.length +
-              (selection.groupIds?.length ?? 0)}{" "}
-            selected
-          </Badge>
-        </div>
+        {status || showGraphStats ? (
+          <div
+            data-slot="workbench-toolbar-status"
+            className="flex min-w-max items-center gap-1.5 whitespace-nowrap"
+          >
+            {status}
+            {/* A routine count: hosts that turn graph stats off keep the toolbar to commands (#250). */}
+            {showGraphStats ? (
+              <Badge variant="outline" data-testid="selection-count">
+                {selection.nodeIds.length +
+                  selection.edgeIds.length +
+                  (selection.groupIds?.length ?? 0)}{" "}
+                selected
+              </Badge>
+            ) : null}
+          </div>
+        ) : null}
         {controller.workflow.openTest ? (
           <EditorToolbarGroup aria-label="Test">
             <EditorToolbarButton

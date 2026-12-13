@@ -52,26 +52,28 @@ export function WorkflowWorkbenchDefaultToolbar<
           : null
       }
       status={
-        <>
-          {showGraphStats ? (
-            <>
-              <Badge variant="outline">{document.nodes.length} nodes</Badge>
-              <Badge variant="outline">{document.edges.length} edges</Badge>
-              <Badge variant="secondary">
-                {
-                  graphIndex.getSubgraph({ offset: 0, limit: document.nodes.length }).summary
-                    .edgeCount
-                }{" "}
-                indexed
-              </Badge>
-            </>
-          ) : null}
-          {showShortcutHint ? (
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              Duplicate {formatShortcutLabel(defaultWorkflowWorkbenchHotkeys.duplicateNode)}
-            </span>
-          ) : null}
-        </>
+        showGraphStats || showShortcutHint ? (
+          <>
+            {showGraphStats ? (
+              <>
+                <Badge variant="outline">{document.nodes.length} nodes</Badge>
+                <Badge variant="outline">{document.edges.length} edges</Badge>
+                <Badge variant="secondary">
+                  {
+                    graphIndex.getSubgraph({ offset: 0, limit: document.nodes.length }).summary
+                      .edgeCount
+                  }{" "}
+                  indexed
+                </Badge>
+              </>
+            ) : null}
+            {showShortcutHint ? (
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                Duplicate {formatShortcutLabel(defaultWorkflowWorkbenchHotkeys.duplicateNode)}
+              </span>
+            ) : null}
+          </>
+        ) : null
       }
     />
   );

@@ -57,6 +57,8 @@ import {
 } from "./inspector-field-sections";
 import { WorkflowSharedFieldsInspector } from "./shared-fields-inspector";
 
+const embeddedInspectorClassName = "rounded-none border-0 bg-transparent";
+
 export function DefaultWorkflowInspector<
   TNodeData extends Record<string, unknown>,
   TEdgeData extends Record<string, unknown>,
@@ -120,6 +122,8 @@ export function DefaultWorkflowInspector<
         <InspectorPanel
           key={node.id}
           title="Workflow node"
+          // Flat inside the inspector pane: the pane is the surface, not a card in a card (#250).
+          className={embeddedInspectorClassName}
           description={node.kind ?? node.category}
           readOnly={context.readOnly}
           validationMessages={{
@@ -618,6 +622,7 @@ export function DefaultWorkflowInspector<
       <InspectorPanel
         key={edge.id}
         title="Workflow edge"
+        className={embeddedInspectorClassName}
         description={`${edge.sourceNodeId} -> ${edge.targetNodeId}`}
         readOnly={context.readOnly}
         defaultValues={{

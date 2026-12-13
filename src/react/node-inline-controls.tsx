@@ -15,18 +15,20 @@ import {
 } from "../core";
 import { isRecord } from "./workbench-model";
 
+// In-node controls use the shared input tokens so they follow the host's theme and color scheme
+// (#250); node body geometry and surfaces stay with graph-editor.
 const workflowNodeTextControlClassName =
-  "border-zinc-300 bg-white/95 text-[11px] font-medium text-zinc-950 shadow-sm [--ui-input-height:1.5rem] [--ui-input-padding-x:0.5rem] [--ui-input-radius:0.25rem] focus-visible:ring-zinc-950/35 disabled:opacity-70";
+  "border-input bg-background text-[11px] font-medium text-foreground shadow-sm [--ui-input-height:1.5rem] [--ui-input-padding-x:0.5rem] [--ui-input-radius:0.25rem] focus-visible:ring-ring/50 disabled:opacity-70";
 const workflowJsonPrimitiveTextControlClassName = cn(
   workflowNodeTextControlClassName,
   "h-6 min-h-0 py-0 leading-none",
 );
 const workflowNodeTextareaControlClassName =
-  "resize-none rounded border-zinc-300 bg-white/95 px-2 py-1.5 font-mono text-[11px] leading-4 text-zinc-950 shadow-sm focus-visible:ring-zinc-950/35 disabled:bg-white/95 disabled:opacity-70";
+  "resize-none rounded border-input bg-background px-2 py-1.5 font-mono text-[11px] leading-4 text-foreground shadow-sm focus-visible:ring-ring/50 disabled:bg-background disabled:opacity-70";
 const workflowNodeToggleGroupControlClassName =
-  "h-6 w-full overflow-hidden rounded border border-zinc-300 bg-white/95 p-0 shadow-sm";
+  "h-6 w-full overflow-hidden rounded border border-input bg-background p-0 shadow-sm";
 const workflowNodeToggleItemClassName =
-  "h-full min-w-0 flex-1 rounded-none border-0 px-2 text-[11px] font-semibold uppercase text-zinc-700 shadow-none data-[state=on]:bg-zinc-950 data-[state=on]:text-white";
+  "h-full min-w-0 flex-1 rounded-none border-0 px-2 text-[11px] font-semibold uppercase text-muted-foreground shadow-none data-[state=on]:bg-primary data-[state=on]:text-primary-foreground";
 
 export function WorkflowNodeRenameControl<TNodeData extends Record<string, unknown>>({
   node,
@@ -325,7 +327,7 @@ export function WorkflowObjectConstructorExpressionControl<
       {validationMessage ? (
         <div
           id={validationMessageId}
-          className="min-h-4 truncate text-[11px] leading-4 text-red-600"
+          className="min-h-4 truncate text-[11px] leading-4 text-destructive"
           role="alert"
         >
           {validationMessage}

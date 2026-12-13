@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { CircleSlashIcon } from "lucide-react";
 
 import {
   createWorkflowEditorDocumentContext,
@@ -264,7 +265,9 @@ export function WorkflowPortConnectionMenu<
             aria-label={`${option.nodeLabel} ${option.portLabel}`}
             aria-disabled={Boolean(option.error)}
             title={option.error}
-            className="grid min-w-0 gap-0.5 rounded-sm px-1.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
+            // A blocked target highlights on a neutral surface, so its diagnostic keeps its contrast
+            // and is never read as an action; the icon and message carry the state, not color (#250).
+            className="grid min-w-0 gap-0.5 rounded-sm px-1.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/60 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-muted aria-disabled:hover:text-popover-foreground aria-disabled:focus:bg-muted aria-disabled:focus:text-popover-foreground"
             onClick={() => {
               if (option.error) {
                 return;
@@ -276,7 +279,15 @@ export function WorkflowPortConnectionMenu<
             <span className="truncate font-medium">
               {option.nodeLabel} {option.portLabel}
             </span>
-            {option.error ? <span className="text-xs text-destructive">{option.error}</span> : null}
+            {option.error ? (
+              <span
+                data-slot="workflow-port-connection-diagnostic"
+                className="flex min-w-0 items-start gap-1 text-xs text-destructive"
+              >
+                <CircleSlashIcon aria-hidden="true" className="mt-px size-3 shrink-0" />
+                <span className="min-w-0">{option.error}</span>
+              </span>
+            ) : null}
             {option.portTypeLabel ? (
               <span className="truncate text-[11px] text-muted-foreground">
                 {option.portTypeLabel}
