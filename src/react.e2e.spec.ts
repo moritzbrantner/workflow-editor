@@ -700,6 +700,52 @@ test.describe("WorkflowWorkbench desktop", () => {
     await expect(page.getByTestId("edge-count")).toHaveText("2");
   });
 
+  test("filters, creates and collapses a node, then groups and restores a connected selection", async ({
+    page,
+  }, testInfo) => {
+    await gotoWorkflowEditor(page, testInfo);
+    const original = await readDocument(page);
+    const palette = page.getByRole("region", { name: "Node palette", exact: true });
+    const search = page.getByLabel("Search node palette");
+    await search.fill("missing-template-xyz");
+    await expect(palette.getByRole("button", { name: /Decision/ })).toHaveCount(0);
+    await search.fill("decision");
+    await expect(palette.getByRole("button", { name: /Webhook/ })).toHaveCount(0);
+    await palette.getByRole("button", { name: /Decision/ }).click();
+    await expectNodeCount(page, 4);
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
+    const node = (id: string) =>
+      page.locator(`[data-slot="workflow-builder-node"][data-node-id="${id}"]`);
+    const created = node("decision");
+    await created.getByRole("button", { name: "Minimize Decision" }).click();
+    await expect(created.locator('[data-slot="workflow-node"]')).toHaveAttribute(
+      "data-minimized",
+      "true",
+    );
+    await expect(created.locator('[data-slot="graph-port-bundle"]')).toBeVisible();
+    await created.getByRole("button", { name: "Expand Decision" }).click();
+    await expect(created.locator('[data-slot="graph-port-bundle"]')).toHaveCount(0);
+    const title = (id: string) => node(id).locator('[data-slot="workflow-node-select"]');
+    await title("input").click();
+    await title("transform").click({ modifiers: ["Shift"] });
+    await expect(page.getByTestId("selection-count").first()).toHaveText("2 selected");
+    await page.keyboard.press("ControlOrMeta+g");
+    await expect
+      .poll(async () => (await readDocument(page)).groups?.[0]?.nodeIds.slice().sort())
+      .toEqual(["input", "transform"]);
+    const group = page.locator('[data-slot="workflow-group"]');
+    await group.getByRole("button", { name: /^Minimize .* group$/ }).click();
+    await expect(node("input")).toHaveAttribute("data-hidden", "true");
+    await expect(node("transform")).toHaveAttribute("data-hidden", "true");
+    await expect(title("decision")).toBeVisible();
+    await group.getByRole("button", { name: /^Expand .* group$/ }).click();
+    await page.keyboard.press("ControlOrMeta+Shift+g");
+    await expect(group).toHaveCount(0);
+    await expect.poll(async () => (await readDocument(page)).groups).toBeUndefined();
+    await expect(title("transform")).toBeVisible();
+    expect((await readDocument(page)).edges).toEqual(original.edges);
+  });
+
   test("groups, moves, minimizes, expands, and ungroups nodes", async ({ page }, testInfo) => {
     await gotoWorkflowEditor(page, testInfo);
     await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();

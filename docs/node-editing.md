@@ -29,6 +29,12 @@ Use `integer: true` for counts. Each row accepts one field. The template registr
 
 ![Editing the qualification threshold on Score lead](review/docked-library/inline-score.png)
 
+### Collapsing and connecting nodes
+
+Use the chevron beside the title to collapse or expand a node. A side with one socket keeps its direct connection target. A number on the edge shows how many sockets are available on that side. Hover, tap or press Enter on the number to open the list. Drag a wire over the number and release on a named socket, or choose the socket with the keyboard. Escape dismisses the list. Each connection still stores its individual port ID.
+
+Shift-click another node title to extend a selection. Use Ctrl+G (Cmd+G on macOS) to group the selection. Collapse and expand the group from its header. Add Shift to the grouping shortcut to ungroup.
+
 ### Visible node information
 
 The node face shows only what changes the next action: the label, an authored eyebrow or package
