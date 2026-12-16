@@ -87,7 +87,6 @@ export function createWorkflowEditorNodeLayoutOptions(
 ): GraphEditorNodeLayoutOptions {
   return {
     showPortColumnHeaders: false,
-    minimizedLayout: "inline",
     nodeBodyHeight: (node) => getWorkflowEditorNodeBodyHeight(node, drafts),
     nodeWidth: (node) =>
       getWorkflowEditorNodeWidth(node as unknown as WorkflowEditorNodeLayoutInput, drafts),

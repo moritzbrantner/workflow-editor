@@ -601,6 +601,9 @@ export function useWorkflowWorkbenchController<
       setShowPalette: () => {},
       setShowInspector: () => {},
       setShowMiniMap: () => {},
+      // Wire ties belong to workflow-editor#168; the workflow canvas does not offer them yet.
+      wireTieMode: false,
+      setWireTieMode: () => {},
       setZoom: (zoom: number) =>
         onViewportChange?.({
           ...normalizeWorkflowEditorViewport(document.viewport),
@@ -638,6 +641,8 @@ export function useWorkflowWorkbenchController<
       autoLayout: arrangeAll,
       groupSelection,
       ungroupSelection,
+      tieSelection: () => {},
+      untieSelection: () => {},
       importJson: async (file?: File) => {
         if (!file || readOnly) {
           return;

@@ -27,7 +27,22 @@ type WorkflowCanvasPanState = {
   panning: boolean;
 };
 
-/** Background pan, wheel pan/zoom and the click-to-clear-selection of the workflow canvas. */
+/**
+ * Background pan, wheel pan/zoom and the click-to-clear-selection of the workflow canvas.
+ *
+ * These are generic gestures that belong to GraphCanvas (#254). They stay here only until
+ * graph-editor can carry the workflow defaults itself; each piece names what it waits for:
+ *
+ * - wheel pan (plain = horizontal, Shift = vertical) and smooth Ctrl+wheel zoom: GraphCanvas has
+ *   no gesture-binding seam and only zooms on Ctrl/Meta+wheel (graph-editor#191);
+ * - background pan with pointer capture, also for one-finger touch: GraphCanvas ends drags at the
+ *   surface edge (graph-editor#178) and does not pan on touch (graph-editor#179);
+ * - click on the empty canvas clears the selection: GraphCanvas keeps it (graph-editor#177);
+ * - pointer capture for a modifier marquee (graph-editor#178) and the swallowed second modifier
+ *   click on a node title (graph-editor#176).
+ *
+ * Node drag, marquee selection, connection, rewire and keyboard gestures are GraphCanvas's own.
+ */
 export function useWorkflowWorkbenchCanvasInteractions({
   commitViewportChange,
   containerRef,

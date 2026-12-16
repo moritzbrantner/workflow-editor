@@ -138,20 +138,20 @@ describe("workbench shared settings", () => {
       {
         id: colorSchemeSettingId,
         kind: { type: "choice", options: ["system", "light", "dark"] },
-        default: { type: "choice", value: "light" },
+        default: { type: "choice", value: "system" },
         scope: "user",
         apply_mode: "immediate",
       },
     ]);
     expect(readOnlyFrom({})).toBe(false);
     expect(readOnlyFrom({ [readOnlySettingId]: { type: "bool", value: true } })).toBe(true);
-    expect(colorSchemeFrom({})).toBe("light");
+    expect(colorSchemeFrom({})).toBe("system");
     expect(colorSchemeFrom({ [colorSchemeSettingId]: { type: "choice", value: "dark" } })).toBe(
       "dark",
     );
-    // An unknown stored choice falls back to the default light scheme.
+    // An unknown stored choice falls back to the default, which follows the system.
     expect(colorSchemeFrom({ [colorSchemeSettingId]: { type: "choice", value: "neon" } })).toBe(
-      "light",
+      "system",
     );
   });
 

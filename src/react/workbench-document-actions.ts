@@ -207,14 +207,6 @@ export function createWorkflowWorkbenchDocumentActions<
     commitDocument(updateWorkflowEditorObjectConstructorExpression(document, nodeId, expression));
   };
 
-  const selectWorkflowJsonPrimitiveNode = (nodeId: string) => {
-    emitSelectionState({
-      nodeIds: [nodeId],
-      edgeIds: [],
-      primary: { type: "node", id: nodeId },
-    });
-  };
-
   const updateSelectedEdge = (patch: Partial<WorkflowEditorEdge<TEdgeData>>) => {
     if (readOnly || !selectedEdge) {
       return;
@@ -640,7 +632,6 @@ export function createWorkflowWorkbenchDocumentActions<
     restoreComposition,
     runGraphCommand,
     selectAll,
-    selectWorkflowJsonPrimitiveNode,
     selectedNodeHasWorkflowReference,
     selectedNodeWorkflowReferenceValid,
     toggleSelectedGroupMinimized,

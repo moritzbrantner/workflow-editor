@@ -21,6 +21,7 @@ import {
 } from "../core";
 import type { WorkflowEditorDocumentContext } from "../core-context";
 import { createWorkflowEditorTypeResolver } from "../core-type-resolver";
+import { isWorkflowWorkbenchOverlayInteractionTarget } from "./workbench-dom";
 import {
   getWorkflowWorkbenchConnectionKey,
   type WorkflowWorkbenchConnectionCoordinates,
@@ -405,6 +406,11 @@ function getWorkflowPortContextTarget(
   }
 
   const eventTarget = event.target;
+  // A press on an overlay (palette, inspector, an open menu) belongs to that overlay, never to a
+  // port it happens to cover.
+  if (isWorkflowWorkbenchOverlayInteractionTarget(eventTarget)) {
+    return null;
+  }
   const directPort =
     eventTarget instanceof Element
       ? eventTarget.closest<HTMLElement>(
