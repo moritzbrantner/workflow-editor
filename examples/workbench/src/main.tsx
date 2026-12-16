@@ -198,6 +198,7 @@ const domainTemplates = [
       { path: "url", label: "URL", kind: "text", required: true, pattern: "^https://" },
       {
         path: "method",
+        inlinePort: { direction: "output", id: "response" },
         label: "Method",
         kind: "select",
         defaultValue: "GET",
@@ -245,6 +246,7 @@ const domainTemplates = [
       },
       {
         path: "threshold",
+        inlinePort: { direction: "output", id: "score" },
         label: "Qualified at",
         kind: "number",
         min: 0,

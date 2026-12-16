@@ -15,7 +15,21 @@ repeat a frequent node control without a reason.
 | Description, category, kind, status                         | — (not on the node face)                                         | Description, category, read-only kind, status               |
 | Nested workflow                                             | Node menu **Open workflow**                                      | Workflow document, recursion depth, interface and port sync |
 | Delete                                                      | Node menu and the Delete shortcut                                | —                                                           |
-| Persistence, schema-driven data fields, port payloads       | —                                                                | Their inspector sections                                    |
+| Persistence, other schema fields, port payloads             | —                                                                | Their inspector sections                                    |
+
+### Put a setting on a port row
+
+Bind a number, boolean or select field to one existing input or output in the template. For example, a group with a radius input can use this inspector field.
+
+```ts
+{ path: "radius", label: "Radius", kind: "number", min: 0.001, inlinePort: { direction: "input", id: "radius" } }
+```
+
+Use `integer: true` for counts. Each row accepts one field. The template registry checks port references and duplicates. Enter or blur commits a number, Escape cancels it, and checkboxes and choices commit immediately. These edits use the same schema and undo history as the inspector. A connected input shows the socket and keeps its default until disconnected. Use the inspector for precision edits and advanced fields.
+
+![Editing the qualification threshold on Score lead](review/docked-library/inline-score.png)
+
+### Visible node information
 
 The node face shows only what changes the next action: the label, an authored eyebrow or package
 label, runtime status from an execution overlay (idle nodes draw no status dot), ports and the

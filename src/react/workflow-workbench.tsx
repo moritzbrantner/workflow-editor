@@ -39,6 +39,7 @@ import {
   removeWorkflowEditorSelection,
   ungroupWorkflowEditorGroup,
   updateWorkflowEditorGroup,
+  updateWorkflowEditorNode,
   validateWorkflowEditorConnection,
   type WorkflowEditorDocument,
   type WorkflowEditorNode,
@@ -59,6 +60,7 @@ import {
   WorkflowDynamicPortAddAction,
   renderWorkflowDynamicPortControl,
 } from "./dynamic-port-controls";
+import { InlinePortField, inlinePortField } from "./inline-port-field";
 import { WorkflowGroupOverlays } from "./group-overlays";
 import {
   isWorkflowEditorJsonPrimitiveNode,
@@ -529,7 +531,9 @@ export function WorkflowWorkbench<
     updateSelectedNode,
     updateSelectedNodeWorkflowReference,
     inspectorFields: (node: WorkflowEditorNode<TNodeData>) =>
-      inspectorFieldsForNode(nodeTemplates, node),
+      inspectorFieldsForNode(nodeTemplates, node, (portId) =>
+        Boolean(documentContext.getIncomingEdgeToPort(node.id, portId)),
+      ),
     ...(inspectorFieldRenderers ? { inspectorFieldRenderers } : {}),
     ...(triggerActivation ? { triggerActivation } : {}),
     ...(inputProfiles ? { inputProfiles } : {}),
@@ -1343,7 +1347,32 @@ export function WorkflowWorkbench<
                   }}
                   renderPortContent={({ node, port, direction }) => {
                     const workflowNode = documentContext.nodeById.get(node.id);
-                    return workflowNode && isWorkflowEditorDynamicPortNode(workflowNode)
+                    if (!workflowNode) return null;
+                    const field = inlinePortField(
+                      inspectorFieldsForNode(nodeTemplates, workflowNode),
+                      direction,
+                      port.id,
+                      workflowNode.data,
+                    );
+                    if (
+                      field &&
+                      !(
+                        direction === "input" &&
+                        documentContext.getIncomingEdgeToPort(node.id, port.id)
+                      )
+                    ) {
+                      return (
+                        <InlinePortField
+                          field={field}
+                          node={workflowNode}
+                          readOnly={readOnly}
+                          onCommit={(data) =>
+                            commitDocument(updateWorkflowEditorNode(document, node.id, { data }))
+                          }
+                        />
+                      );
+                    }
+                    return isWorkflowEditorDynamicPortNode(workflowNode)
                       ? renderWorkflowDynamicPortControl({
                           document,
                           node: workflowNode,

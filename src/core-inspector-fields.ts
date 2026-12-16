@@ -37,6 +37,10 @@ export type WorkflowEditorInspectorFieldDefinition = {
   label: string;
   kind: WorkflowEditorInspectorFieldKind;
   description?: string;
+  /** Render a primary number, boolean or choice in an existing port row. */
+  inlinePort?: { direction: "input" | "output"; id: string };
+  /** A whole-number domain in both the inspector and the node. */
+  integer?: boolean;
   /** Used when the node has no value at `path`. */
   defaultValue?: unknown;
   required?: boolean;
@@ -171,6 +175,8 @@ export function validateWorkflowEditorFieldValue(
       if (typeof value !== "number" || !Number.isFinite(value)) {
         return [`${field.label} must be a number.`];
       }
+      if (field.integer && !Number.isInteger(value))
+        return [`${field.label} must be a whole number.`];
       if (field.min !== undefined && value < field.min) {
         messages.push(`${field.label} must be at least ${field.min}.`);
       }
@@ -241,6 +247,7 @@ export function validateWorkflowEditorInspectorFieldDefinitions(
   }
   const diagnostics: WorkflowEditorInspectorFieldDiagnostic[] = [];
   const seen = new Set<string>();
+  const bindings = new Set<string>();
   fields.forEach((field, index) => {
     const at = `[${index}]`;
     if (!isRecord(field)) {
@@ -281,6 +288,33 @@ export function validateWorkflowEditorInspectorFieldDefinitions(
         message: `Field ${String(field.path)} has unknown kind ${JSON.stringify(field.kind)}.`,
         path: `${at}.kind`,
       });
+    }
+    if (
+      field.integer !== undefined &&
+      (typeof field.integer !== "boolean" || field.kind !== "number")
+    ) {
+      diagnostics.push({
+        code: "invalid-field",
+        message: "Only number fields accept an integer flag.",
+        path: `${at}.integer`,
+      });
+    }
+    const binding = field.inlinePort;
+    if (binding !== undefined) {
+      if (
+        !isRecord(binding) ||
+        !["number", "boolean", "select"].includes(String(field.kind)) ||
+        (binding.direction !== "input" && binding.direction !== "output") ||
+        typeof binding.id !== "string" ||
+        !binding.id.trim() ||
+        bindings.has(`${binding.direction}:${binding.id}`)
+      ) {
+        diagnostics.push({
+          code: "invalid-field",
+          message: "Each inline number, choice or boolean needs its own port.",
+          path: `${at}.inlinePort`,
+        });
+      } else bindings.add(`${binding.direction}:${binding.id}`);
     }
     if (field.kind === "select" || field.kind === "multi-select") {
       const options = field.options;

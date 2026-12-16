@@ -1,6 +1,10 @@
 import { getGraphEditorNodeSize } from "@moritzbrantner/graph-editor/layout";
 
 import { formatWorkflowEditorObjectConstructorExpression } from "./core";
+import {
+  formatWorkflowEditorIterationSummary,
+  isWorkflowEditorIterationNode,
+} from "./core-iteration";
 import { createWorkflowEditorNodeLayoutOptions } from "./core-node-layout";
 import type { WorkflowEditorNode } from "./core-types";
 
@@ -40,7 +44,9 @@ export function toWorkflowEditorNodeMetrics<TData = Record<string, unknown>>(
       badge:
         port.badge ?? (port.id === "value" && minimized === true ? jsonPrimitiveValue : undefined),
     })),
-    packageLabel: node.packageLabel ?? jsonPrimitiveValue,
+    packageLabel: isWorkflowEditorIterationNode(node)
+      ? formatWorkflowEditorIterationSummary(node)
+      : (node.packageLabel ?? jsonPrimitiveValue),
     variant: node.variant,
   };
 }

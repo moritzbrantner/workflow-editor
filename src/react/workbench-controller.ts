@@ -537,7 +537,9 @@ export function useWorkflowWorkbenchController<
     updateSelectedNode,
     updateSelectedNodeWorkflowReference,
     inspectorFields: (node: WorkflowEditorNode<TNodeData>) =>
-      inspectorFieldsForNode(nodeTemplates, node),
+      inspectorFieldsForNode(nodeTemplates, node, (portId) =>
+        Boolean(documentContext.getIncomingEdgeToPort(node.id, portId)),
+      ),
     ...(inspectorFieldRenderers ? { inspectorFieldRenderers } : {}),
     ...(triggerActivation ? { triggerActivation } : {}),
     ...(inputProfiles ? { inputProfiles } : {}),

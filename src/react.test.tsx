@@ -264,6 +264,50 @@ afterEach(() => {
 });
 
 describe("@moritzbrantner/workflow-editor React workbench", () => {
+  test("a connected port exposes its socket and locks both editors until disconnected", () => {
+    const template = {
+      id: "gain",
+      kind: "gain",
+      label: "Gain",
+      inputs: [{ id: "in", label: "Input", type: { kind: "number" as const } }],
+      inspectorFields: [
+        {
+          path: "gain",
+          label: "Gain",
+          kind: "number" as const,
+          inlinePort: { direction: "input" as const, id: "in" },
+        },
+      ],
+    };
+    const graph = normalizeWorkflowEditorDocument({
+      nodes: [
+        { ...document.nodes[0]!, outputs: [{ id: "out", label: "Out", type: { kind: "number" } }] },
+        { ...template, id: "transform", x: 300, y: 0, data: { gain: -1.25 } },
+      ],
+      edges: document.edges,
+    }).document;
+    const props = {
+      nodeTemplates: [template],
+      selectedNodeId: "transform",
+      onDocumentChange: vi.fn(),
+    };
+    const { rerender } = render(<WorkflowWorkbench {...props} document={graph} />);
+    expect(screen.queryByLabelText("Gain · Gain")).toBeNull();
+    expect((screen.getByRole("spinbutton", { name: "Gain" }) as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText("Connected input. Disconnect to edit.")).toBeTruthy();
+    const disconnected = { ...graph, edges: [] };
+    rerender(<WorkflowWorkbench {...props} document={disconnected} readOnly />);
+    expect((screen.getByLabelText("Gain · Gain") as HTMLInputElement).disabled).toBe(true);
+    rerender(<WorkflowWorkbench {...props} document={disconnected} />);
+    const input = screen.getByLabelText("Gain · Gain") as HTMLInputElement;
+    expect(input.value).toBe("-1.25");
+    fireEvent.change(input, { target: { value: "-2.5" } });
+    fireEvent.blur(input);
+    expect(props.onDocumentChange.mock.lastCall?.[0].nodes[1].data.gain).toBe(-2.5);
+  });
+
   test("layout and snapping agree on compact sources, processors and sinks", () => {
     const sizes = document.nodes.map((node) => getWorkflowEditorRenderedNodeSize(node));
     expect(sizes.map(({ width }) => width)).toEqual([224, 264, 224]);

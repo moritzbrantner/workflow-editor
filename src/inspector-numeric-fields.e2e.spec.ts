@@ -115,3 +115,68 @@ test("keeps numeric drafts out of the document and commits exact values", async 
   await expect.poll(() => storedThreshold(page)).toBeUndefined();
   await expect(undo).toBeDisabled();
 });
+
+test("edits a score on the node, tracks history and reopens the same contract", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Desktop node controls");
+  await page.setViewportSize({ width: 1600, height: 940 });
+  await page.goto(workbench);
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await openScoreLead(page);
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  const node = page
+    .locator('[data-slot="workflow-builder-node"][data-node-id="score"]:visible')
+    .first();
+  const inline = node.getByRole("spinbutton", { name: "Score lead · Qualified at" });
+  const inspector = page.getByRole("spinbutton", { name: "Qualified at", exact: true });
+  await expect(inline).toHaveValue("70");
+  const position = () =>
+    page.evaluate((key) => {
+      const library = JSON.parse(localStorage.getItem(key)!);
+      const { x, y } = library.documents
+        .find((entry: { id: string }) => entry.id === "lead-intake")
+        .document.nodes.find((entry: { id: string }) => entry.id === "score");
+      return { x, y };
+    }, storageKey);
+  const original = await position();
+  const reject = async (text: string) => {
+    await inline.fill(text);
+    await inline.press("Enter");
+    await expect(inline).toHaveValue("70");
+  };
+  await reject("-1");
+  await reject("101");
+  await reject("abc");
+  await inline.fill("33");
+  await inline.press("Escape");
+  await expect(inline).toHaveValue("70");
+  await inline.fill("42.5");
+  await inline.press("Enter");
+  await expect(inspector).toHaveValue("42.5");
+  await expect.poll(() => storedThreshold(page)).toBe(42.5);
+  expect(await position()).toEqual(original);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(inline).toHaveValue("70");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(inline).toHaveValue("42.5");
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  const surface = page.locator('[data-slot="workflow-builder-surface"]:visible').first();
+  const viewport = (await surface.boundingBox())!;
+  const score = (await node.boundingBox())!;
+  const dx = viewport.x + viewport.width / 2 - score.x - score.width / 2;
+  const dy = viewport.y + viewport.height / 2 - score.y - score.height / 2;
+  const startX = viewport.x + viewport.width * 0.75;
+  const startY = viewport.y + viewport.height * 0.45;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + dx, startY + dy, { steps: 6 });
+  await page.mouse.up();
+  await expect(inline).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("inline-score.png") });
+  await page.reload();
+  await expect(inline).toHaveValue("42.5");
+  await page.getByRole("button", { name: "Compile workflow", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Compiled contract" })).toContainText("42.5");
+});

@@ -140,7 +140,11 @@ export function DefaultWorkflowInspector<
           onValuesChange={(values) =>
             setFieldDrafts(
               Object.fromEntries(
-                Object.entries(values).filter(([id]) => id.startsWith(inspectorFieldIdPrefix)),
+                Object.entries(values).filter(
+                  ([id, value]) =>
+                    id.startsWith(inspectorFieldIdPrefix) &&
+                    JSON.stringify(value) !== JSON.stringify(initialFieldDrafts[id]),
+                ),
               ),
             )
           }

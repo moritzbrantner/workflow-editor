@@ -148,26 +148,39 @@ function InspectorPanel({
     }),
     [defaultValues, normalizedSections],
   );
-  const [internalValues, setInternalValues] =
-    React.useState<Record<string, InspectorFieldValue>>(initialValues);
-  const currentValues = values ?? internalValues;
-  const dirty = !areInspectorValuesEqual(currentValues, initialValues);
-
-  React.useEffect(() => {
-    if (values) {
-      return;
+  // Keep only local edits. Inline commits, undo and host updates must replace stale
+  // values without discarding unrelated drafts in the same inspector.
+  const [drafts, setDrafts] = React.useState<
+    Record<string, { base: InspectorFieldValue; value: InspectorFieldValue }>
+  >({});
+  const currentValues = values ?? { ...initialValues };
+  if (!values) {
+    for (const [id, draft] of Object.entries(drafts)) {
+      if (JSON.stringify(initialValues[id]) === JSON.stringify(draft.base))
+        currentValues[id] = draft.value;
     }
-    setInternalValues((current) => ({ ...initialValues, ...current }));
-  }, [initialValues, values]);
+  }
+  const dirty = !areInspectorValuesEqual(currentValues, initialValues);
+  React.useEffect(() => {
+    setDrafts((previous) => {
+      const stale = Object.keys(previous).filter(
+        (id) => JSON.stringify(previous[id]!.base) !== JSON.stringify(initialValues[id]),
+      );
+      if (!stale.length) return previous;
+      const next = { ...previous };
+      for (const id of stale) delete next[id];
+      return next;
+    });
+  }, [initialValues]);
 
   const commitValue = (fieldId: string, value: InspectorFieldValue) => {
     const nextValues = { ...currentValues, [fieldId]: value };
-    setInternalValues(nextValues);
+    setDrafts((previous) => ({ ...previous, [fieldId]: { base: initialValues[fieldId], value } }));
     onValuesChange?.(nextValues, !areInspectorValuesEqual(nextValues, initialValues));
   };
 
   const resetValues = () => {
-    setInternalValues(initialValues);
+    setDrafts({});
     onValuesChange?.(initialValues, false);
     onReset?.();
   };

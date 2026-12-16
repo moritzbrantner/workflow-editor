@@ -176,6 +176,23 @@ export function createWorkflowEditorNodeTemplateRegistry<TData = Record<string, 
         });
       }
       if (template.inspectorFields !== undefined) {
+        if (Array.isArray(template.inspectorFields)) {
+          template.inspectorFields.forEach((field, index) => {
+            if (!isRecord(field) || !isRecord(field.inlinePort)) return;
+            const binding = field.inlinePort;
+            const ports = binding.direction === "input" ? template.inputs : template.outputs;
+            if (
+              !Array.isArray(ports) ||
+              !ports.some((port) => isRecord(port) && port.id === binding.id)
+            ) {
+              add(
+                "invalid-inspector-field",
+                `Template ${id} has no ${binding.direction} port ${binding.id}.`,
+                `${at}.inspectorFields[${index}].inlinePort`,
+              );
+            }
+          });
+        }
         for (const diagnostic of validateWorkflowEditorInspectorFieldDefinitions(
           template.inspectorFields,
         )) {

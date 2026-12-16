@@ -229,6 +229,7 @@ async function readSelection(page: Page) {
 }
 
 async function selectInspectorWorkflowReference(page: Page, label: string) {
+  await page.getByRole("button", { name: "Nested workflow", exact: true }).click();
   await page
     .locator('button[aria-label="Workflow document"]')
     .filter({ visible: true })
