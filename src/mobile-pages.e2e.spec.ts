@@ -39,6 +39,7 @@ test("keeps the Pages workbench interactive on a phone", async ({ page }, testIn
 
   const inspector = page.locator('[data-workflow-pane="inspector"]');
   await expect(inspector).toBeVisible();
+  await page.getByText("Node details", { exact: true }).click();
   const labelInput = inspector.getByLabel("Label", { exact: true });
   await labelInput.fill("Mobile webhook");
   await labelInput.blur();

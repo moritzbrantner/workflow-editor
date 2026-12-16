@@ -244,7 +244,7 @@ test("edits a port's delivery mode and media type in the inspector", async ({ pa
   const mobile = testInfo.project.name === "mobile-chrome";
   if (!mobile) {
     // Same desktop precedent as native-typescript.e2e: the palette overlay covers the canvas.
-    await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
   }
 
   await page.getByRole("button", { name: "Plain sink", exact: true }).click();

@@ -186,12 +186,6 @@
     cursor: default !important;
   }
 
-  [data-slot="workbench-layout"][data-mobile-workbench="true"]
-    [data-slot="workflow-palette-header"]
-    button[aria-label="Pin node palette"] {
-    display: none;
-  }
-
   /* Keep the inspector drawer's content and Apply/Reset footer clear of the dock. */
   [data-slot="workbench-layout"][data-mobile-workbench="true"]
     [data-workflow-pane="inspector"][data-presentation="overlay"] {

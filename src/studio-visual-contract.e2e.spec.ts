@@ -143,6 +143,7 @@ test.describe("desktop", () => {
         ),
       ).toBe(true);
 
+      await page.getByRole("button", { name: "Hide Node palette" }).click();
       // With nothing selected the inspector stays out of the way: the canvas is edge to edge.
       let box = await canvas.boundingBox();
       expect(box?.width ?? 0).toBeGreaterThan(viewport.width * 0.9);
@@ -164,6 +165,7 @@ test.describe("desktop", () => {
     await openAssetWorkflow(page);
     await selectNode(page, "Resize for web");
     const inspector = page.locator('[data-workflow-pane="inspector"]');
+    await page.getByText("Node details", { exact: true }).click();
     await expect(inspector.getByLabel("Label", { exact: true })).toHaveValue("Resize for web");
 
     const rows = await inspector
@@ -203,7 +205,7 @@ test.describe("desktop", () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await openAssetWorkflow(page);
       await chooseAppearance(page, scheme);
-      await page.getByRole("button", { name: "Minimize node palette" }).click();
+      await page.getByRole("button", { name: "Hide Node palette" }).click();
       const before = await page.evaluate(() =>
         window.localStorage.getItem("moritzbrantner.workflow-editor.examples.v1"),
       );

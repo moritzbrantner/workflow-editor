@@ -121,10 +121,9 @@ export function DefaultWorkflowInspector<
       <div className="grid gap-3">
         <InspectorPanel
           key={node.id}
-          title="Workflow node"
+          title={node.label}
           // Flat inside the inspector pane: the pane is the surface, not a card in a card (#250).
           className={embeddedInspectorClassName}
-          description={node.kind ?? node.category}
           readOnly={context.readOnly}
           validationMessages={{
             ...(referenceMissing
@@ -165,30 +164,6 @@ export function DefaultWorkflowInspector<
             ...dataFieldSections.defaultValues,
           }}
           sections={[
-            {
-              id: "node",
-              title: "Node",
-              fields: [
-                { id: "label", label: "Label", type: "text" },
-                { id: "description", label: "Description", type: "textarea" },
-                { id: "kind", label: "Kind", type: "text", readOnly: true },
-                { id: "category", label: "Category", type: "text" },
-                { id: "x", label: "X", type: "number", step: 10 },
-                { id: "y", label: "Y", type: "number", step: 10 },
-                { id: "status", label: "Status", type: "text" },
-              ],
-            },
-            {
-              id: "execution",
-              title: "Execution",
-              fields: [
-                {
-                  id: "persistOnCompletion",
-                  label: "Persist result on completion",
-                  type: "boolean",
-                },
-              ],
-            },
             ...dataFieldSections.sections,
             ...(context.documentReferences
               ? [
@@ -370,6 +345,32 @@ export function DefaultWorkflowInspector<
                   },
                 ]
               : []),
+            {
+              id: "node",
+              title: "Node details",
+              defaultOpen: false,
+              fields: [
+                { id: "label", label: "Label", type: "text" },
+                { id: "description", label: "Description", type: "textarea" },
+                { id: "kind", label: "Kind", type: "text", readOnly: true },
+                { id: "category", label: "Category", type: "text" },
+                { id: "x", label: "X", type: "number", step: 10 },
+                { id: "y", label: "Y", type: "number", step: 10 },
+                { id: "status", label: "Status", type: "text" },
+              ],
+            },
+            {
+              id: "execution",
+              title: "Execution",
+              defaultOpen: false,
+              fields: [
+                {
+                  id: "persistOnCompletion",
+                  label: "Persist result on completion",
+                  type: "boolean",
+                },
+              ],
+            },
           ]}
           onApply={(values) => {
             const patch: Partial<WorkflowEditorNode<TNodeData>> = {

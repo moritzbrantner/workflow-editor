@@ -257,6 +257,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("X")).toBeNull();
+    fireEvent.click(screen.getByText("Node details"));
     const labelInput = screen.getAllByLabelText("Label")[0]!;
     fireEvent.keyDown(labelInput, { key: "Backspace" });
     fireEvent.keyDown(labelInput, { key: "d", metaKey: true });
@@ -438,6 +440,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("X")).toBeNull();
+    fireEvent.click(screen.getByText("Node details"));
     fireEvent.change(screen.getAllByLabelText("X")[0]!, { target: { value: "120" } });
     fireEvent.change(screen.getAllByLabelText("Y")[0]!, { target: { value: "not-a-number" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Apply" })[0]!);

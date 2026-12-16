@@ -1,13 +1,8 @@
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
-import { Maximize2Icon, Minimize2Icon, PinIcon } from "lucide-react";
+import { Maximize2Icon, Minimize2Icon, PanelLeftIcon, PanelsTopLeftIcon } from "lucide-react";
 import {
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
   EditorPane,
   EditorPaneContent,
   EditorPaneHeader,
@@ -41,10 +36,14 @@ export function WorkflowWorkbenchPaletteOverlay<
 >({
   controller,
   panel,
+  docked,
+  onDockChange,
   startTemplateDrag,
 }: {
   controller: WorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>;
   panel: WorkflowWorkbenchOverlayState["palette"];
+  docked: boolean;
+  onDockChange: ((docked: boolean) => void) | undefined;
   startTemplateDrag: (
     event: ReactDragEvent<HTMLElement>,
     template: WorkflowWorkbenchPaletteItem<TTemplateData>,
@@ -121,68 +120,64 @@ export function WorkflowWorkbenchPaletteOverlay<
     </section>
   );
 
-  return (
+  const toggleDock = onDockChange ? (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant="ghost"
+      aria-label={docked ? "Float node palette" : "Dock node palette"}
+      title={docked ? "Float node palette" : "Dock node palette"}
+      onClick={() => onDockChange(!docked)}
+    >
+      {docked ? <PanelsTopLeftIcon aria-hidden="true" /> : <PanelLeftIcon aria-hidden="true" />}
+    </Button>
+  ) : null;
+  const content = (
     <div
       data-slot="workflow-palette-overlay"
       ref={panel.ref}
       className={cn(
-        "absolute z-[20000] flex max-h-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-md border border-border/70 bg-card/95 text-sm shadow-md supports-backdrop-filter:backdrop-blur-xl",
-        panel.minimized ? "w-44 p-2" : "w-96 p-3",
+        "flex min-h-0 flex-col overflow-hidden text-sm",
+        docked
+          ? "flex-1 p-3"
+          : "absolute z-[20000] max-h-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] rounded-md border border-border/70 bg-card shadow-md",
+        !docked && (panel.minimized ? "w-44 p-2" : "w-96 p-3"),
       )}
-      style={panel.style}
+      style={docked ? undefined : panel.style}
     >
       <div className="flex min-h-0 flex-col gap-3">
-        <div
-          data-slot="workflow-palette-header"
-          className={cn(
-            "flex flex-none touch-none select-none items-center justify-between gap-3 rounded-sm",
-            panel.dragging ? "cursor-grabbing" : "cursor-grab",
-          )}
-          onPointerCancel={panel.completeDrag}
-          onPointerDown={panel.startDrag}
-          onPointerMove={panel.updateDrag}
-          onPointerUp={panel.completeDrag}
-        >
-          <div className="min-w-0 truncate text-sm font-medium">Node palette</div>
-          <div className="flex items-center gap-2">
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label="Pin node palette">
-                  <PinIcon className="size-3.5" aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="z-[20010] w-40">
-                <DropdownMenuLabel>Pin to corner</DropdownMenuLabel>
-                <DropdownMenuItem onSelect={() => panel.pinToCorner("top-left")}>
-                  Top left
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => panel.pinToCorner("top-right")}>
-                  Top right
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => panel.pinToCorner("bottom-left")}>
-                  Bottom left
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => panel.pinToCorner("bottom-right")}>
-                  Bottom right
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={panel.minimized ? "Expand node palette" : "Minimize node palette"}
-              aria-pressed={panel.minimized}
-              onClick={() => panel.setMinimized(!panel.minimized)}
-            >
-              {panel.minimized ? (
-                <Maximize2Icon className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Minimize2Icon className="size-3.5" aria-hidden="true" />
-              )}
-            </Button>
+        {docked ? null : (
+          <div
+            data-slot="workflow-palette-header"
+            className={cn(
+              "flex flex-none touch-none select-none items-center justify-between gap-3 rounded-sm",
+              panel.dragging ? "cursor-grabbing" : "cursor-grab",
+            )}
+            onPointerCancel={panel.completeDrag}
+            onPointerDown={panel.startDrag}
+            onPointerMove={panel.updateDrag}
+            onPointerUp={panel.completeDrag}
+          >
+            <div className="min-w-0 truncate text-sm font-medium">Node palette</div>
+            <div className="flex items-center gap-2">
+              {toggleDock}
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={panel.minimized ? "Expand node palette" : "Minimize node palette"}
+                aria-pressed={panel.minimized}
+                onClick={() => panel.setMinimized(!panel.minimized)}
+              >
+                {panel.minimized ? (
+                  <Maximize2Icon className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Minimize2Icon className="size-3.5" aria-hidden="true" />
+                )}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
         {panel.minimized ? null : (
           <>
             <SearchField
@@ -217,6 +212,22 @@ export function WorkflowWorkbenchPaletteOverlay<
         )}
       </div>
     </div>
+  );
+  if (!docked) return content;
+  return (
+    <EditorPane
+      side="start"
+      label="Node palette"
+      data-workflow-pane="palette"
+      defaultSize={284}
+      minSize={224}
+      maxSize={440}
+      collapsed={panel.minimized}
+      onCollapsedChange={panel.setMinimized}
+    >
+      <EditorPaneHeader title="Nodes" actions={toggleDock} />
+      {content}
+    </EditorPane>
   );
 }
 

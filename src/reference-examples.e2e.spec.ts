@@ -101,6 +101,7 @@ for (const example of examples) {
       .locator(`[data-slot="workflow-node-select"][aria-label="${example.node}"]:visible`)
       .first()
       .evaluate((element) => (element as HTMLElement).click());
+    await page.getByText("Node details", { exact: true }).click();
     const label = page.locator('input[aria-label="Label"]:visible').first();
     await label.fill(`${example.node} (edited)`);
     await page.getByRole("button", { name: "Apply" }).filter({ visible: true }).first().click();

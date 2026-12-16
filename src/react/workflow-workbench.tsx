@@ -964,6 +964,35 @@ export function WorkflowWorkbench<
     },
   } satisfies WorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>;
 
+  // Keep the host's mobile sheet and custom palettes independent of desktop docking.
+  const [floating, setFloating] = useState(
+    () =>
+      chrome?.palette === "overlay" ||
+      overlayBehavior?.palette?.mode === "overlay" ||
+      Boolean(
+        overlayBehavior?.palette?.defaultPlacement ||
+        overlayBehavior?.palette?.controlledState?.position,
+      ),
+  );
+  const docked = panePresentation === "docked" && !floating;
+  const defaultPalette =
+    chrome?.palette === undefined || chrome.palette === "overlay" ? (
+      <WorkflowWorkbenchPaletteOverlay
+        controller={workbenchController}
+        panel={overlays.palette}
+        startTemplateDrag={startTemplateDrag}
+        docked={docked}
+        onDockChange={
+          panePresentation === "docked"
+            ? (next) => {
+                setFloating(!next);
+                if (next) overlays.palette.setPosition(null);
+              }
+            : undefined
+        }
+      />
+    ) : null;
+
   return (
     <div
       ref={layoutRef}
@@ -1030,6 +1059,7 @@ export function WorkflowWorkbench<
           if (presentation !== "overlay") overlays.inspector.setOverlayOpen(false);
         }}
       >
+        {docked ? defaultPalette : null}
         {/* `isolate` keeps canvas overlays below the inspector drawer on narrow workbenches. */}
         <EditorPaneMain className="isolate grid overflow-hidden">
           <main
@@ -1466,15 +1496,11 @@ export function WorkflowWorkbench<
                     />
                   </>
                 )}
-                {typeof chrome?.palette === "function" ? (
-                  chrome.palette(workbenchController)
-                ) : chrome?.palette === "hidden" ? null : (
-                  <WorkflowWorkbenchPaletteOverlay
-                    controller={workbenchController}
-                    panel={overlays.palette}
-                    startTemplateDrag={startTemplateDrag}
-                  />
-                )}
+                {typeof chrome?.palette === "function"
+                  ? chrome.palette(workbenchController)
+                  : docked
+                    ? null
+                    : defaultPalette}
                 {typeof chrome?.inspector === "function"
                   ? chrome.inspector(workbenchController)
                   : null}

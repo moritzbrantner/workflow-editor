@@ -1091,6 +1091,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     expect(screen.getByLabelText("Flag JSON value")).not.toBeNull();
     expect(screen.queryByText("Choose the value emitted by this source node.")).toBeNull();
     // Advanced and precision fields stay in the inspector.
+    expect(screen.queryByLabelText("X")).toBeNull();
+    fireEvent.click(screen.getByText("Node details"));
     expect(screen.getAllByLabelText("X").length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText("Description").length).toBeGreaterThan(0);
   });
@@ -1106,6 +1108,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("X")).toBeNull();
+    fireEvent.click(screen.getByText("Node details"));
     const labelField = screen.getAllByLabelText("Label")[0] as HTMLInputElement;
     const kindField = screen.getAllByLabelText("Kind")[0] as HTMLInputElement;
 
@@ -1438,6 +1442,7 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    fireEvent.click(screen.getByText("Execution"));
     const toggle = screen.getAllByLabelText("Persist result on completion")[0]!;
     fireEvent.click(toggle);
     fireEvent.click(screen.getAllByRole("button", { name: "Apply" })[0]!);
@@ -1678,9 +1683,9 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     });
     expect(screen.getByText("No matching node templates")).not.toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Minimize node palette" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Node palette" }));
     expect(screen.queryByLabelText("Search node palette")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Expand node palette" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show Node palette" }));
     expect(screen.getByLabelText("Search node palette")).not.toBeNull();
   });
 
@@ -1726,7 +1731,7 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Decision" }));
     expect(screen.getByLabelText("Search node palette")).not.toBeNull();
-    expect(screen.getByText("Workflow node")).not.toBeNull();
+    expect(screen.getByText("Node details")).not.toBeNull();
   });
 
   test("adds palette templates from canvas drops and updates viewport from wheel events", () => {
@@ -1923,8 +1928,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
-    const decisionButtons = screen.getAllByRole("button", { name: /Decision/u });
-    fireEvent.click(decisionButtons.at(-1)!);
+    const palette = screen.getByRole("region", { name: "Node templates" });
+    fireEvent.click(within(palette).getByRole("button", { name: "Decision" }));
 
     expect(handleDocumentChange).toHaveBeenCalledWith(
       expect.objectContaining({

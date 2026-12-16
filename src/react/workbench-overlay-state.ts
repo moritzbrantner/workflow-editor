@@ -157,16 +157,6 @@ export function useWorkflowWorkbenchOverlayState({
     narrowOverlayLayout,
   );
 
-  const pinPaletteToCorner = (corner: WorkflowWorkbenchPanelPlacement) => {
-    setPaletteCorner(corner);
-    setPalettePosition(null);
-    palettePanelBehavior?.onStateChange?.({
-      minimized: effectivePaletteMinimized,
-      placement: corner,
-      position: null,
-    });
-  };
-
   const startOverlayDrag = (
     event: ReactPointerEvent<HTMLDivElement>,
     overlay: HTMLDivElement | null,
@@ -362,7 +352,6 @@ export function useWorkflowWorkbenchOverlayState({
       placement: effectivePaletteCorner,
       position: effectivePalettePosition,
       style: paletteOverlayPosition,
-      pinToCorner: pinPaletteToCorner,
       setMinimized: setPaletteMinimizedState,
       setPlacement: setPalettePlacementState,
       setPosition: setPalettePositionState,

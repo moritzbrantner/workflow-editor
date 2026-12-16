@@ -216,7 +216,7 @@ test("configures one color per port type across nodes, edges, minimized nodes an
   });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: documentName, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+  await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
   await expect(port(page, "sink-b", "input")).toBeAttached();
 
   // Before configuration: every Customer port shares one (fallback) color, as does every number.
@@ -252,7 +252,7 @@ test("configures one color per port type across nodes, edges, minimized nodes an
   await expect(port(page, "sink-b", "input")).toBeAttached();
   await expectTypeColor(page, customerPorts, ["a", "b"], red.rgb);
   await expectTypeColor(page, numberPorts, ["n"], blue.rgb);
-  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+  await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
   await openTypes(page);
   await expect(page.getByLabel("Color for type Customer", { exact: true })).toHaveValue(red.hex);
   await expect(page.getByLabel("Color for type number", { exact: true })).toHaveValue(blue.hex);
