@@ -20,15 +20,14 @@ import type {
   WorkflowWorkbenchPaletteCategoryGroup,
   WorkflowWorkbenchPaletteItem,
 } from "./palette-model";
-import { toUiWorkflowNodeTemplate } from "./workbench-model";
 import {
   workflowWorkbenchInspectorDefaultSize,
+  workflowWorkbenchPaletteDefaultSize,
   type WorkflowWorkbenchOverlayState,
 } from "./workbench-overlay-state";
 import type { WorkflowWorkbenchController, WorkflowWorkbenchProps } from "./workbench-types";
-import { WorkflowNode } from "./workflow-node";
 
-/** The draggable node palette `WorkflowWorkbench` renders unless the host hides or replaces it. */
+/** The dockable node palette `WorkflowWorkbench` renders unless the host hides or replaces it. */
 export function WorkflowWorkbenchPaletteOverlay<
   TNodeData extends Record<string, unknown>,
   TEdgeData extends Record<string, unknown>,
@@ -60,34 +59,35 @@ export function WorkflowWorkbenchPaletteOverlay<
     const entry = palette.registry.getEntry(template);
     return entry && !entry.valid ? (
       <WorkflowWorkbenchInvalidPaletteTemplate key={`invalid-${entry.index}`} entry={entry} />
-    ) : renderNodeTemplate ? (
+    ) : (
       <Button
         key={template.id}
         type="button"
         variant="ghost"
-        className="h-auto w-full min-w-0 justify-start border border-border bg-background px-3 py-2 text-left"
+        data-slot="workflow-template"
+        title={template.description || template.label}
+        className="h-auto w-full min-w-0 justify-start overflow-hidden px-2 py-1.5 text-left"
         disabled={readOnly}
         draggable={!readOnly}
         onDragStart={(event) => startTemplateDrag(event, template)}
         onClick={() => addTemplateNode(template)}
       >
-        {renderNodeTemplate(template)}
-      </Button>
-    ) : (
-      <WorkflowNode
-        key={template.id}
-        node={toUiWorkflowNodeTemplate(template)}
-        readOnly={readOnly}
-        inputDisabled
-        outputDisabled
-        className={cn(
-          "cursor-pointer transition-colors hover:border-primary/60",
-          readOnly && "cursor-not-allowed opacity-60",
+        {renderNodeTemplate ? (
+          renderNodeTemplate(template)
+        ) : (
+          <span className="grid min-w-0 gap-0.5">
+            <span className="truncate font-medium">{template.label}</span>
+            {template.description ? (
+              <span
+                aria-hidden="true"
+                className="truncate text-xs font-normal text-muted-foreground"
+              >
+                {template.description}
+              </span>
+            ) : null}
+          </span>
         )}
-        draggable={!readOnly}
-        onDragStart={(event) => startTemplateDrag(event, template)}
-        onNodeSelect={readOnly ? undefined : () => addTemplateNode(template)}
-      />
+      </Button>
     );
   };
 
@@ -110,7 +110,7 @@ export function WorkflowWorkbenchPaletteOverlay<
         ) : null}
       </div>
       {group.templates.length > 0 ? (
-        <div className="grid gap-2">{group.templates.map(renderPaletteTemplate)}</div>
+        <div className="grid gap-0.5">{group.templates.map(renderPaletteTemplate)}</div>
       ) : null}
       {group.children.length > 0 ? (
         <div className={cn("grid gap-3", depth > 0 ? "pl-3" : "border-l border-border/60 pl-3")}>
@@ -219,7 +219,9 @@ export function WorkflowWorkbenchPaletteOverlay<
       side="start"
       label="Node palette"
       data-workflow-pane="palette"
-      defaultSize={284}
+      size={panel.size}
+      onSizeChange={panel.setSize}
+      defaultSize={workflowWorkbenchPaletteDefaultSize}
       minSize={224}
       maxSize={440}
       collapsed={panel.minimized}

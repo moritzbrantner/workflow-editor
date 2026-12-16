@@ -100,7 +100,7 @@ test("builds an iteration body from scratch in its own tab, then reloads and com
   );
   await page.getByLabel("Workflow document", { exact: true }).selectOption(exampleId);
   await page.keyboard.press("Escape");
-  // The palette overlay covers part of the canvas (as in bounded-iteration.e2e.spec.ts).
+  // Give the imported example the full canvas width.
   await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
 
   // Open the body from the selected iteration node.

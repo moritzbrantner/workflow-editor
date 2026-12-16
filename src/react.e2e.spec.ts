@@ -124,7 +124,7 @@ async function rightClickPort(
       `[data-slot="workflow-builder-node"][data-node-id="${nodeId}"] [data-slot="workflow-node-port"][data-port-direction="${direction}"][data-port-id="${portId}"]`,
     )
     .first();
-  // Fixture nodes overlap by a few pixels and the pinned palette covers the first column, so press
+  // Fixture nodes can overlap by a few pixels, so press
   // the port where its own node is on top, as a user would.
   const point = await port.evaluate((element) => {
     const rect = element.getBoundingClientRect();
@@ -353,6 +353,7 @@ test.describe("WorkflowWorkbench desktop", () => {
     await page.getByRole("button", { name: "Dock node palette" }).click();
     await expect(dock).toBeVisible();
     const redocked = (await dock.boundingBox())!;
+    expect(redocked.width).toBeGreaterThan(before.width);
     expect(redocked.x + redocked.width).toBeLessThanOrEqual((await canvas.boundingBox())!.x);
     const paletteSearch = page.getByLabel("Search node palette");
     await expect(paletteSearch).toBeVisible();
@@ -435,7 +436,7 @@ test.describe("WorkflowWorkbench desktop", () => {
       .first()
       .click();
     await expect(page.getByTestId("node-count")).toHaveText("4");
-    await page.getByRole("button", { name: "Minimize node palette" }).click();
+    await page.getByRole("button", { name: "Hide Node palette" }).click();
     await selectNode(page, "Output");
 
     const node = page.locator('[data-slot="workflow-builder-node"][data-node-id="json-string"]');
@@ -1019,7 +1020,8 @@ test.describe("WorkflowWorkbench desktop", () => {
   test("creates an edge from an output context menu", async ({ page }, testInfo) => {
     await gotoWorkflowEditor(page, testInfo);
 
-    // The pinned node palette covers the Input node on desktop: a right-click there belongs to the
+    await page.getByRole("button", { name: "Float node palette" }).click();
+    // The floating node palette covers the Input node on desktop: a right-click there belongs to the
     // palette and opens no menu for the port underneath.
     await rightClickPortCenter(page, "input", "output", "out");
     await expect(page.locator("[data-slot='workflow-port-connection-menu']")).toHaveCount(0);

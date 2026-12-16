@@ -17,6 +17,7 @@ import {
   workflowWorkbenchOverlayMargin,
   type WorkflowWorkbenchOverlayPosition,
   type WorkflowWorkbenchPanelPlacement,
+  type WorkflowWorkbenchPanelState,
 } from "./overlay-position";
 import type { WorkflowWorkbenchProps } from "./workbench-types";
 
@@ -80,6 +81,7 @@ function useWorkflowWorkbenchOverlayPositionClamp(
 
 /** Default docked width of the inspector pane in pixels. */
 export const workflowWorkbenchInspectorDefaultSize = 320;
+export const workflowWorkbenchPaletteDefaultSize = 284;
 
 /**
  * Palette overlay position, collapse and drag state, and the inspector pane's collapse and size
@@ -102,6 +104,7 @@ export function useWorkflowWorkbenchOverlayState({
     useState<WorkflowWorkbenchOverlayPosition>(null);
   const [inspectorSize, setInspectorSize] = useState(workflowWorkbenchInspectorDefaultSize);
   const [narrowOverlayLayout, setNarrowOverlayLayout] = useState(false);
+  const [paletteSize, setPaletteSize] = useState(workflowWorkbenchPaletteDefaultSize);
   const [paletteMinimized, setPaletteMinimized] = useState(false);
   const [paletteCorner, setPaletteCorner] = useState<WorkflowWorkbenchPanelPlacement>(
     overlayBehavior?.palette?.defaultPlacement ?? "top-left",
@@ -110,6 +113,7 @@ export function useWorkflowWorkbenchOverlayState({
   const [palettePosition, setPalettePosition] = useState<WorkflowWorkbenchOverlayPosition>(null);
   const palettePanelBehavior = overlayBehavior?.palette;
   const inspectorPanelBehavior = overlayBehavior?.inspector;
+  const effectivePaletteSize = palettePanelBehavior?.controlledState?.size ?? paletteSize;
   const effectivePaletteMinimized =
     palettePanelBehavior?.controlledState?.minimized ?? paletteMinimized;
   const effectivePaletteCorner =
@@ -208,7 +212,7 @@ export function useWorkflowWorkbenchOverlayState({
     event: ReactPointerEvent<HTMLDivElement>,
     overlay: HTMLDivElement | null,
     dragRef: MutableRefObject<WorkflowOverlayDragState | null>,
-    setPosition: Dispatch<SetStateAction<WorkflowWorkbenchOverlayPosition>>,
+    setPosition: (position: WorkflowWorkbenchOverlayPosition) => void,
   ) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) {
@@ -225,11 +229,7 @@ export function useWorkflowWorkbenchOverlayState({
       { width: drag.width, height: drag.height },
     );
 
-    setPosition((current) =>
-      current && current.x === nextPosition.x && current.y === nextPosition.y
-        ? current
-        : nextPosition,
-    );
+    setPosition(nextPosition);
     event.preventDefault();
     event.stopPropagation();
   };
@@ -258,39 +258,42 @@ export function useWorkflowWorkbenchOverlayState({
   };
 
   const updatePaletteDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    updateOverlayDrag(event, paletteRef.current, paletteDragRef, setPalettePosition);
+    updateOverlayDrag(event, paletteRef.current, paletteDragRef, setPalettePositionState);
   };
 
   const completePaletteDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     completeOverlayDrag(event, paletteDragRef, setPaletteDragging);
   };
 
-  const setPaletteMinimizedState = (minimized: boolean) => {
-    setPaletteMinimized(minimized);
+  const reportPaletteChange = (patch: WorkflowWorkbenchPanelState) => {
     palettePanelBehavior?.onStateChange?.({
-      minimized,
+      minimized: effectivePaletteMinimized,
       placement: effectivePaletteCorner,
       position: effectivePalettePosition,
+      size: effectivePaletteSize,
+      ...patch,
     });
+  };
+
+  const setPaletteMinimizedState = (minimized: boolean) => {
+    setPaletteMinimized(minimized);
+    reportPaletteChange({ minimized });
   };
 
   const setPalettePositionState = (position: WorkflowWorkbenchOverlayPosition) => {
     setPalettePosition(position);
-    palettePanelBehavior?.onStateChange?.({
-      minimized: effectivePaletteMinimized,
-      placement: effectivePaletteCorner,
-      position,
-    });
+    reportPaletteChange({ position });
   };
 
   const setPalettePlacementState = (placement: WorkflowWorkbenchPanelPlacement) => {
     setPaletteCorner(placement);
     setPalettePosition(null);
-    palettePanelBehavior?.onStateChange?.({
-      minimized: effectivePaletteMinimized,
-      placement,
-      position: null,
-    });
+    reportPaletteChange({ placement, position: null });
+  };
+
+  const setPaletteSizeState = (size: number) => {
+    setPaletteSize(size);
+    reportPaletteChange({ size });
   };
 
   const setInspectorMinimizedState = (minimized: boolean) => {
@@ -347,6 +350,8 @@ export function useWorkflowWorkbenchOverlayState({
   return {
     palette: {
       ref: paletteRef,
+      size: effectivePaletteSize,
+      setSize: setPaletteSizeState,
       dragging: paletteDragging,
       minimized: effectivePaletteMinimized,
       placement: effectivePaletteCorner,

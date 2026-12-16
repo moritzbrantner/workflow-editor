@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { getWorkflowNodeSize } from "./react/workflow-node";
+import { getWorkflowEditorLayoutNodeSize } from "./core-node-metrics";
 import { getWorkflowEditorRenderedNodeSize } from "./react-snap";
 import {
   selectionStateToSingleSelection,
@@ -264,6 +264,14 @@ afterEach(() => {
 });
 
 describe("@moritzbrantner/workflow-editor React workbench", () => {
+  test("layout and snapping agree on compact sources, processors and sinks", () => {
+    const sizes = document.nodes.map((node) => getWorkflowEditorRenderedNodeSize(node));
+    expect(sizes.map(({ width }) => width)).toEqual([224, 264, 224]);
+    expect(sizes).toEqual(document.nodes.map(getWorkflowEditorLayoutNodeSize));
+    const longTitle = { ...document.nodes[0]!, label: "A deliberately very long source title" };
+    expect(getWorkflowEditorRenderedNodeSize(longTitle).width).toBe(310);
+  });
+
   test("maps and toggles workflow selection state branches", () => {
     expect(
       selectionStateToSingleSelection(document, {
@@ -926,9 +934,7 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     const handleDocumentChange = vi.fn();
     render(<WorkflowWorkbench document={document} onDocumentChange={handleDocumentChange} />);
 
-    const inputWidth = getWorkflowNodeSize(
-      toUiWorkflowBuilderNodes([document.nodes[0]!])[0]!,
-    ).width;
+    const inputWidth = getWorkflowEditorRenderedNodeSize(document.nodes[0]!).width;
     const transformNode = globalThis.document.querySelector<HTMLElement>(
       "[data-slot='workflow-builder-node'][data-node-id='transform']",
     )!;
@@ -1048,6 +1054,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("Workflow document")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Nested workflow" }));
     fireEvent.click(screen.getAllByLabelText("Workflow document")[0]!);
     fireEvent.click(screen.getByRole("option", { name: "Child workflow" }));
     fireEvent.click(

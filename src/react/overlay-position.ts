@@ -18,7 +18,7 @@ export type WorkflowWorkbenchPanelState = {
    * pane and ignores it.
    */
   position?: WorkflowWorkbenchOverlayPosition;
-  /** Docked inspector pane width in pixels; reported once a resize ends. Ignored by the palette. */
+  /** Docked width in pixels. The palette reports live changes and the inspector reports on release. */
   size?: number;
 };
 

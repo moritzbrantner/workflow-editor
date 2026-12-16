@@ -39,6 +39,7 @@ import {
 import type { WorkflowWorkbenchInspectorContext } from "./workbench-types";
 import {
   InspectorPanel,
+  InspectorPanelSection,
   type InspectorFieldDefinition,
   type InspectorFieldValue,
 } from "./inspector-panel";
@@ -170,6 +171,7 @@ export function DefaultWorkflowInspector<
                   {
                     id: "nested-workflow",
                     title: "Nested workflow",
+                    defaultOpen: Boolean(referencedDocumentId),
                     fields: [
                       {
                         id: "workflowDocumentId",
@@ -469,8 +471,12 @@ export function DefaultWorkflowInspector<
           <WorkflowSharedFieldsInspector context={context} />
         ) : null}
         {node.inputs?.length || node.outputs?.length ? (
-          <section className="grid gap-2 px-4" aria-label="Port delivery">
-            <h3 className="text-sm font-semibold">Port delivery</h3>
+          <InspectorPanelSection
+            key={`delivery-${node.id}`}
+            className="px-4"
+            title="Port delivery"
+            defaultOpen={false}
+          >
             {(["inputs", "outputs"] as const).flatMap((direction) =>
               (node[direction] ?? []).map((port) => (
                 <WorkflowPortPayloadEditor
@@ -486,7 +492,7 @@ export function DefaultWorkflowInspector<
                 />
               )),
             )}
-          </section>
+          </InspectorPanelSection>
         ) : null}
         {isWorkflowEditorArrayConstructorNode(node) ? (
           <div className="flex flex-wrap gap-2 px-4">

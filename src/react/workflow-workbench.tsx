@@ -428,6 +428,22 @@ export function WorkflowWorkbench<
           view?.requestAnimationFrame(focusTest);
         }
       : undefined;
+  // Opening the inspector under the pointer can steal a port context menu or the
+  // first move of a node drag. Preserve the pane geometry until that press ends.
+  const [holdInspector, setHoldInspector] = useState(false);
+  useEffect(() => {
+    if (!holdInspector) return;
+    const view = containerRef.current?.ownerDocument.defaultView;
+    const release = () => setHoldInspector(false);
+    view?.addEventListener("pointerup", release, true);
+    view?.addEventListener("pointercancel", release, true);
+    view?.addEventListener("blur", release);
+    return () => {
+      view?.removeEventListener("pointerup", release, true);
+      view?.removeEventListener("pointercancel", release, true);
+      view?.removeEventListener("blur", release);
+    };
+  }, [holdInspector]);
   const inspectorPaneId = `workflow-inspector-${useId().replaceAll(":", "")}`;
   const [panePresentation, setPanePresentation] = useState<EditorPanePresentation>("docked");
   const { openPortConnectionMenu, portConnectionMenu, setPortConnectionMenu } =
@@ -960,6 +976,7 @@ export function WorkflowWorkbench<
     },
     overlays: {
       palette: {
+        size: overlays.palette.size,
         minimized: overlays.palette.minimized,
         placement: overlays.palette.placement,
         position: overlays.palette.position,
@@ -1115,7 +1132,15 @@ export function WorkflowWorkbench<
                 ref={containerRef}
                 className="relative min-h-0 min-w-0"
                 onClickCapture={preserveGraphCanvasModifierSelection}
-                onPointerDownCapture={startCanvasPointerInteraction}
+                onPointerDownCapture={(event) => {
+                  if (
+                    overlays.inspector.collapsed &&
+                    event.target instanceof Element &&
+                    event.target.closest("[data-slot='workflow-builder-node']")
+                  )
+                    setHoldInspector(true);
+                  startCanvasPointerInteraction(event);
+                }}
                 onPointerMoveCapture={updateCanvasPointerInteraction}
                 onPointerUpCapture={(event) => {
                   if (!completeCanvasPointerInteraction(event)) {
@@ -1140,7 +1165,11 @@ export function WorkflowWorkbench<
                 onDrop={handleTemplateDrop}
               >
                 <WorkflowBuilder
-                  className="flex h-full min-h-0 min-w-0 flex-col [&>[data-slot='workflow-builder-surface']]:flex-1 [&>[data-slot='workflow-builder-surface']]:basis-0"
+                  className={cn(
+                    "flex h-full min-h-0 min-w-0 flex-col [&>[data-slot='workflow-builder-surface']]:flex-1 [&>[data-slot='workflow-builder-surface']]:basis-0",
+                    // Keep parameter names readable before abbreviating secondary type text.
+                    "[&_[data-slot='workflow-node-port']]:max-w-[80%] [&_[data-slot='workflow-node-port']]:shrink-0 [&_[data-slot='workflow-node-port-meta']]:shrink",
+                  )}
                   nodes={uiNodes}
                   edges={uiEdges}
                   groups={document.groups}
@@ -1351,27 +1380,28 @@ export function WorkflowWorkbench<
                             nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
                         ),
                       }).document;
-                      const snappedDocument = movedNodeIds.reduce(
-                        (currentDocument, nodeId) =>
-                          snapWorkflowEditorNodePositionToCompatiblePort(currentDocument, nodeId, {
-                            typeDefinitions,
-                          }),
-                        nextDocument,
-                      );
-
-                      if (movedNodeIds.length > 0) {
-                        const pendingSnap = pendingNodeSnapRef.current ?? {
-                          document: snappedDocument,
-                          nodeIds: new Set<string>(),
-                        };
-                        pendingSnap.document = snappedDocument;
-
-                        for (const nodeId of movedNodeIds) {
-                          pendingSnap.nodeIds.add(nodeId);
-                        }
-
-                        pendingNodeSnapRef.current = pendingSnap;
+                      // Snapping each member separately distorts a group or multi-selection.
+                      if (movedNodeIds.length !== 1) {
+                        pendingNodeSnapRef.current = null;
+                        commitDocument(nextDocument);
+                        return;
                       }
+                      const snappedDocument = snapWorkflowEditorNodePositionToCompatiblePort(
+                        nextDocument,
+                        movedNodeIds[0]!,
+                        { typeDefinitions },
+                      );
+                      const pendingSnap = pendingNodeSnapRef.current ?? {
+                        document: snappedDocument,
+                        nodeIds: new Set<string>(),
+                      };
+                      pendingSnap.document = snappedDocument;
+
+                      for (const nodeId of movedNodeIds) {
+                        pendingSnap.nodeIds.add(nodeId);
+                      }
+
+                      pendingNodeSnapRef.current = pendingSnap;
 
                       commitDocument(snappedDocument);
                     }
@@ -1545,7 +1575,7 @@ export function WorkflowWorkbench<
             execution={execution}
             humanTasks={humanTasks}
             id={inspectorPaneId}
-            panel={overlays.inspector}
+            panel={holdInspector ? { ...overlays.inspector, collapsed: true } : overlays.inspector}
             renderExecutionDetails={renderExecutionDetails}
           />
         )}

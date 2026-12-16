@@ -75,7 +75,7 @@ async function openExample(page: Page, testInfo: TestInfo) {
   await expect(page.getByRole("button", { name: exampleName, exact: true })).toBeVisible();
 
   if (!isMobile(testInfo)) {
-    // Desktop precedent: the palette overlay covers part of the canvas.
+    // Give the imported example the full canvas width.
     const minimize = page.getByRole("button", { name: "Hide Node palette", exact: true });
     if (await minimize.isVisible()) await minimize.click();
   }

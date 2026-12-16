@@ -116,7 +116,7 @@ test.describe("desktop", () => {
   ]) {
     test(`V3 keeps the canvas dominant with compact chrome at ${viewport.width}`, async ({
       page,
-    }) => {
+    }, testInfo) => {
       await page.setViewportSize(viewport);
       await openAssetWorkflow(page);
       const area = viewport.width * viewport.height;
@@ -160,6 +160,20 @@ test.describe("desktop", () => {
       expect(((box?.width ?? 0) * (box?.height ?? 0)) / area).toBeGreaterThan(0.65);
       const inspectorBox = await inspector.boundingBox();
       expect((inspectorBox?.x ?? 0) + 1).toBeGreaterThanOrEqual((box?.x ?? 0) + (box?.width ?? 0));
+
+      await page.getByRole("button", { name: "Show Node palette" }).click();
+      const library = page.getByRole("region", { name: "Node palette", exact: true });
+      const left = (await library.boundingBox())!;
+      const center = (await canvas.boundingBox())!;
+      expect(left.x + left.width).toBeLessThanOrEqual(center.x + 1);
+      expect(center.x + center.width).toBeLessThanOrEqual(inspectorBox!.x + 1);
+      expect(center.width).toBeGreaterThan(viewport.width / 2);
+      await expect(inspector.getByRole("button", { name: "Node details" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      await page.getByRole("button", { name: "Fit view", exact: true }).click();
+      await page.screenshot({ path: testInfo.outputPath("docked-workbench.png") });
     });
   }
 
