@@ -233,6 +233,7 @@ function toPanelField(
       return {
         ...base,
         type: "number",
+        integer: field.integer,
         min: field.min,
         max: field.max,
         clearable: !field.required,

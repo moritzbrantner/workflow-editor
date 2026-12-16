@@ -85,6 +85,7 @@ test("publishes, links, propagates, pins, upgrades and detaches shared templates
   await panel(page).getByRole("button", { name: "Detach to local copy" }).click();
   await page.getByRole("button", { name: "Restore composition", exact: true }).click();
   await selectNode(page, "Validate records");
+  await page.getByText("Node details", { exact: true }).click();
   await page.locator('input[aria-label="Label"]:visible').first().fill("Validate batch");
   await page.getByRole("button", { name: "Apply" }).filter({ visible: true }).first().click();
   await composeAll(page);

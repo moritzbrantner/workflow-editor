@@ -243,8 +243,8 @@ test("edits a port's delivery mode and media type in the inspector", async ({ pa
   await importRejectionDocument(page);
   const mobile = testInfo.project.name === "mobile-chrome";
   if (!mobile) {
-    // Same desktop precedent as native-typescript.e2e: the palette overlay covers the canvas.
-    await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+    // Give the imported graph the full canvas width.
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
   }
 
   await page.getByRole("button", { name: "Plain sink", exact: true }).click();
@@ -255,6 +255,7 @@ test("edits a port's delivery mode and media type in the inspector", async ({ pa
       .click();
   }
 
+  await page.getByRole("button", { name: "Port delivery", exact: true }).click();
   // A port without payload is presented as buffered.
   const modeLabel = "Input Bytes delivery mode";
   await expect(page.getByLabel(modeLabel, { exact: true })).toBeVisible();

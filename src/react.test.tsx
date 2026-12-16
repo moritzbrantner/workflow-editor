@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { getWorkflowNodeSize } from "./react/workflow-node";
+import { getWorkflowEditorLayoutNodeSize } from "./core-node-metrics";
 import { getWorkflowEditorRenderedNodeSize } from "./react-snap";
 import {
   selectionStateToSingleSelection,
@@ -264,6 +264,58 @@ afterEach(() => {
 });
 
 describe("@moritzbrantner/workflow-editor React workbench", () => {
+  test("a connected port exposes its socket and locks both editors until disconnected", () => {
+    const template = {
+      id: "gain",
+      kind: "gain",
+      label: "Gain",
+      inputs: [{ id: "in", label: "Input", type: { kind: "number" as const } }],
+      inspectorFields: [
+        {
+          path: "gain",
+          label: "Gain",
+          kind: "number" as const,
+          inlinePort: { direction: "input" as const, id: "in" },
+        },
+      ],
+    };
+    const graph = normalizeWorkflowEditorDocument({
+      nodes: [
+        { ...document.nodes[0]!, outputs: [{ id: "out", label: "Out", type: { kind: "number" } }] },
+        { ...template, id: "transform", x: 300, y: 0, data: { gain: -1.25 } },
+      ],
+      edges: document.edges,
+    }).document;
+    const props = {
+      nodeTemplates: [template],
+      selectedNodeId: "transform",
+      onDocumentChange: vi.fn(),
+    };
+    const { rerender } = render(<WorkflowWorkbench {...props} document={graph} />);
+    expect(screen.queryByLabelText("Gain · Gain")).toBeNull();
+    expect((screen.getByRole("spinbutton", { name: "Gain" }) as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText("Connected input. Disconnect to edit.")).toBeTruthy();
+    const disconnected = { ...graph, edges: [] };
+    rerender(<WorkflowWorkbench {...props} document={disconnected} readOnly />);
+    expect((screen.getByLabelText("Gain · Gain") as HTMLInputElement).disabled).toBe(true);
+    rerender(<WorkflowWorkbench {...props} document={disconnected} />);
+    const input = screen.getByLabelText("Gain · Gain") as HTMLInputElement;
+    expect(input.value).toBe("-1.25");
+    fireEvent.change(input, { target: { value: "-2.5" } });
+    fireEvent.blur(input);
+    expect(props.onDocumentChange.mock.lastCall?.[0].nodes[1].data.gain).toBe(-2.5);
+  });
+
+  test("layout and snapping agree on compact sources, processors and sinks", () => {
+    const sizes = document.nodes.map((node) => getWorkflowEditorRenderedNodeSize(node));
+    expect(sizes.map(({ width }) => width)).toEqual([224, 264, 224]);
+    expect(sizes).toEqual(document.nodes.map(getWorkflowEditorLayoutNodeSize));
+    const longTitle = { ...document.nodes[0]!, label: "A deliberately very long source title" };
+    expect(getWorkflowEditorRenderedNodeSize(longTitle).width).toBe(310);
+  });
+
   test("maps and toggles workflow selection state branches", () => {
     expect(
       selectionStateToSingleSelection(document, {
@@ -926,9 +978,7 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     const handleDocumentChange = vi.fn();
     render(<WorkflowWorkbench document={document} onDocumentChange={handleDocumentChange} />);
 
-    const inputWidth = getWorkflowNodeSize(
-      toUiWorkflowBuilderNodes([document.nodes[0]!])[0]!,
-    ).width;
+    const inputWidth = getWorkflowEditorRenderedNodeSize(document.nodes[0]!).width;
     const transformNode = globalThis.document.querySelector<HTMLElement>(
       "[data-slot='workflow-builder-node'][data-node-id='transform']",
     )!;
@@ -1048,6 +1098,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("Workflow document")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Nested workflow" }));
     fireEvent.click(screen.getAllByLabelText("Workflow document")[0]!);
     fireEvent.click(screen.getByRole("option", { name: "Child workflow" }));
     fireEvent.click(
@@ -1091,6 +1143,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     expect(screen.getByLabelText("Flag JSON value")).not.toBeNull();
     expect(screen.queryByText("Choose the value emitted by this source node.")).toBeNull();
     // Advanced and precision fields stay in the inspector.
+    expect(screen.queryByLabelText("X")).toBeNull();
+    fireEvent.click(screen.getByText("Node details"));
     expect(screen.getAllByLabelText("X").length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText("Description").length).toBeGreaterThan(0);
   });
@@ -1106,6 +1160,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("X")).toBeNull();
+    fireEvent.click(screen.getByText("Node details"));
     const labelField = screen.getAllByLabelText("Label")[0] as HTMLInputElement;
     const kindField = screen.getAllByLabelText("Kind")[0] as HTMLInputElement;
 
@@ -1438,6 +1494,7 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
+    fireEvent.click(screen.getByText("Execution"));
     const toggle = screen.getAllByLabelText("Persist result on completion")[0]!;
     fireEvent.click(toggle);
     fireEvent.click(screen.getAllByRole("button", { name: "Apply" })[0]!);
@@ -1678,9 +1735,9 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     });
     expect(screen.getByText("No matching node templates")).not.toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Minimize node palette" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Node palette" }));
     expect(screen.queryByLabelText("Search node palette")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Expand node palette" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show Node palette" }));
     expect(screen.getByLabelText("Search node palette")).not.toBeNull();
   });
 
@@ -1726,7 +1783,7 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Decision" }));
     expect(screen.getByLabelText("Search node palette")).not.toBeNull();
-    expect(screen.getByText("Workflow node")).not.toBeNull();
+    expect(screen.getByText("Node details")).not.toBeNull();
   });
 
   test("adds palette templates from canvas drops and updates viewport from wheel events", () => {
@@ -1923,8 +1980,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
-    const decisionButtons = screen.getAllByRole("button", { name: /Decision/u });
-    fireEvent.click(decisionButtons.at(-1)!);
+    const palette = screen.getByRole("region", { name: "Node templates" });
+    fireEvent.click(within(palette).getByRole("button", { name: "Decision" }));
 
     expect(handleDocumentChange).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -198,6 +198,7 @@ const domainTemplates = [
       { path: "url", label: "URL", kind: "text", required: true, pattern: "^https://" },
       {
         path: "method",
+        inlinePort: { direction: "output", id: "response" },
         label: "Method",
         kind: "select",
         defaultValue: "GET",
@@ -245,6 +246,7 @@ const domainTemplates = [
       },
       {
         path: "threshold",
+        inlinePort: { direction: "output", id: "score" },
         label: "Qualified at",
         kind: "number",
         min: 0,
@@ -1436,17 +1438,12 @@ function App() {
             Reset examples
           </Button>
         )}
-        // Compact palette rows: name and category on one line, a muted one-line summary (#250).
+        // Category headings already group these rows. Leave the line for the full name.
         renderNodeTemplate={(template) => (
           <span className="grid w-full min-w-0 gap-0.5">
-            <span className="flex min-w-0 items-baseline justify-between gap-3">
-              <strong className="truncate text-sm font-medium text-foreground">
-                {template.label}
-              </strong>
-              <small className="flex-none text-xs text-muted-foreground">
-                {template.category ?? template.kind ?? "Node"}
-              </small>
-            </span>
+            <strong className="truncate text-sm font-medium text-foreground">
+              {template.label}
+            </strong>
             {template.description ? (
               <span
                 className="block truncate text-xs font-normal text-muted-foreground"

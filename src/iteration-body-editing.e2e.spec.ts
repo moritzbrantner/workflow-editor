@@ -35,7 +35,7 @@ async function storedBody(page: Page): Promise<StoredBody | undefined> {
 }
 
 async function addFromPalette(page: Page, label: string) {
-  const expand = page.getByRole("button", { name: "Expand node palette", exact: true });
+  const expand = page.getByRole("button", { name: "Show Node palette", exact: true });
   if (await expand.isVisible()) await expand.click();
   const search = page
     .getByRole("textbox", { name: "Search node palette" })
@@ -48,7 +48,7 @@ async function addFromPalette(page: Page, label: string) {
     .filter({ visible: true })
     .first()
     .click();
-  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+  await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
 }
 
 async function connect(page: Page, sourcePort: string, target: string) {
@@ -66,6 +66,7 @@ async function connect(page: Page, sourcePort: string, target: string) {
 async function deleteNode(page: Page, label: string) {
   await page.getByRole("button", { name: label, exact: true }).first().click();
   // The workbench keeps routine selection counts out of its toolbar (#250): the inspector shows it.
+  await page.getByText("Node details", { exact: true }).click();
   await expect(
     page.locator('[data-workflow-pane="inspector"]').getByLabel("Label", { exact: true }),
   ).toHaveValue(label);
@@ -99,8 +100,8 @@ test("builds an iteration body from scratch in its own tab, then reloads and com
   );
   await page.getByLabel("Workflow document", { exact: true }).selectOption(exampleId);
   await page.keyboard.press("Escape");
-  // The palette overlay covers part of the canvas (as in bounded-iteration.e2e.spec.ts).
-  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+  // Give the imported example the full canvas width.
+  await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
 
   // Open the body from the selected iteration node.
   await page.getByRole("button", { name: iterationLabel, exact: true }).first().click();
@@ -186,7 +187,7 @@ test("authors a composed stop predicate and a typed measurement, then exports an
   );
   await page.getByLabel("Workflow document", { exact: true }).selectOption(exampleId);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+  await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
 
   // The iteration inspector lists the typed measurement.
   await page.getByRole("button", { name: iterationLabel, exact: true }).first().click();

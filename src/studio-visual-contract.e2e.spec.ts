@@ -2,8 +2,8 @@
 // state checks on the realistic typed asset workflow; no screenshot is used as a pixel oracle.
 //
 // V1 The Studio stylesheet is the active theme and the shell carries Studio theme metadata.
-// V2 The Appearance preference switches the Studio light and dark tokens, follows the system on
-//    request and survives a reload.
+// V2 The Appearance preference follows the system by default, switches the Studio light and dark
+//    tokens and survives a reload.
 // V3 At 1440 and 1920 the canvas dominates: compact one-row chrome, no routine selection count,
 //    no page overflow, and the canvas keeps most of the viewport with the inspector open.
 // V4 Single-line inspector properties share one label column and one aligned control edge.
@@ -85,9 +85,12 @@ test.describe("desktop", () => {
     await page.emulateMedia({ colorScheme: "dark" });
     await openAssetWorkflow(page);
     const html = page.locator("html");
-    // Light is the default whatever the system prefers.
+    // The default follows the system now that graph-editor nodes take the tokens (graph-editor#159).
+    await expect(html).toHaveClass(/\bdark\b/);
+    await page.emulateMedia({ colorScheme: "light" });
     await expect(html).not.toHaveClass(/\bdark\b/);
     const lightBackground = await rootToken(page, "--background");
+    await page.emulateMedia({ colorScheme: "dark" });
 
     await chooseAppearance(page, "Dark");
     await expect(html).toHaveClass(/\bdark\b/);
@@ -113,7 +116,7 @@ test.describe("desktop", () => {
   ]) {
     test(`V3 keeps the canvas dominant with compact chrome at ${viewport.width}`, async ({
       page,
-    }) => {
+    }, testInfo) => {
       await page.setViewportSize(viewport);
       await openAssetWorkflow(page);
       const area = viewport.width * viewport.height;
@@ -143,6 +146,7 @@ test.describe("desktop", () => {
         ),
       ).toBe(true);
 
+      await page.getByRole("button", { name: "Hide Node palette" }).click();
       // With nothing selected the inspector stays out of the way: the canvas is edge to edge.
       let box = await canvas.boundingBox();
       expect(box?.width ?? 0).toBeGreaterThan(viewport.width * 0.9);
@@ -156,6 +160,20 @@ test.describe("desktop", () => {
       expect(((box?.width ?? 0) * (box?.height ?? 0)) / area).toBeGreaterThan(0.65);
       const inspectorBox = await inspector.boundingBox();
       expect((inspectorBox?.x ?? 0) + 1).toBeGreaterThanOrEqual((box?.x ?? 0) + (box?.width ?? 0));
+
+      await page.getByRole("button", { name: "Show Node palette" }).click();
+      const library = page.getByRole("region", { name: "Node palette", exact: true });
+      const left = (await library.boundingBox())!;
+      const center = (await canvas.boundingBox())!;
+      expect(left.x + left.width).toBeLessThanOrEqual(center.x + 1);
+      expect(center.x + center.width).toBeLessThanOrEqual(inspectorBox!.x + 1);
+      expect(center.width).toBeGreaterThan(viewport.width / 2);
+      await expect(inspector.getByRole("button", { name: "Node details" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      await page.getByRole("button", { name: "Fit view", exact: true }).click();
+      await page.screenshot({ path: testInfo.outputPath("docked-workbench.png") });
     });
   }
 
@@ -164,6 +182,7 @@ test.describe("desktop", () => {
     await openAssetWorkflow(page);
     await selectNode(page, "Resize for web");
     const inspector = page.locator('[data-workflow-pane="inspector"]');
+    await page.getByText("Node details", { exact: true }).click();
     await expect(inspector.getByLabel("Label", { exact: true })).toHaveValue("Resize for web");
 
     const rows = await inspector
@@ -203,7 +222,7 @@ test.describe("desktop", () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await openAssetWorkflow(page);
       await chooseAppearance(page, scheme);
-      await page.getByRole("button", { name: "Minimize node palette" }).click();
+      await page.getByRole("button", { name: "Hide Node palette" }).click();
       const before = await page.evaluate(() =>
         window.localStorage.getItem("moritzbrantner.workflow-editor.examples.v1"),
       );

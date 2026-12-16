@@ -13,6 +13,8 @@ export type WorkflowEditorNodeLayoutInput = {
   label: string;
   minimized?: boolean;
   variant?: string;
+  inputs?: readonly unknown[];
+  outputs?: readonly unknown[];
 };
 
 /**
@@ -79,7 +81,11 @@ export function getWorkflowEditorNodeWidth(
     );
     return Math.max(objectConstructorMinWidth, 260 + Math.max(0, longestLine - 24) * 6);
   }
-  return undefined;
+  // Single-column sources and sinks do not need space for a second bank of ports.
+  // Leave the full width for editable property names on dynamic ports.
+  if (isDynamicPortKind(node.kind)) return undefined;
+  const base = node.inputs?.length && node.outputs?.length ? 264 : 224;
+  return Math.min(310, Math.max(base, getWorkflowEditorMinimizedNodeWidth(node)));
 }
 
 export function createWorkflowEditorNodeLayoutOptions(
@@ -87,7 +93,6 @@ export function createWorkflowEditorNodeLayoutOptions(
 ): GraphEditorNodeLayoutOptions {
   return {
     showPortColumnHeaders: false,
-    minimizedLayout: "inline",
     nodeBodyHeight: (node) => getWorkflowEditorNodeBodyHeight(node, drafts),
     nodeWidth: (node) =>
       getWorkflowEditorNodeWidth(node as unknown as WorkflowEditorNodeLayoutInput, drafts),

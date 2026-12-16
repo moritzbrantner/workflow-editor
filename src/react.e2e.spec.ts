@@ -124,7 +124,36 @@ async function rightClickPort(
       `[data-slot="workflow-builder-node"][data-node-id="${nodeId}"] [data-slot="workflow-node-port"][data-port-direction="${direction}"][data-port-id="${portId}"]`,
     )
     .first();
-  const box = await port.boundingBox();
+  // Fixture nodes can overlap by a few pixels, so press
+  // the port where its own node is on top, as a user would.
+  const point = await port.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const node = element.closest("[data-slot='workflow-builder-node']");
+    for (let x = rect.left + 1; x < rect.right; x += 2) {
+      const y = rect.top + rect.height / 2;
+      if (node?.contains(document.elementFromPoint(x, y))) {
+        return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(point).not.toBeNull();
+  await page.mouse.click(point!.x, point!.y, { button: "right" });
+}
+
+/** Right-clicks the center of a port even when something else covers it there. */
+async function rightClickPortCenter(
+  page: Page,
+  nodeId: string,
+  direction: "input" | "output",
+  portId: string,
+) {
+  const box = await page
+    .locator(
+      `[data-slot="workflow-builder-node"][data-node-id="${nodeId}"] [data-slot="workflow-node-port"][data-port-direction="${direction}"][data-port-id="${portId}"]`,
+    )
+    .first()
+    .boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2, { button: "right" });
 }
@@ -200,6 +229,7 @@ async function readSelection(page: Page) {
 }
 
 async function selectInspectorWorkflowReference(page: Page, label: string) {
+  await page.getByRole("button", { name: "Nested workflow", exact: true }).click();
   await page
     .locator('button[aria-label="Workflow document"]')
     .filter({ visible: true })
@@ -259,7 +289,21 @@ test.describe("WorkflowWorkbench desktop", () => {
     const palette = page.locator('[data-slot="workflow-palette-overlay"]').first();
     await expect(palette).toContainText("Logic");
     await expect(palette).toContainText("Branches");
-    const canvasBox = await page.locator('[data-slot="workbench-canvas"]').first().boundingBox();
+    const canvas = page.locator('[data-slot="workbench-canvas"]').first();
+    const dock = page.getByRole("region", { name: "Node palette", exact: true });
+    const before = (await dock.boundingBox())!;
+    expect(before.x + before.width).toBeLessThanOrEqual((await canvas.boundingBox())!.x);
+    const splitter = page.getByRole("separator", { name: "Resize Node palette" });
+    await splitter.press("ArrowRight");
+    await expect.poll(async () => (await dock.boundingBox())!.width).toBeGreaterThan(before.width);
+    await page.getByLabel("Search node palette").fill("webhook");
+    await page.getByRole("button", { name: "Hide Node palette" }).click();
+    await expect(dock).toBeHidden();
+    await page.getByRole("button", { name: "Show Node palette" }).click();
+    await expect(page.getByLabel("Search node palette")).toHaveValue("webhook");
+    await page.getByLabel("Search node palette").fill("");
+    await page.getByRole("button", { name: "Float node palette" }).click();
+    const canvasBox = await canvas.boundingBox();
     const expandedPaletteBox = await palette.boundingBox();
     expect(expandedPaletteBox?.width).toBeGreaterThan(300);
     expect(canvasBox).not.toBeNull();
@@ -307,17 +351,11 @@ test.describe("WorkflowWorkbench desktop", () => {
     expect(clampedPaletteBox!.x).toBeGreaterThanOrEqual(canvasBox!.x);
     expect(clampedPaletteBox!.y).toBeGreaterThanOrEqual(canvasBox!.y);
 
-    await page.getByRole("button", { name: "Pin node palette", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Bottom right", exact: true }).click();
-    const bottomRightPaletteBox = await palette.boundingBox();
-    expect(bottomRightPaletteBox).not.toBeNull();
-    expect(
-      canvasBox!.x + canvasBox!.width - (bottomRightPaletteBox!.x + bottomRightPaletteBox!.width),
-    ).toBeLessThan(40);
-    expect(
-      canvasBox!.y + canvasBox!.height - (bottomRightPaletteBox!.y + bottomRightPaletteBox!.height),
-    ).toBeLessThan(40);
-
+    await page.getByRole("button", { name: "Dock node palette" }).click();
+    await expect(dock).toBeVisible();
+    const redocked = (await dock.boundingBox())!;
+    expect(redocked.width).toBeGreaterThan(before.width);
+    expect(redocked.x + redocked.width).toBeLessThanOrEqual((await canvas.boundingBox())!.x);
     const paletteSearch = page.getByLabel("Search node palette");
     await expect(paletteSearch).toBeVisible();
     await paletteSearch.fill("webhook");
@@ -358,7 +396,7 @@ test.describe("WorkflowWorkbench desktop", () => {
     const canvas = page.locator('[data-slot="workbench-canvas"]').first();
     const inspector = page.getByRole("region", { name: "Inspector", exact: true });
     await expect(inspector).toHaveAttribute("data-presentation", "docked");
-    await expect(inspector).toContainText("Workflow node");
+    await expect(inspector).toContainText("Input");
 
     // The pane sits beside the canvas instead of covering it.
     const canvasBox = await canvas.boundingBox();
@@ -383,7 +421,49 @@ test.describe("WorkflowWorkbench desktop", () => {
       .toBeGreaterThan(canvasBox!.width + 100);
     await page.getByRole("button", { name: "Show Inspector", exact: true }).click();
     await expect(inspector).toBeVisible();
-    await expect(inspector).toContainText("Workflow node");
+    await expect(inspector).toContainText("Input");
+  });
+
+  test("selects but never drags a node from its embedded value control", async ({
+    page,
+  }, testInfo) => {
+    await gotoWorkflowEditor(page, testInfo);
+
+    await page.getByLabel("Search node palette").fill("string");
+    await page
+      .locator('[data-slot="workflow-palette-overlay"]')
+      .first()
+      .getByRole("button", { name: /String/ })
+      .first()
+      .click();
+    await expect(page.getByTestId("node-count")).toHaveText("4");
+    await page.getByRole("button", { name: "Hide Node palette" }).click();
+    await selectNode(page, "Output");
+
+    const node = page.locator('[data-slot="workflow-builder-node"][data-node-id="json-string"]');
+    const positionOf = async () => {
+      const stored = (await readDocument(page)).nodes.find(
+        (candidate) => candidate.id === "json-string",
+      );
+      return { x: stored?.x, y: stored?.y };
+    };
+    const before = await positionOf();
+    await expect(node).not.toHaveAttribute("data-selected", "true");
+
+    // A press-and-drag on the form control selects the node and edits text; it never moves it
+    // (graph-editor owns drag ownership: form controls in node content are never drag surfaces).
+    const valueInput = page.getByLabel("String JSON value");
+    const inputBox = await valueInput.boundingBox();
+    expect(inputBox).not.toBeNull();
+    await page.mouse.move(inputBox!.x + 6, inputBox!.y + inputBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(inputBox!.x + 120, inputBox!.y + 90, { steps: 6 });
+    await page.mouse.up();
+    await expect(node).toHaveAttribute("data-selected", "true");
+    expect(await positionOf()).toEqual(before);
+    await valueInput.fill("typed");
+    await expect(valueInput).toHaveValue("typed");
+    await expect(valueInput).toBeFocused();
   });
 
   test("keeps JSON primitive value controls visible while minimized", async ({
@@ -534,6 +614,7 @@ test.describe("WorkflowWorkbench desktop", () => {
     await expect(page.getByTestId("node-count")).toHaveText("4");
     await expect(page.getByTestId("summary-json")).toContainText("input-copy");
 
+    await page.getByText("Node details", { exact: true }).click();
     await page.locator('input[aria-label="Label"]:visible').fill("Source");
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(
@@ -552,7 +633,7 @@ test.describe("WorkflowWorkbench desktop", () => {
 
   test("renames nodes inline from the canvas", async ({ page }, testInfo) => {
     await gotoWorkflowEditor(page, testInfo);
-    await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
 
     const inputSelect = page
       .locator(
@@ -619,9 +700,55 @@ test.describe("WorkflowWorkbench desktop", () => {
     await expect(page.getByTestId("edge-count")).toHaveText("2");
   });
 
+  test("filters, creates and collapses a node, then groups and restores a connected selection", async ({
+    page,
+  }, testInfo) => {
+    await gotoWorkflowEditor(page, testInfo);
+    const original = await readDocument(page);
+    const palette = page.getByRole("region", { name: "Node palette", exact: true });
+    const search = page.getByLabel("Search node palette");
+    await search.fill("missing-template-xyz");
+    await expect(palette.getByRole("button", { name: /Decision/ })).toHaveCount(0);
+    await search.fill("decision");
+    await expect(palette.getByRole("button", { name: /Webhook/ })).toHaveCount(0);
+    await palette.getByRole("button", { name: /Decision/ }).click();
+    await expectNodeCount(page, 4);
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
+    const node = (id: string) =>
+      page.locator(`[data-slot="workflow-builder-node"][data-node-id="${id}"]`);
+    const created = node("decision");
+    await created.getByRole("button", { name: "Minimize Decision" }).click();
+    await expect(created.locator('[data-slot="workflow-node"]')).toHaveAttribute(
+      "data-minimized",
+      "true",
+    );
+    await expect(created.locator('[data-slot="graph-port-bundle"]')).toBeVisible();
+    await created.getByRole("button", { name: "Expand Decision" }).click();
+    await expect(created.locator('[data-slot="graph-port-bundle"]')).toHaveCount(0);
+    const title = (id: string) => node(id).locator('[data-slot="workflow-node-select"]');
+    await title("input").click();
+    await title("transform").click({ modifiers: ["Shift"] });
+    await expect(page.getByTestId("selection-count").first()).toHaveText("2 selected");
+    await page.keyboard.press("ControlOrMeta+g");
+    await expect
+      .poll(async () => (await readDocument(page)).groups?.[0]?.nodeIds.slice().sort())
+      .toEqual(["input", "transform"]);
+    const group = page.locator('[data-slot="workflow-group"]');
+    await group.getByRole("button", { name: /^Minimize .* group$/ }).click();
+    await expect(node("input")).toHaveAttribute("data-hidden", "true");
+    await expect(node("transform")).toHaveAttribute("data-hidden", "true");
+    await expect(title("decision")).toBeVisible();
+    await group.getByRole("button", { name: /^Expand .* group$/ }).click();
+    await page.keyboard.press("ControlOrMeta+Shift+g");
+    await expect(group).toHaveCount(0);
+    await expect.poll(async () => (await readDocument(page)).groups).toBeUndefined();
+    await expect(title("transform")).toBeVisible();
+    expect((await readDocument(page)).edges).toEqual(original.edges);
+  });
+
   test("groups, moves, minimizes, expands, and ungroups nodes", async ({ page }, testInfo) => {
     await gotoWorkflowEditor(page, testInfo);
-    await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
 
     await selectNode(page, "Input");
     await addNodeToSelection(page, "Transform");
@@ -734,6 +861,7 @@ test.describe("WorkflowWorkbench desktop", () => {
     await gotoWorkflowEditor(page, testInfo);
     await selectNode(page, "Input");
 
+    await page.getByText("Node details", { exact: true }).click();
     const labelInput = page.locator('input[aria-label="Label"]:visible').first();
     await labelInput.focus();
     await page.keyboard.press("Backspace");
@@ -809,7 +937,7 @@ test.describe("WorkflowWorkbench desktop", () => {
   }, testInfo) => {
     await gotoWorkflowEditor(page, testInfo);
 
-    await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
     await selectEdge(page, "input-transform");
     await expect(page.getByTestId("selected-edge-id")).toHaveText('"input-transform"');
     await expect(
@@ -939,12 +1067,18 @@ test.describe("WorkflowWorkbench desktop", () => {
   test("creates an edge from an output context menu", async ({ page }, testInfo) => {
     await gotoWorkflowEditor(page, testInfo);
 
-    await rightClickPort(page, "input", "output", "out");
+    await page.getByRole("button", { name: "Float node palette" }).click();
+    // The floating node palette covers the Input node on desktop: a right-click there belongs to the
+    // palette and opens no menu for the port underneath.
+    await rightClickPortCenter(page, "input", "output", "out");
+    await expect(page.locator("[data-slot='workflow-port-connection-menu']")).toHaveCount(0);
+
+    await rightClickPort(page, "transform", "output", "out");
     await expect(page.getByRole("menu", { name: /Possible inputs/ })).toBeVisible();
     await page.getByRole("menuitem", { name: "Output In", exact: true }).click();
 
     await expectEdgeCount(page, 2);
-    await expect(page.getByTestId("summary-json")).toContainText("input:out->output:in");
+    await expect(page.getByTestId("summary-json")).toContainText("transform:out->output:in");
   });
 
   test("creates an edge from an input context menu", async ({ page }, testInfo) => {
@@ -1016,6 +1150,7 @@ test.describe("WorkflowWorkbench desktop", () => {
     await expect(page.getByRole("button", { name: /Decision/ }).first()).toBeDisabled();
     await expect(page.getByRole("button", { name: "Duplicate", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+    await page.getByText("Node details", { exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Label" }).first()).toBeDisabled();
 
     await page.getByRole("button", { name: "Start Input Out" }).first().click({ force: true });
@@ -1265,7 +1400,11 @@ test.describe("WorkflowWorkbench desktop", () => {
     const searchParams = new URLSearchParams({ storageKey });
     await page.goto(`/?${searchParams}`);
 
-    await expect(page.getByRole("heading", { name: "Workflow node" })).toHaveCount(0);
+    await expect(
+      page
+        .locator('[data-workflow-pane="inspector"]')
+        .getByRole("heading", { name: "Input", exact: true }),
+    ).toHaveCount(0);
     await expect(page.getByTestId("document-count")).toHaveText("1");
     await expect(page.getByTestId("node-count")).toHaveText("3");
   });
@@ -1280,7 +1419,11 @@ test.describe("WorkflowWorkbench accessibility and responsive smoke", () => {
 
     await selectNode(page, "Input");
     await showInspector(page);
-    await expect(page.getByRole("heading", { name: "Workflow node" })).toBeVisible();
+    await expect(
+      page
+        .locator('[data-workflow-pane="inspector"]')
+        .getByRole("heading", { name: "Input", exact: true }),
+    ).toBeVisible();
     await expectNoAxeViolations(page);
   });
 
@@ -1480,7 +1623,12 @@ test.describe("WorkflowWorkbench accessibility and responsive smoke", () => {
 
     await selectNode(page, "Input");
     await showInspector(page);
-    await expect(page.getByRole("heading", { name: "Workflow node" })).toBeVisible();
+    await expect(
+      page
+        .locator('[data-workflow-pane="inspector"]')
+        .getByRole("heading", { name: "Input", exact: true }),
+    ).toBeVisible();
+    await page.getByText("Node details", { exact: true }).click();
     await page.locator('input[aria-label="Label"]:visible').fill("Mobile Input");
     await page
       .getByRole("button", { name: "Apply" })

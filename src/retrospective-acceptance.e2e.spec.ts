@@ -34,7 +34,7 @@ test("explains invalid declarations, restores type intent on reopen, and rejects
   await page.getByRole("button", { name: "Sales Data Pipeline", exact: true }).click();
   await page.getByLabel("Workflow document", { exact: true }).selectOption("typescript-ports");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+  await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
   await expect.poll(async () => (await savedDocument(page))?.typeDeclarations).toBe(original);
 
   // Stale declarations are explained and not applied.
@@ -75,7 +75,7 @@ test("explains invalid declarations, restores type intent on reopen, and rejects
 
   await page.reload();
   await expect(page.getByRole("button", { name: "TypeScript ports", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+  await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
   await page.getByRole("button", { name: "Customer source", exact: true }).click();
   await pressButton(page, "Types");
   await expect(page.getByLabel("TypeScript declarations", { exact: true })).toHaveValue(declared);

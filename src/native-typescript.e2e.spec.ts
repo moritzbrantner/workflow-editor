@@ -50,7 +50,7 @@ test("authors native types, explains rejection, propagates branches, and reopens
       .getByRole("button", { name: "Actions", exact: true })
       .click();
   } else {
-    await page.getByRole("button", { name: "Minimize node palette", exact: true }).click();
+    await page.getByRole("button", { name: "Hide Node palette", exact: true }).click();
   }
   await page.getByRole("button", { name: "Types", exact: true }).click();
   const declarations =

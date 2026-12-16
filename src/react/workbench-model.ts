@@ -217,13 +217,23 @@ export function keepDesignPresentation<
 export function inspectorFieldsForNode<TTemplateData>(
   templates: ReadonlyArray<WorkflowWorkbenchPaletteItem<TTemplateData>>,
   node: { kind?: string },
+  connected?: (portId: string) => boolean,
 ): readonly WorkflowEditorInspectorFieldDefinition[] {
   if (!node.kind) {
     return [];
   }
-  return (
+  const fields =
     templates.find((template) => template.kind === node.kind && template.inspectorFields)
-      ?.inspectorFields ?? []
+      ?.inspectorFields ?? [];
+  if (!connected) return fields;
+  return fields.map((field) =>
+    field.inlinePort?.direction === "input" && connected(field.inlinePort.id)
+      ? {
+          ...field,
+          readOnly: true,
+          description: `Connected input. Disconnect to edit. ${field.description ?? ""}`.trim(),
+        }
+      : field,
   );
 }
 

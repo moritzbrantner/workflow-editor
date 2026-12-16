@@ -4,6 +4,11 @@
 
 ### Patch Changes
 
+- Tint compact headers by node kind and let hosts bind numeric, boolean and choice fields to existing port rows with `inlinePort`. Wired inputs keep their stored defaults.
+
+- Dock, resize, hide or float the searchable node palette. Ordinary nodes use narrower widths based on their ports and title. The inspector prioritizes editable settings and collapses general details, execution, unused workflow references and port delivery.
+
+- graph-editor moves to 4630df5 (#254): compact 30px port rows, explicit node drag ownership, unified node chrome and Studio theme tokens on nodes and canvas. Node-face controls (JSON values, object expression, port names, add/remove actions) no longer stop pointer events; `GraphCanvas` selects the node on a press and never drags from a form control. A refused connection is announced once, with the workflow's reason, by the workbench announcer. `isConnectionValid` is memoized. Port rows without a port-name editor keep their label visible. A right-click on an overlay (such as the node palette) no longer opens the connection menu of a port underneath it. The example workbench's Appearance preference now follows the system by default. The remaining workflow-local pan, wheel and click-to-clear handlers, and the graph-editor work each one waits for, are listed in `docs/node-editing.md`.
 - Shared Studio editor visual contract (#250). The hosted workbench, Storybook and the e2e harness import `@moritzbrantner/ui/studio/styles.css`; the workbench shell carries the Studio theme metadata, uses theme tokens only, and adds an Appearance preference (light by default, dark, or follow the system). Library chrome is quieter and keeps the canvas dominant:
   - With `showWorkbenchStats={false}` the command toolbar no longer shows the routine selection count.
   - The compact document bar uses ghost history buttons (icon-only on small screens) and shows the routine **Saved** state as quiet text; unsaved, saving and error states stay badges.

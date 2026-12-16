@@ -130,3 +130,24 @@ describe("shared fields for multi-node editing", () => {
     ).toEqual([{ field: method, value: "POST" }]);
   });
 });
+
+it("validates inline bindings and whole-number domains before editing", () => {
+  const field = {
+    path: "count",
+    kind: "number",
+    label: "Count",
+    integer: true,
+    inlinePort: { direction: "input", id: "count" },
+  } as const;
+  expect(validateWorkflowEditorFieldValue(field, 1.2)).toHaveLength(1);
+  expect(validateWorkflowEditorFieldValue(field, -2)).toEqual([]);
+  expect(
+    validateWorkflowEditorInspectorFieldDefinitions([field, { ...field, path: "other" }]),
+  ).toMatchObject([{ path: "[1].inlinePort" }]);
+  const registry = createWorkflowEditorNodeTemplateRegistry([
+    { id: "bad", kind: "bad", label: "Absent port", inspectorFields: [field] },
+  ]);
+  expect(registry.diagnostics).toMatchObject([
+    { code: "invalid-inspector-field", path: "$[0].inspectorFields[0].inlinePort" },
+  ]);
+});

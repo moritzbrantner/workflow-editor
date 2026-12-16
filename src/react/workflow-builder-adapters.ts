@@ -179,6 +179,11 @@ function toUiWorkflowEditorPort(
   } = {},
 ): UiWorkflowNodePort {
   const color = workflowEditorPortPresentationColor(port, options.portTypeColors);
+  // A qualified badge already describes an object more precisely than "object".
+  const subtype =
+    port.type?.kind === "object" && port.badge?.includes(" · ")
+      ? port.badge.split(" · ").at(-1)
+      : undefined;
   const defaultValueBadge =
     options.direction === "input" && options.connected !== true
       ? formatWorkflowEditorPortDefaultValue(port)
@@ -187,16 +192,20 @@ function toUiWorkflowEditorPort(
   return {
     ...port,
     kind: formatWorkflowEditorPortType(port.type),
+    description: subtype
+      ? [port.badge, port.description].filter(Boolean).join(" — ")
+      : port.description,
     required:
       (port as { required?: boolean }).required ??
       (options.direction === "input" && port.optional ? false : undefined),
-    badge:
-      port.badge ??
-      (port.payload ? formatWorkflowEditorPortPayload(port.payload) : undefined) ??
-      defaultValueBadge ??
-      (options.direction === "input" && port.optional ? "optional" : undefined),
+    badge: subtype
+      ? undefined
+      : (port.badge ??
+        (port.payload ? formatWorkflowEditorPortPayload(port.payload) : undefined) ??
+        defaultValueBadge ??
+        (options.direction === "input" && port.optional ? "optional" : undefined)),
     type: {
-      label: formatWorkflowEditorPortType(port.type),
+      label: subtype ?? formatWorkflowEditorPortType(port.type),
       source: getWorkflowEditorPortTypeSignature(port.type),
       metadata: { workflowEditorType: port.type },
     },

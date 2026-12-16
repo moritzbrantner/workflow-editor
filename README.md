@@ -274,6 +274,14 @@ For smaller changes, use slots on the existing components:
 - Generic graph helpers now live in `@moritzbrantner/graph-editor`. Workflow-editor keeps
   workflow-named wrappers only when they enforce workflow semantics such as DAG behavior,
   typed port assignability, constructor expansion, compositions, and nested workflow metadata.
+- On desktop the Nodes pane opens beside the canvas. Drag its divider or focus it and use
+  the arrow keys. Hide the pane for more canvas space, or use Float node palette to move
+  it over the graph. Dock node palette returns it to its previous width. Narrow layouts use
+  the overlay. Hosts can start floating with `chrome={{ palette: "overlay" }}`, replace the
+  palette or customize individual rows with `renderNodeTemplate`. The built-in rows show
+  the template label and optional description.
+- Selection puts node-specific controls first. Expand Node details for the label, description,
+  type, coordinates and status. Execution and Port delivery also start collapsed.
 - Node templates can set `category` or `categoryPath` to group the node palette into flat
   categories or nested category trees.
 - Hosts pass node templates as a plain array. `createWorkflowEditorNodeTemplateRegistry(templates,

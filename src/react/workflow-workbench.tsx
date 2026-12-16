@@ -3,6 +3,7 @@
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -18,6 +19,8 @@ import {
 import {
   getGraphWorkbenchCommandFromKeyboardEvent,
   isGraphWorkbenchEditableTarget,
+  type GraphCanvasConnection,
+  type GraphCanvasConnectionRejection,
   type GraphWorkbenchAction,
   type GraphWorkbenchController,
 } from "@moritzbrantner/graph-editor/react";
@@ -36,6 +39,7 @@ import {
   removeWorkflowEditorSelection,
   ungroupWorkflowEditorGroup,
   updateWorkflowEditorGroup,
+  updateWorkflowEditorNode,
   validateWorkflowEditorConnection,
   type WorkflowEditorDocument,
   type WorkflowEditorNode,
@@ -54,8 +58,9 @@ import {
 import {
   isWorkflowEditorDynamicPortNode,
   WorkflowDynamicPortAddAction,
-  WorkflowDynamicPortControl,
+  renderWorkflowDynamicPortControl,
 } from "./dynamic-port-controls";
+import { InlinePortField, inlinePortField } from "./inline-port-field";
 import { WorkflowGroupOverlays } from "./group-overlays";
 import {
   isWorkflowEditorJsonPrimitiveNode,
@@ -71,7 +76,10 @@ import {
 } from "./palette-model";
 import { useWorkflowPortConnectionMenu, WorkflowPortConnectionMenu } from "./port-connection-menu";
 import { WorkflowSelectionOverlay } from "./selection-overlay";
-import { describeWorkflowWorkbenchDocumentChange } from "./workbench-announcements";
+import {
+  describeWorkflowWorkbenchConnectionRejection,
+  describeWorkflowWorkbenchDocumentChange,
+} from "./workbench-announcements";
 import { useWorkflowWorkbenchCanvasInteractions } from "./workbench-canvas-interactions";
 import {
   WorkflowWorkbenchInspectorPane,
@@ -361,7 +369,6 @@ export function WorkflowWorkbench<
     restoreComposition,
     runGraphCommand,
     selectAll,
-    selectWorkflowJsonPrimitiveNode,
     selectedNodeHasWorkflowReference,
     selectedNodeWorkflowReferenceValid,
     toggleSelectedGroupMinimized,
@@ -423,6 +430,22 @@ export function WorkflowWorkbench<
           view?.requestAnimationFrame(focusTest);
         }
       : undefined;
+  // Opening the inspector under the pointer can steal a port context menu or the
+  // first move of a node drag. Preserve the pane geometry until that press ends.
+  const [holdInspector, setHoldInspector] = useState(false);
+  useEffect(() => {
+    if (!holdInspector) return;
+    const view = containerRef.current?.ownerDocument.defaultView;
+    const release = () => setHoldInspector(false);
+    view?.addEventListener("pointerup", release, true);
+    view?.addEventListener("pointercancel", release, true);
+    view?.addEventListener("blur", release);
+    return () => {
+      view?.removeEventListener("pointerup", release, true);
+      view?.removeEventListener("pointercancel", release, true);
+      view?.removeEventListener("blur", release);
+    };
+  }, [holdInspector]);
   const inspectorPaneId = `workflow-inspector-${useId().replaceAll(":", "")}`;
   const [panePresentation, setPanePresentation] = useState<EditorPanePresentation>("docked");
   const { openPortConnectionMenu, portConnectionMenu, setPortConnectionMenu } =
@@ -444,6 +467,40 @@ export function WorkflowWorkbench<
     emitSelectionState,
     viewport: document.viewport,
   });
+  // GraphCanvas evaluates this once per candidate port during a drag, keyboard connection or
+  // rewire, and again when the hovered node changes; keep its identity tied to the inputs.
+  const isWorkflowConnectionValid = useCallback(
+    (connection: GraphCanvasConnection) => {
+      const validity = validateWorkflowEditorConnection(
+        document,
+        toWorkflowWorkbenchConnectionInput(connection),
+        { typeDefinitions },
+      );
+
+      return {
+        valid: validity.valid,
+        reason: toUiConnectionInvalidReason(validity.reason),
+      };
+    },
+    [document, typeDefinitions],
+  );
+  // The workbench announcer is the one live region for refused connections, with the workflow's
+  // own reason (the canvas only knows its closed set of generic reasons).
+  const announceWorkflowConnectionRejection = useCallback(
+    (rejection: GraphCanvasConnectionRejection) => {
+      const validity = validateWorkflowEditorConnection(
+        document,
+        toWorkflowWorkbenchConnectionInput(rejection.connection),
+        { typeDefinitions },
+      );
+      setAnnouncement(
+        describeWorkflowWorkbenchConnectionRejection(
+          validity.valid ? { valid: false, message: rejection.message } : validity,
+        ),
+      );
+    },
+    [document, typeDefinitions],
+  );
 
   const updateWorkflowObjectConstructorExpressionDraft = (nodeId: string, expression: string) => {
     setObjectConstructorExpressionDrafts((current) =>
@@ -474,7 +531,9 @@ export function WorkflowWorkbench<
     updateSelectedNode,
     updateSelectedNodeWorkflowReference,
     inspectorFields: (node: WorkflowEditorNode<TNodeData>) =>
-      inspectorFieldsForNode(nodeTemplates, node),
+      inspectorFieldsForNode(nodeTemplates, node, (portId) =>
+        Boolean(documentContext.getIncomingEdgeToPort(node.id, portId)),
+      ),
     ...(inspectorFieldRenderers ? { inspectorFieldRenderers } : {}),
     ...(triggerActivation ? { triggerActivation } : {}),
     ...(inputProfiles ? { inputProfiles } : {}),
@@ -814,6 +873,9 @@ export function WorkflowWorkbench<
       setShowPalette: () => {},
       setShowInspector: () => {},
       setShowMiniMap: () => {},
+      // Wire ties belong to workflow-editor#168; the workflow canvas does not offer them yet.
+      wireTieMode: false,
+      setWireTieMode: () => {},
       setZoom: (zoom: number) => {
         commitViewportChange({
           ...normalizeWorkflowEditorViewport(document.viewport),
@@ -849,6 +911,8 @@ export function WorkflowWorkbench<
       autoLayout: arrangeAll,
       groupSelection,
       ungroupSelection,
+      tieSelection: () => {},
+      untieSelection: () => {},
       importJson: async (file?: File) => {
         if (readOnly || !file) {
           return;
@@ -916,6 +980,7 @@ export function WorkflowWorkbench<
     },
     overlays: {
       palette: {
+        size: overlays.palette.size,
         minimized: overlays.palette.minimized,
         placement: overlays.palette.placement,
         position: overlays.palette.position,
@@ -963,6 +1028,35 @@ export function WorkflowWorkbench<
       updateSelectedNodeWorkflowReference,
     },
   } satisfies WorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>;
+
+  // Keep the host's mobile sheet and custom palettes independent of desktop docking.
+  const [floating, setFloating] = useState(
+    () =>
+      chrome?.palette === "overlay" ||
+      overlayBehavior?.palette?.mode === "overlay" ||
+      Boolean(
+        overlayBehavior?.palette?.defaultPlacement ||
+        overlayBehavior?.palette?.controlledState?.position,
+      ),
+  );
+  const docked = panePresentation === "docked" && !floating;
+  const defaultPalette =
+    chrome?.palette === undefined || chrome.palette === "overlay" ? (
+      <WorkflowWorkbenchPaletteOverlay
+        controller={workbenchController}
+        panel={overlays.palette}
+        startTemplateDrag={startTemplateDrag}
+        docked={docked}
+        onDockChange={
+          panePresentation === "docked"
+            ? (next) => {
+                setFloating(!next);
+                if (next) overlays.palette.setPosition(null);
+              }
+            : undefined
+        }
+      />
+    ) : null;
 
   return (
     <div
@@ -1030,6 +1124,7 @@ export function WorkflowWorkbench<
           if (presentation !== "overlay") overlays.inspector.setOverlayOpen(false);
         }}
       >
+        {docked ? defaultPalette : null}
         {/* `isolate` keeps canvas overlays below the inspector drawer on narrow workbenches. */}
         <EditorPaneMain className="isolate grid overflow-hidden">
           <main
@@ -1041,7 +1136,15 @@ export function WorkflowWorkbench<
                 ref={containerRef}
                 className="relative min-h-0 min-w-0"
                 onClickCapture={preserveGraphCanvasModifierSelection}
-                onPointerDownCapture={startCanvasPointerInteraction}
+                onPointerDownCapture={(event) => {
+                  if (
+                    overlays.inspector.collapsed &&
+                    event.target instanceof Element &&
+                    event.target.closest("[data-slot='workflow-builder-node']")
+                  )
+                    setHoldInspector(true);
+                  startCanvasPointerInteraction(event);
+                }}
                 onPointerMoveCapture={updateCanvasPointerInteraction}
                 onPointerUpCapture={(event) => {
                   if (!completeCanvasPointerInteraction(event)) {
@@ -1066,7 +1169,11 @@ export function WorkflowWorkbench<
                 onDrop={handleTemplateDrop}
               >
                 <WorkflowBuilder
-                  className="flex h-full min-h-0 min-w-0 flex-col [&>[data-slot='workflow-builder-surface']]:flex-1 [&>[data-slot='workflow-builder-surface']]:basis-0"
+                  className={cn(
+                    "flex h-full min-h-0 min-w-0 flex-col [&>[data-slot='workflow-builder-surface']]:flex-1 [&>[data-slot='workflow-builder-surface']]:basis-0",
+                    // Keep parameter names readable before abbreviating secondary type text.
+                    "[&_[data-slot='workflow-node-port']]:max-w-[80%] [&_[data-slot='workflow-node-port']]:shrink-0 [&_[data-slot='workflow-node-port-meta']]:shrink",
+                  )}
                   nodes={uiNodes}
                   edges={uiEdges}
                   groups={document.groups}
@@ -1092,13 +1199,11 @@ export function WorkflowWorkbench<
                       <WorkflowJsonPrimitiveNodeValueControl
                         node={workflowNode}
                         readOnly={readOnly}
-                        onFocusNode={selectWorkflowJsonPrimitiveNode}
                         onValueChange={updateWorkflowJsonPrimitiveNodeValue}
                       />
                     ) : null;
                   }}
                   // One geometry model (#48): graph-editor sizes nodes from these options.
-                  minimizedNodeLayout="inline"
                   getNodeBodyHeight={(node) =>
                     getWorkflowEditorNodeBodyHeight(node, {
                       objectConstructorExpressions: objectConstructorExpressionDrafts,
@@ -1123,7 +1228,6 @@ export function WorkflowWorkbench<
                         <WorkflowJsonPrimitiveNodeValueControl
                           node={workflowNode}
                           readOnly={readOnly}
-                          onFocusNode={selectWorkflowJsonPrimitiveNode}
                           onValueChange={updateWorkflowJsonPrimitiveNodeValue}
                         />
                       );
@@ -1143,7 +1247,6 @@ export function WorkflowWorkbench<
                           node={workflowNode}
                           readOnly={readOnly}
                           onDraftChange={updateWorkflowObjectConstructorExpressionDraft}
-                          onFocusNode={selectWorkflowJsonPrimitiveNode}
                           onValueChange={updateWorkflowObjectConstructorExpressionValue}
                         />
                         {addAction}
@@ -1244,16 +1347,41 @@ export function WorkflowWorkbench<
                   }}
                   renderPortContent={({ node, port, direction }) => {
                     const workflowNode = documentContext.nodeById.get(node.id);
-                    return workflowNode && isWorkflowEditorDynamicPortNode(workflowNode) ? (
-                      <WorkflowDynamicPortControl
-                        document={document}
-                        node={workflowNode}
-                        portId={port.id}
-                        direction={direction}
-                        readOnly={readOnly}
-                        commit={(nextDocument) => commitDocument(nextDocument)}
-                      />
-                    ) : null;
+                    if (!workflowNode) return null;
+                    const field = inlinePortField(
+                      inspectorFieldsForNode(nodeTemplates, workflowNode),
+                      direction,
+                      port.id,
+                      workflowNode.data,
+                    );
+                    if (
+                      field &&
+                      !(
+                        direction === "input" &&
+                        documentContext.getIncomingEdgeToPort(node.id, port.id)
+                      )
+                    ) {
+                      return (
+                        <InlinePortField
+                          field={field}
+                          node={workflowNode}
+                          readOnly={readOnly}
+                          onCommit={(data) =>
+                            commitDocument(updateWorkflowEditorNode(document, node.id, { data }))
+                          }
+                        />
+                      );
+                    }
+                    return isWorkflowEditorDynamicPortNode(workflowNode)
+                      ? renderWorkflowDynamicPortControl({
+                          document,
+                          node: workflowNode,
+                          portId: port.id,
+                          direction,
+                          readOnly,
+                          commit: (nextDocument) => commitDocument(nextDocument),
+                        })
+                      : null;
                   }}
                   minZoom={workflowEditorMinZoom}
                   maxZoom={workflowEditorMaxZoom}
@@ -1281,27 +1409,28 @@ export function WorkflowWorkbench<
                             nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
                         ),
                       }).document;
-                      const snappedDocument = movedNodeIds.reduce(
-                        (currentDocument, nodeId) =>
-                          snapWorkflowEditorNodePositionToCompatiblePort(currentDocument, nodeId, {
-                            typeDefinitions,
-                          }),
-                        nextDocument,
-                      );
-
-                      if (movedNodeIds.length > 0) {
-                        const pendingSnap = pendingNodeSnapRef.current ?? {
-                          document: snappedDocument,
-                          nodeIds: new Set<string>(),
-                        };
-                        pendingSnap.document = snappedDocument;
-
-                        for (const nodeId of movedNodeIds) {
-                          pendingSnap.nodeIds.add(nodeId);
-                        }
-
-                        pendingNodeSnapRef.current = pendingSnap;
+                      // Snapping each member separately distorts a group or multi-selection.
+                      if (movedNodeIds.length !== 1) {
+                        pendingNodeSnapRef.current = null;
+                        commitDocument(nextDocument);
+                        return;
                       }
+                      const snappedDocument = snapWorkflowEditorNodePositionToCompatiblePort(
+                        nextDocument,
+                        movedNodeIds[0]!,
+                        { typeDefinitions },
+                      );
+                      const pendingSnap = pendingNodeSnapRef.current ?? {
+                        document: snappedDocument,
+                        nodeIds: new Set<string>(),
+                      };
+                      pendingSnap.document = snappedDocument;
+
+                      for (const nodeId of movedNodeIds) {
+                        pendingSnap.nodeIds.add(nodeId);
+                      }
+
+                      pendingNodeSnapRef.current = pendingSnap;
 
                       commitDocument(snappedDocument);
                     }
@@ -1351,18 +1480,9 @@ export function WorkflowWorkbench<
                   onConnectionCancel={() => {
                     connectionInProgressRef.current = false;
                   }}
-                  isConnectionValid={(connection) => {
-                    const validity = validateWorkflowEditorConnection(
-                      document,
-                      toWorkflowWorkbenchConnectionInput(connection),
-                      { typeDefinitions },
-                    );
-
-                    return {
-                      valid: validity.valid,
-                      reason: toUiConnectionInvalidReason(validity.reason),
-                    };
-                  }}
+                  isConnectionValid={isWorkflowConnectionValid}
+                  onConnectionReject={announceWorkflowConnectionRejection}
+                  showConnectionRejectionStatus={false}
                   onConnectionComplete={(connection) => {
                     connectionInProgressRef.current = false;
                     if (!readOnly) {
@@ -1466,15 +1586,11 @@ export function WorkflowWorkbench<
                     />
                   </>
                 )}
-                {typeof chrome?.palette === "function" ? (
-                  chrome.palette(workbenchController)
-                ) : chrome?.palette === "hidden" ? null : (
-                  <WorkflowWorkbenchPaletteOverlay
-                    controller={workbenchController}
-                    panel={overlays.palette}
-                    startTemplateDrag={startTemplateDrag}
-                  />
-                )}
+                {typeof chrome?.palette === "function"
+                  ? chrome.palette(workbenchController)
+                  : docked
+                    ? null
+                    : defaultPalette}
                 {typeof chrome?.inspector === "function"
                   ? chrome.inspector(workbenchController)
                   : null}
@@ -1488,7 +1604,7 @@ export function WorkflowWorkbench<
             execution={execution}
             humanTasks={humanTasks}
             id={inspectorPaneId}
-            panel={overlays.inspector}
+            panel={holdInspector ? { ...overlays.inspector, collapsed: true } : overlays.inspector}
             renderExecutionDetails={renderExecutionDetails}
           />
         )}
