@@ -58,6 +58,12 @@ dependency and trust it so its `prepare` script can build `dist`:
 Pin a commit from `main`; bump the SHA to upgrade. `bun run verify:git-install` checks this
 install path for the current (pushed) commit.
 
+Its owner dependencies `@moritzbrantner/graph-editor`, `@moritzbrantner/ui` and
+`@moenarch/editor-core` are pinned to built commits on their `dist/<package>` branches
+(`github:moritzbrantner/<repo>#<sha>`, #291). They install without a build step, so only
+`@moritzbrantner/workflow-editor` needs to be trusted. If your app depends on `ui` or `graph-editor`
+directly, pin the same commits as this package's `package.json` so bun installs one copy of each.
+
 The React workbench expects `react` as a peer dependency. Generic graph primitives,
 layout, runtime operations, commands, and canvas behavior come from
 `@moritzbrantner/graph-editor`; workflow-editor adds typed workflow semantics,

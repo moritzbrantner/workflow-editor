@@ -33,8 +33,8 @@ if (packageRoot.split(path.sep).includes("node_modules")) {
       recursive: true,
       filter: (source) => !skipped.has(source),
     });
-    // Lifecycle scripts stay on so trusted git dependencies (graph-editor) build their own dist;
-    // this script is a no-op in buildRoot because it is not below node_modules.
+    // Owner dependencies are built dist commits (#291), so no dependency builds here; this script
+    // is a no-op in buildRoot because it is not below node_modules.
     run(["install", "--frozen-lockfile"], buildRoot);
     run(["run", "build"], buildRoot);
 

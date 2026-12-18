@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { access, lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -83,7 +83,7 @@ async function restore() {
   await rm(targetDir, { force: true, recursive: true });
   await rm(stateFile, { force: true });
   run("bun", ["install", "--frozen-lockfile", "--force"], rootDir);
-  process.stdout.write(`registry dependency restored: ${dependency.packageName}\n`);
+  process.stdout.write(`pinned dist dependency restored: ${dependency.packageName}\n`);
 }
 
 async function status() {
@@ -99,7 +99,9 @@ async function status() {
   try {
     const targetStat = await lstat(targetDir);
     await access(path.join(targetDir, "package.json"));
-    if (targetStat.isSymbolicLink()) {
+    // bun's isolated linker installs every package as a link into node_modules/.bun.
+    const bunStoreDir = path.join(rootDir, "node_modules", ".bun") + path.sep;
+    if (targetStat.isSymbolicLink() && !(await realpath(targetDir)).startsWith(bunStoreDir)) {
       fail(
         `untracked source link is active for ${dependency.packageName}; rerun source:prepare or source:restore`,
       );
@@ -113,7 +115,7 @@ async function status() {
     throw error;
   }
 
-  process.stdout.write(`registry dependency active: ${dependency.packageName}\n`);
+  process.stdout.write(`pinned dist dependency active: ${dependency.packageName}\n`);
 }
 
 async function smoke() {
