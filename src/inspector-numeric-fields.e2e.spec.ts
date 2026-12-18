@@ -20,6 +20,22 @@ async function storedThreshold(page: Page) {
   }, storageKey);
 }
 
+/**
+ * Fits the graph, then zooms in until nodes show their inline fields: a fitted graph can be at a
+ * semantic zoom level that leaves them out (#298).
+ */
+async function fitViewAtFullDetail(page: Page) {
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  const surface = page.locator('[data-slot="workflow-builder-surface"]:visible').first();
+  for (let step = 0; step < 5; step += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one zoom step at a time.
+    if ((await surface.getAttribute("data-detail-level")) === "full") return;
+    // oxlint-disable-next-line no-await-in-loop -- one zoom step at a time.
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  }
+  await expect(surface).toHaveAttribute("data-detail-level", "full");
+}
+
 async function openScoreLead(page: Page) {
   const leadIntake = page.getByRole("button", { name: "Lead Intake Automation", exact: true });
   const anyTitle = page.locator('button[aria-haspopup="dialog"]').first();
@@ -125,7 +141,7 @@ test("edits a score on the node, tracks history and reopens the same contract", 
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
   await openScoreLead(page);
-  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  await fitViewAtFullDetail(page);
   const node = page
     .locator('[data-slot="workflow-builder-node"][data-node-id="score"]:visible')
     .first();
@@ -161,7 +177,7 @@ test("edits a score on the node, tracks history and reopens the same contract", 
   await expect(inline).toHaveValue("70");
   await page.getByRole("button", { name: "Redo", exact: true }).click();
   await expect(inline).toHaveValue("42.5");
-  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  await fitViewAtFullDetail(page);
   const surface = page.locator('[data-slot="workflow-builder-surface"]:visible').first();
   const viewport = (await surface.boundingBox())!;
   const score = (await node.boundingBox())!;

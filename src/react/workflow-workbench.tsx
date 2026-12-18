@@ -40,7 +40,6 @@ import {
   getWorkflowEditorNodeGroupId,
   isWorkflowEditorIterationNode,
   isWorkflowEditorObjectConstructorNode,
-  moveWorkflowEditorGroup,
   normalizeWorkflowEditorDocument,
   normalizeWorkflowEditorSelection,
   removeWorkflowEditorEdge,
@@ -70,7 +69,7 @@ import {
   renderWorkflowDynamicPortControl,
 } from "./dynamic-port-controls";
 import { InlinePortField, inlinePortField } from "./inline-port-field";
-import { WorkflowGroupOverlays } from "./group-overlays";
+import { WorkflowGroupActions } from "./group-actions";
 import {
   isWorkflowEditorJsonPrimitiveNode,
   WorkflowJsonPrimitiveNodeValueControl,
@@ -127,8 +126,6 @@ import {
   normalizeWorkflowEditorViewport,
   toUiConnectionInvalidReason,
   toWorkflowWorkbenchConnectionInput,
-  workflowEditorMaxZoom,
-  workflowEditorMinZoom,
 } from "./workbench-model";
 import {
   getWorkflowWorkbenchNestedAction,
@@ -138,6 +135,7 @@ import {
 import { useWorkflowWorkbenchOverlayState } from "./workbench-overlay-state";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
 import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
+import { useWorkflowWorkbenchGraphView } from "./workbench-graph-view";
 import type {
   WorkflowWorkbenchController,
   WorkflowWorkbenchInspectorContext,
@@ -353,28 +351,6 @@ export function WorkflowWorkbench<
         : designUiEdges,
     [designUiEdges, execution],
   );
-  const minimizedGroups = useMemo(
-    () => (document.groups ?? []).filter((group) => group.minimized === true),
-    [document.groups],
-  );
-  const hiddenNodeIds = useMemo(
-    () => minimizedGroups.flatMap((group) => group.nodeIds),
-    [minimizedGroups],
-  );
-  const hiddenEdgeIds = useMemo(() => {
-    const minimizedGroupByNodeId = new Map<string, string>();
-    for (const group of minimizedGroups) {
-      for (const nodeId of group.nodeIds) {
-        minimizedGroupByNodeId.set(nodeId, group.id);
-      }
-    }
-
-    return document.edges.flatMap((edge) => {
-      const sourceGroupId = minimizedGroupByNodeId.get(edge.sourceNodeId);
-      const targetGroupId = minimizedGroupByNodeId.get(edge.targetNodeId);
-      return sourceGroupId && sourceGroupId === targetGroupId ? [edge.id] : [];
-    });
-  }, [document.edges, minimizedGroups]);
   const templateRegistry = useMemo(
     () => createWorkflowEditorNodeTemplateRegistry(nodeTemplates, { typeDefinitions }),
     [nodeTemplates, typeDefinitions],
@@ -415,11 +391,10 @@ export function WorkflowWorkbench<
     redoWorkbench,
     renameSelectedGroup,
     restoreComposition,
-    runGraphCommand,
+    runGraphCommand: runDocumentCommand,
     selectAll,
     selectedNodeHasWorkflowReference,
     selectedNodeWorkflowReferenceValid,
-    toggleSelectedGroupMinimized,
     undoWorkbench,
     ungroupSelection,
     updateDocument,
@@ -447,6 +422,31 @@ export function WorkflowWorkbench<
     uiCreatedConnectionCommitKeyRef,
     wireTies,
   });
+  const groupActionDrafts = useMemo(
+    () => ({ objectConstructorExpressions: objectConstructorExpressionDrafts }),
+    [objectConstructorExpressionDrafts],
+  );
+  // Find, trace, group collapse, align and the canvas's own zoom and Fit view (graph-editor
+  // #161, #162, #206, #217): GraphCanvas draws them, this keeps the workflow's state and steps.
+  const graphView = useWorkflowWorkbenchGraphView({
+    runtime,
+    readOnly,
+    layoutDrafts: groupActionDrafts,
+    fallbackFitView: fitWorkflowWorkbenchView,
+    fallbackSetZoom: (zoom: number) =>
+      commitViewportChange({
+        ...normalizeWorkflowEditorViewport(document.viewport),
+        zoom: clampWorkflowEditorZoom(zoom),
+      }),
+  });
+  const runGraphCommand = (commandId: string) => {
+    if (!graphView.runCommand(commandId)) runDocumentCommand(commandId);
+  };
+  const toggleSelectedGroupMinimized = () => {
+    if (selectedGroup) {
+      graphView.actions.setGroupsCollapsed([selectedGroup.id], selectedGroup.minimized !== true);
+    }
+  };
   const overlays = useWorkflowWorkbenchOverlayState({
     containerRef,
     nothingSelected,
@@ -992,6 +992,13 @@ export function WorkflowWorkbench<
       if (!commandId) {
         return;
       }
+      // Find (Mod+F) is the workbench's only while focus is in it; elsewhere the browser finds.
+      if (
+        commandId === "find-node" &&
+        !(event.target instanceof Node && layoutRef.current?.contains(event.target))
+      ) {
+        return;
+      }
 
       event.preventDefault();
       event.stopPropagation();
@@ -1147,7 +1154,7 @@ export function WorkflowWorkbench<
       run: deleteSelection,
     },
     { id: "select-all", label: "Select all", run: selectAll },
-    { id: "fit-view", label: "Fit view", run: fitWorkflowWorkbenchView },
+    { id: "fit-view", label: "Fit view", run: graphView.actions.fitView },
     {
       id: "auto-layout",
       label: "Arrange all",
@@ -1169,6 +1176,7 @@ export function WorkflowWorkbench<
     { id: "export-json", label: "Export JSON", run: () => {} },
     { id: "import-json", label: "Import JSON", disabled: readOnly, run: () => {} },
     ...wireTies.commands,
+    ...graphView.commands,
   ] satisfies GraphWorkbenchAction[];
 
   const graphController = {
@@ -1205,12 +1213,7 @@ export function WorkflowWorkbench<
       setShowMiniMap: () => {},
       wireTieMode: wireTies.wireTieMode,
       setWireTieMode: wireTies.setWireTieMode,
-      setZoom: (zoom: number) => {
-        commitViewportChange({
-          ...normalizeWorkflowEditorViewport(document.viewport),
-          zoom: clampWorkflowEditorZoom(zoom),
-        });
-      },
+      ...graphView.view,
     },
     actions: {
       addTemplateNode: (template, position) =>
@@ -1236,12 +1239,12 @@ export function WorkflowWorkbench<
       pasteSelection,
       duplicateSelection,
       selectAll,
-      fitView: fitWorkflowWorkbenchView,
       autoLayout: arrangeAll,
       groupSelection,
       ungroupSelection,
       tieSelection: wireTies.tieSelection,
       untieSelection: wireTies.untieSelection,
+      ...graphView.actions,
       importJson: async (file?: File) => {
         if (readOnly || !file) {
           return;
@@ -1563,8 +1566,8 @@ export function WorkflowWorkbench<
                   selectedNodeIds={selection.nodeIds}
                   selectedEdgeIds={selection.edgeIds}
                   selectedGroupIds={selection.groupIds}
-                  hiddenNodeIds={hiddenNodeIds}
-                  hiddenEdgeIds={hiddenEdgeIds}
+                  // Group frames, collapse cards and member hiding are GraphCanvas's (#298).
+                  {...graphView.canvasProps}
                   readOnly={readOnly}
                   showMiniMap
                   showPortColumnHeaders={false}
@@ -1758,8 +1761,6 @@ export function WorkflowWorkbench<
                         })
                       : null;
                   }}
-                  minZoom={workflowEditorMinZoom}
-                  maxZoom={workflowEditorMaxZoom}
                   viewport={document.viewport}
                   toolbarLabel="Workflow"
                   onNodesChange={(changedNodes) => {
@@ -1877,63 +1878,36 @@ export function WorkflowWorkbench<
                 ) : null}
                 {chrome?.nodeControls === "hidden" ? null : (
                   <>
-                    <WorkflowGroupOverlays
+                    <WorkflowGroupActions
+                      containerRef={containerRef}
                       document={document}
+                      drafts={groupActionDrafts}
                       readOnly={readOnly}
-                      selectedGroupId={primarySelectedGroupId}
-                      zoom={document.viewport?.zoom ?? 1}
                       onDeleteGroup={(groupId) => {
-                        emitSelectionState({
+                        const groupSelectionState = {
                           nodeIds: [],
                           edgeIds: [],
                           groupIds: [groupId],
-                          primary: { type: "group", id: groupId },
-                        });
-                        commitDocument(
-                          removeWorkflowEditorSelection(document, {
-                            nodeIds: [],
-                            edgeIds: [],
-                            groupIds: [groupId],
-                            primary: { type: "group", id: groupId },
-                          }),
+                          primary: { type: "group" as const, id: groupId },
+                        };
+                        emitSelectionState(groupSelectionState);
+                        commitDocument((latest) =>
+                          removeWorkflowEditorSelection(latest, groupSelectionState),
                         );
-                      }}
-                      onMoveGroup={(groupId, delta) => {
-                        commitDocument(moveWorkflowEditorGroup(document, groupId, delta));
                       }}
                       onRenameGroup={(groupId, label) => {
-                        const nextLabel = label.trim();
-                        if (nextLabel) {
-                          commitDocument(
-                            updateWorkflowEditorGroup(document, groupId, { label: nextLabel }),
-                          );
-                        }
-                      }}
-                      onSelectGroup={(groupId) => {
-                        emitSelectionState({
-                          nodeIds: [],
-                          edgeIds: [],
-                          groupIds: [groupId],
-                          primary: { type: "group", id: groupId },
-                        });
-                      }}
-                      onToggleGroupMinimized={(groupId) => {
-                        const group = document.groups?.find(
-                          (candidate) => candidate.id === groupId,
+                        commitDocument((latest) =>
+                          updateWorkflowEditorGroup(latest, groupId, { label }),
                         );
-                        if (group) {
-                          commitDocument(
-                            updateWorkflowEditorGroup(document, groupId, {
-                              minimized: group.minimized !== true,
-                            }),
-                          );
-                        }
                       }}
                       onUngroupGroup={(groupId) => {
-                        const group = document.groups?.find(
+                        const group = getLatestDocument().groups?.find(
                           (candidate) => candidate.id === groupId,
                         );
-                        const nextDocument = ungroupWorkflowEditorGroup(document, groupId);
+                        const nextDocument = ungroupWorkflowEditorGroup(
+                          getLatestDocument(),
+                          groupId,
+                        );
                         commitDocument(nextDocument);
                         emitSelectionState(
                           {

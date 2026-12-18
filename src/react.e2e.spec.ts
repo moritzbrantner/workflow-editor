@@ -735,12 +735,15 @@ test.describe("WorkflowWorkbench desktop", () => {
     await expect
       .poll(async () => (await readDocument(page)).groups?.[0]?.nodeIds.slice().sort())
       .toEqual(["input", "transform"]);
-    const group = page.locator('[data-slot="workflow-group"]');
-    await group.getByRole("button", { name: /^Minimize .* group$/ }).click();
-    await expect(node("input")).toHaveAttribute("data-hidden", "true");
-    await expect(node("transform")).toHaveAttribute("data-hidden", "true");
+    // GraphCanvas owns the group frame and its collapse toggle (#298).
+    const group = page.locator('[data-slot="workflow-builder-group"]');
+    await page.getByRole("button", { name: "Fit view", exact: true }).click();
+    await page.getByRole("button", { name: /^Collapse Group \d+$/ }).click();
+    await expect(group).toHaveAttribute("data-collapsed", "true");
+    await expect(node("input")).toHaveCount(0);
+    await expect(node("transform")).toHaveCount(0);
     await expect(title("decision")).toBeVisible();
-    await group.getByRole("button", { name: /^Expand .* group$/ }).click();
+    await page.getByRole("button", { name: /^Expand Group \d+$/ }).click();
     await page.keyboard.press("ControlOrMeta+Shift+g");
     await expect(group).toHaveCount(0);
     await expect.poll(async () => (await readDocument(page)).groups).toBeUndefined();
@@ -756,47 +759,25 @@ test.describe("WorkflowWorkbench desktop", () => {
     await addNodeToSelection(page, "Transform");
     await pressShortcut(page, "Mod+G");
     await expect(
-      page.locator('[data-slot="workflow-group"][data-group-id="group-1"]'),
+      page.locator('[data-slot="workflow-builder-group"][data-group-id="group-1"]'),
     ).toBeVisible();
     await expect(page.getByTestId("selection-count").first()).toHaveText("1 selected");
 
     const beforeMove = await readDocument(page);
     const beforeInput = beforeMove.nodes.find((node) => node.id === "input")!;
     const beforeTransform = beforeMove.nodes.find((node) => node.id === "transform")!;
-    const groupDragHandle = page
-      .locator(
-        '[data-slot="workflow-group"][data-group-id="group-1"] [data-slot="workflow-group-drag-handle"]',
-      )
-      .first();
-    const groupDragHandleBox = await groupDragHandle.boundingBox();
-    expect(groupDragHandleBox).not.toBeNull();
-    await groupDragHandle.dispatchEvent("pointerdown", {
-      bubbles: true,
-      button: 0,
-      buttons: 1,
-      clientX: groupDragHandleBox!.x + 4,
-      clientY: groupDragHandleBox!.y + 4,
-      pointerId: 1,
-      pointerType: "mouse",
+    // GraphCanvas's own frame drag moves every member (#298): there is no workflow drag handle.
+    await page.getByRole("button", { name: "Fit view", exact: true }).click();
+    const groupFrame = page.locator(
+      '[data-slot="workflow-builder-group"][data-group-id="group-1"]',
+    );
+    const frameBox = (await groupFrame.boundingBox())!;
+    await page.mouse.move(frameBox.x + frameBox.width - 6, frameBox.y + frameBox.height - 6);
+    await page.mouse.down();
+    await page.mouse.move(frameBox.x + frameBox.width + 44, frameBox.y + frameBox.height + 24, {
+      steps: 8,
     });
-    await page.dispatchEvent("body", "pointermove", {
-      bubbles: true,
-      button: 0,
-      buttons: 1,
-      clientX: groupDragHandleBox!.x + 54,
-      clientY: groupDragHandleBox!.y + 34,
-      pointerId: 1,
-      pointerType: "mouse",
-    });
-    await page.dispatchEvent("body", "pointerup", {
-      bubbles: true,
-      button: 0,
-      buttons: 0,
-      clientX: groupDragHandleBox!.x + 54,
-      clientY: groupDragHandleBox!.y + 34,
-      pointerId: 1,
-      pointerType: "mouse",
-    });
+    await page.mouse.up();
 
     // The document reaches the fixture's JSON through the editor's library update, a few renders later.
     await expect
@@ -809,21 +790,17 @@ test.describe("WorkflowWorkbench desktop", () => {
     expect(afterInput.y - beforeInput.y).toBe(afterTransform.y - beforeTransform.y);
     expect(afterInput.x).not.toBe(beforeInput.x);
 
-    await page.getByRole("button", { name: "Minimize Group 1 group", exact: true }).click();
-    await expect(page.locator('[data-slot="workflow-group"][data-minimized="true"]')).toBeVisible();
+    await page.getByRole("button", { name: "Collapse Group 1", exact: true }).click();
+    await expect(groupFrame).toHaveAttribute("data-collapsed", "true");
     await expect(
-      page.locator('[data-slot="workflow-builder-node"][data-node-id="input"][data-hidden="true"]'),
-    ).toHaveCount(1);
+      page.locator('[data-slot="workflow-builder-node"][data-node-id="input"]'),
+    ).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Expand Group 1 group", exact: true }).click();
-    await expect(page.locator('[data-slot="workflow-group"][data-minimized="true"]')).toHaveCount(
-      0,
-    );
+    await page.getByRole("button", { name: "Expand Group 1", exact: true }).click();
+    await expect(groupFrame).not.toHaveAttribute("data-collapsed", "true");
 
     await pressShortcut(page, "Shift+Mod+G");
-    await expect(page.locator('[data-slot="workflow-group"][data-group-id="group-1"]')).toHaveCount(
-      0,
-    );
+    await expect(groupFrame).toHaveCount(0);
     expect((await readDocument(page)).groups).toBeUndefined();
   });
 

@@ -46,14 +46,9 @@ async function documentPath(page: Page) {
   return JSON.parse((await page.getByTestId("document-path-json").textContent()) ?? "[]");
 }
 
-/**
- * Chooses a node menu item by keyboard. A pointer press on a node menu item is taken by
- * GraphCanvas's surface as an empty-canvas press (the portaled menu bubbles through React), so
- * items are chosen by keyboard until graph-editor ignores presses from outside its surface.
- */
+/** Opens a node's menu with a click and returns one of its items (graph-editor #214). */
 async function chooseFromNodeMenu(page: Page, nodeLabel: string, item: string | RegExp) {
-  await page.getByRole("button", { name: `Open ${nodeLabel} menu`, exact: true }).focus();
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: `Open ${nodeLabel} menu`, exact: true }).click();
   const menuItem = page.getByRole("menuitem", { name: item });
   await expect(menuItem).toBeVisible();
   return menuItem;
@@ -103,8 +98,7 @@ test.describe("nested workflow navigation", () => {
 
     // Level 2 from the node menu; both documents are called "Enrich".
     const openLookup = await chooseFromNodeMenu(page, "Lookup address", "Open workflow");
-    await openLookup.focus();
-    await page.keyboard.press("Enter");
+    await openLookup.click();
     await expect(crumbs(page)).toHaveText([
       "Order Pipeline",
       "Enrich (via Enrich shipping)",
@@ -124,8 +118,7 @@ test.describe("nested workflow navigation", () => {
 
     // An authorized edit in the child document.
     const deleteScore = await chooseFromNodeMenu(page, "Score", "Delete");
-    await deleteScore.focus();
-    await page.keyboard.press("Enter");
+    await deleteScore.click();
     await expect(page.getByTestId("node-count")).toHaveText("1");
 
     // Direct return to the top-level ancestor restores its instance and view.
@@ -189,8 +182,7 @@ test.describe("nested workflow navigation", () => {
     const before = await page.getByTestId("library-json").textContent();
 
     const openComposition = await chooseFromNodeMenu(page, "Normalize", "Open composition");
-    await openComposition.focus();
-    await page.keyboard.press("Enter");
+    await openComposition.click();
     await expect(crumbs(page)).toHaveText(["Order Pipeline", "Normalize"]);
     await expect(trail(page)).toContainText("Read-only");
     await expect(nodeTitle(page, "Trim")).toBeVisible();

@@ -64,6 +64,7 @@ import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-mo
 import { getWorkflowWorkbenchNestedAction } from "./nested-navigation";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
 import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
+import { useWorkflowWorkbenchGraphView } from "./workbench-graph-view";
 import type {
   WorkflowEditorPoint,
   WorkflowWorkbenchController,
@@ -114,17 +115,7 @@ export function useWorkflowWorkbenchController<
   TEdgeData,
   TTemplateData
 >): WorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData> {
-  const {
-    dispatchGraphOperation,
-    document,
-    documentContext,
-    emitGraphRuntimeDocument,
-    emitSelectionState: setSelection,
-    graphRuntime,
-    latestSelectionRef,
-    selection,
-    setGraphRuntime,
-  } = useWorkflowWorkbenchRuntime({
+  const runtime = useWorkflowWorkbenchRuntime({
     sourceDocument,
     linkedTemplates: nodeTemplates as unknown as readonly WorkflowEditorNodeTemplate<TNodeData>[],
     selectedNodeId,
@@ -136,6 +127,17 @@ export function useWorkflowWorkbenchController<
     onSelectionChange,
     onSelectionStateChange,
   });
+  const {
+    dispatchGraphOperation,
+    document,
+    documentContext,
+    emitGraphRuntimeDocument,
+    emitSelectionState: setSelection,
+    graphRuntime,
+    latestSelectionRef,
+    selection,
+    setGraphRuntime,
+  } = runtime;
   const wireTies = useWorkflowWorkbenchWireTies({
     document,
     dispatchGraphOperation,
@@ -453,7 +455,7 @@ export function useWorkflowWorkbenchController<
   };
   const toggleSelectedGroupMinimized = () => {
     if (selectedGroup) {
-      updateSelectedGroup({ minimized: selectedGroup.minimized !== true });
+      graphView.actions.setGroupsCollapsed([selectedGroup.id], selectedGroup.minimized !== true);
     }
   };
   const selectAll = () => {
@@ -484,6 +486,18 @@ export function useWorkflowWorkbenchController<
     );
     emitGraphRuntimeDocument({ ...document, viewport });
   };
+  // The same find, trace, collapse, align and viewport state as the rendered workbench; without a
+  // canvas, Fit view and zoom fall back to the document viewport.
+  const graphView = useWorkflowWorkbenchGraphView({
+    runtime,
+    readOnly,
+    fallbackFitView: fitView,
+    fallbackSetZoom: (zoom: number) =>
+      onViewportChange?.({
+        ...normalizeWorkflowEditorViewport(document.viewport),
+        zoom: clampWorkflowEditorZoom(zoom),
+      }),
+  });
   const undo = () => {
     const nextRuntime = undoGraphEditorRuntime(graphRuntime);
     setGraphRuntime(nextRuntime);
@@ -503,6 +517,7 @@ export function useWorkflowWorkbenchController<
     setSelection(nextRuntime.selection, nextDocument);
   };
   const runCommand = (commandId: GraphWorkbenchCommandId | string) => {
+    if (graphView.runCommand(commandId)) return;
     switch (commandId) {
       case "undo":
         undo();
@@ -614,13 +629,14 @@ export function useWorkflowWorkbenchController<
     { id: "duplicate", label: "Duplicate", disabled: readOnly, run: duplicateSelection },
     { id: "delete", label: "Delete", destructive: true, disabled: readOnly, run: deleteSelection },
     { id: "select-all", label: "Select all", run: selectAll },
-    { id: "fit-view", label: "Fit view", run: fitView },
+    { id: "fit-view", label: "Fit view", run: graphView.actions.fitView },
     { id: "auto-layout", label: "Arrange all", disabled: readOnly, run: arrangeAll },
     { id: "group-selection", label: "Group", disabled: readOnly, run: groupSelection },
     { id: "ungroup-selection", label: "Ungroup", disabled: readOnly, run: ungroupSelection },
     { id: "export-json", label: "Export JSON", run: () => {} },
     { id: "import-json", label: "Import JSON", disabled: readOnly, run: () => {} },
     ...wireTies.commands,
+    ...graphView.commands,
   ] satisfies GraphWorkbenchAction[];
 
   const graphController = {
@@ -657,11 +673,7 @@ export function useWorkflowWorkbenchController<
       setShowMiniMap: () => {},
       wireTieMode: wireTies.wireTieMode,
       setWireTieMode: wireTies.setWireTieMode,
-      setZoom: (zoom: number) =>
-        onViewportChange?.({
-          ...normalizeWorkflowEditorViewport(document.viewport),
-          zoom: clampWorkflowEditorZoom(zoom),
-        }),
+      ...graphView.view,
     },
     actions: {
       addTemplateNode: (template, position) =>
@@ -690,12 +702,12 @@ export function useWorkflowWorkbenchController<
       pasteSelection,
       duplicateSelection,
       selectAll,
-      fitView,
       autoLayout: arrangeAll,
       groupSelection,
       ungroupSelection,
       tieSelection: wireTies.tieSelection,
       untieSelection: wireTies.untieSelection,
+      ...graphView.actions,
       importJson: async (file?: File) => {
         if (!file || readOnly) {
           return;

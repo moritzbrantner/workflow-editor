@@ -166,16 +166,19 @@ export function createWorkflowWorkbenchDocumentActions<
   });
 
   const commitViewportChange = (viewport: WorkflowEditorViewport) => {
-    // The viewport follows any change this event already made (#302).
+    // The viewport follows any change this event already made (#302), including a selection
+    // reported in the same event, such as find selecting a node and bringing it into view
+    // (graph-editor #208): neither overwrites the other.
     const latest = getLatestDocument();
+    const latestSelection = latestSelectionRef.current;
     onViewportChange?.(viewport);
     dispatchGraphOperation(
       createGraphEditorUpdateViewportOperation<TNodeData, TEdgeData, WorkflowEditorPortType>(
         viewport,
         {
           history: false,
-          selectionBefore: selection,
-          selectionAfter: selection,
+          selectionBefore: latestSelection,
+          selectionAfter: latestSelection,
         },
       ),
       { emitDocument: false, emitSelection: false },
