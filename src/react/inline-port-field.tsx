@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Checkbox, SelectDropdown } from "@moritzbrantner/ui";
 import {
   isWorkflowEditorInspectorFieldVisible,
@@ -8,54 +7,7 @@ import {
   type WorkflowEditorInspectorFieldDefinition,
 } from "../core-inspector-fields";
 import type { WorkflowEditorNode } from "../core-types";
-import { ExactNumberInput } from "./exact-number-input";
-
-// Keep typing local so one Enter or blur produces one history entry.
-function InlineNumber({
-  field,
-  value,
-  label,
-  disabled,
-  commit,
-}: {
-  field: WorkflowEditorInspectorFieldDefinition;
-  value: unknown;
-  label: string;
-  disabled: boolean;
-  commit: (value: unknown) => void;
-}) {
-  const initial = typeof value === "number" ? value : null;
-  const [draft, setDraft] = useState(initial);
-  return (
-    <ExactNumberInput
-      className="h-6 w-full min-w-0"
-      inputClassName="min-w-0 px-1 text-xs"
-      aria-label={label}
-      disabled={disabled}
-      min={field.min}
-      max={field.max}
-      integer={field.integer}
-      value={draft}
-      onValueChange={setDraft}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          setDraft(initial);
-        }
-        if (event.key === "Enter") {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-      }}
-      onBlur={(event) => {
-        const text = event.currentTarget.value.trim();
-        if (text && draft !== null && Number(text) === draft) commit(draft);
-        else if (!text && !field.required) commit(undefined);
-        setDraft(initial);
-      }}
-    />
-  );
-}
+import { CommitOnBlurNumberInput } from "./exact-number-input";
 
 export function InlinePortField<T extends Record<string, unknown>>({
   field,
@@ -103,13 +55,18 @@ export function InlinePortField<T extends Record<string, unknown>>({
         />
       ) : (
         <span className="ml-auto w-14 shrink-0">
-          <InlineNumber
-            key={String(value)}
-            field={field}
-            label={label}
-            value={value}
+          {/* Typing stays local: one Enter or blur is one history entry. */}
+          <CommitOnBlurNumberInput
+            className="h-6 w-full min-w-0"
+            inputClassName="min-w-0 px-1 text-xs"
+            aria-label={label}
             disabled={disabled}
-            commit={commit}
+            min={field.min}
+            max={field.max}
+            integer={field.integer}
+            clearable={!field.required}
+            value={typeof value === "number" ? value : null}
+            onCommit={(next) => commit(next ?? undefined)}
           />
         </span>
       )}
