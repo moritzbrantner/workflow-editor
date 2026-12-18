@@ -62,7 +62,7 @@
   },
   "dependencies": {
     "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#905ac18acf5d23421d56b4a041f8b94b9fc13d9a",
-    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#4fb3bff76e0890058e816b7880e418b601da0446",
+    "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#3160c08d9b71ae254fd8dc48f9fc43c4f9879b18",
     "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#eed205a2d605512bb18d07fec3636ba411b9480a",
     "lucide-react": "^1.17.0",
     "typescript": "6.0.3"

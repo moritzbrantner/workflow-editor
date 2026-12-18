@@ -76,7 +76,6 @@ async function addNodeToSelection(page: Page, label: string) {
           shiftKey: true,
         }),
       );
-      element.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
       element.dispatchEvent(
         new PointerEvent("pointerup", {
           bubbles: true,
@@ -87,6 +86,9 @@ async function addNodeToSelection(page: Page, label: string) {
           shiftKey: true,
         }),
       );
+      // A pointer click (`detail` 1) after the release, as a browser sends it; `detail` 0 would be
+      // keyboard activation, which GraphCanvas selects again (graph-editor#176).
+      element.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, shiftKey: true }));
     });
 }
 

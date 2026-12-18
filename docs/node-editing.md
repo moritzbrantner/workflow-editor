@@ -145,10 +145,11 @@ canvas node because node geometry depends on them.
 
 ## Canvas gestures
 
-graph-editor's `GraphCanvas` owns generic gestures. That covers node and group drag, drag
-ownership inside nodes, marquee selection, connecting, rewiring, keyboard navigation and
-connection-target validation. Its status region for refused connections is turned off
-(`showConnectionRejectionStatus={false}`); `onConnectionReject` sends the workflow's own reason to
+graph-editor's `GraphCanvas` owns generic gestures. That covers background pan (pointer capture,
+so a drag keeps panning outside the canvas, and one-finger touch pan), wheel pan and zoom, node
+and group drag, drag ownership inside nodes, marquee selection, clearing the selection on an empty
+click, connecting, rewiring, keyboard navigation and connection-target validation. Its status
+region for refused connections is turned off (`showConnectionRejectionStatus={false}`); `onConnectionReject` sends the workflow's own reason to
 the workbench announcer instead. Workflow Editor supplies only workflow semantics. These are
 `isConnectionValid` (memoized: it runs once per candidate port), port-snap positions, group drag
 sets and the node and port content.
@@ -158,16 +159,45 @@ stop events. A press on them selects the node through `GraphCanvas`. Being form 
 consumer slot, they never start a node drag (graph-editor#46). Port-name editors cover the label and
 type of their compact port row (graph-editor#47); the socket at the outer edge stays a drop target.
 
-Some generic handlers still live in `src/react/workbench-canvas-interactions.ts`. They keep the
-current workflow defaults until graph-editor provides them:
+The workbench has no gesture handlers of its own (#254). It only chooses which inputs start the
+generic gestures and passes that to `GraphCanvas` as `surfaceGestures` (graph-editor#191).
+`workflowEditorCanvasSurfaceGestures` (`src/react/canvas-surface-gestures.ts`) is the default:
 
-| Workflow default                                                 | GraphCanvas today                   | Waits for              |
-| ---------------------------------------------------------------- | ----------------------------------- | ---------------------- |
-| Plain wheel pans horizontally, Shift+wheel vertically            | ignored                             | graph-editor#191       |
-| Ctrl/Cmd+wheel zooms continuously around the pointer             | zooms in fixed 10% steps            | graph-editor#191       |
-| Background drag keeps panning outside the canvas; one-finger pan | drag ends at the edge; no touch pan | graph-editor#178, #179 |
-| Clicking the empty canvas clears the selection                   | keeps the selection                 | graph-editor#177       |
-| Ctrl/Cmd-click on a node title toggles it once                   | the press is handled twice          | graph-editor#176       |
+| Input on the empty canvas         | Workflow Editor                       | Graph Editor workbench  |
+| --------------------------------- | ------------------------------------- | ----------------------- |
+| Wheel                             | pans horizontally                     | scrolls natively        |
+| Shift+wheel                       | pans vertically                       | scrolls natively        |
+| Ctrl+wheel (and trackpad pinch)   | zooms continuously around the pointer | zooms in 10% steps      |
+| Cmd+wheel                         | pans like the plain wheel             | zooms in 10% steps      |
+| Drag                              | pans                                  | pans                    |
+| Shift, Ctrl or Cmd+drag           | draws a marquee                       | draws a marquee         |
+| Alt+drag (where ties are offered) | draws a wire-tie stroke               | draws a wire-tie stroke |
+| One-finger touch drag             | pans (not remappable)                 | pans (not remappable)   |
 
-The wheel mapping is an intentional input-profile difference from the Graph Editor workbench. The
-other rows compensate for graph-editor defects and go away when they are fixed.
+The wheel rows are an intentional input-profile difference from the Graph Editor workbench; the
+drag rows are graph-editor's built-in mapping. A wheel over a popover inside the canvas scrolls the
+popover. A read-only canvas starts no drag gesture; the wheel still moves the view there, and the
+document's stored viewport stays as it is.
+
+A host with an input profile passes its own `surfaceGestures` to `WorkflowWorkbench`; a field it
+leaves out keeps the workflow default. To derive the rules from shared input bindings, map the
+host's action ids to gesture actions with graph-editor's adapter:
+
+```ts
+import { getGraphCanvasSurfaceGesturesFromBindings } from "@moritzbrantner/graph-editor/react";
+
+const surfaceGestures = getGraphCanvasSurfaceGesturesFromBindings(resolvedBindings, {
+  "canvas.zoom": "zoom",
+  "canvas.pan-horizontal": "pan-x",
+  "canvas.pan-vertical": "pan-y",
+  "canvas.marquee": "marquee",
+  "canvas.pan": "pan",
+});
+```
+
+The adapter turns each single-stroke `WheelStroke` or primary `MouseButtonStroke` binding into a
+rule for its exact modifiers, so an unbound modifier combination does nothing; check conflicts
+with input-bindings first. Touch and keyboard input are not remapped.
+
+Group frames (`src/react/group-overlays.tsx`) still drag from their own header, because
+`GraphCanvas` draws no group frame yet (graph-editor#162).
