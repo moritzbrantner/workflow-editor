@@ -1,3 +1,5 @@
+import { downloadEditorJson, ensureEditorJsonFilename } from "@moenarch/editor-core/browser";
+
 import type { WorkflowEditorInputProfile } from "./core-workflow-inputs";
 import {
   getWorkflowEditorWorkflowInterface,
@@ -649,19 +651,14 @@ export function downloadWorkflowEditorDocumentJson<
     return;
   }
 
-  const file = buildWorkflowEditorDocumentFile(document, options);
-  const blob = new Blob([`${JSON.stringify(file, null, 2)}\n`], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = globalThis.document.createElement("a");
-  anchor.href = url;
-  anchor.download = ensureJsonFilename(filename);
-  globalThis.document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  downloadEditorJson(buildWorkflowEditorDocumentFile(document, options), { filename });
 }
 
-/** Downloads raw stored library data (for example an unreadable payload) for manual recovery. */
+/**
+ * Downloads raw stored library data (for example an unreadable payload) for manual recovery. The
+ * text is saved byte for byte, which editor-core's `downloadEditorJson` (it serializes a value)
+ * cannot do, so this keeps its own blob download.
+ */
 export function downloadWorkflowEditorStoredData(
   raw: string,
   filename = "workflow-library-recovery.json",
@@ -672,7 +669,7 @@ export function downloadWorkflowEditorStoredData(
   const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
   const anchor = globalThis.document.createElement("a");
   anchor.href = url;
-  anchor.download = ensureJsonFilename(filename);
+  anchor.download = ensureEditorJsonFilename(filename);
   globalThis.document.body.append(anchor);
   anchor.click();
   anchor.remove();
@@ -1143,10 +1140,6 @@ function createWorkflowEditorId(prefix: string) {
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
   return `${prefix}-${random}`;
-}
-
-function ensureJsonFilename(filename: string) {
-  return filename.toLowerCase().endsWith(".json") ? filename : `${filename}.json`;
 }
 
 export {

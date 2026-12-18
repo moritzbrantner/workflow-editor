@@ -289,3 +289,38 @@ describe("@moritzbrantner/workflow-editor history viewport (#305)", () => {
     expect(history.present.viewport).toEqual(view(80));
   });
 });
+
+describe("@moritzbrantner/workflow-editor history flags (#262)", () => {
+  const withReview = addWorkflowEditorNode(document, {
+    id: "review",
+    label: "Review",
+    x: 300,
+    y: 120,
+  });
+
+  test("every returned history carries canUndo and canRedo matching its stacks", () => {
+    let history = createWorkflowEditorHistory(document);
+    expect(history).toMatchObject({ canUndo: false, canRedo: false });
+
+    history = commitWorkflowEditorHistory(history, withReview);
+    expect(history).toMatchObject({ canUndo: true, canRedo: false });
+
+    history = undoWorkflowEditorHistory(history);
+    expect(history).toMatchObject({ canUndo: false, canRedo: true });
+
+    history = redoWorkflowEditorHistory(history);
+    expect(history).toMatchObject({ canUndo: true, canRedo: false });
+  });
+
+  test("a history stored without the flags gains them", () => {
+    const stored = { past: [document], present: withReview, future: [] };
+    expect(canUndoWorkflowEditorHistory(stored)).toBe(true);
+    expect(commitWorkflowEditorHistory(stored, withReview)).toMatchObject({
+      canUndo: true,
+      canRedo: false,
+    });
+    expect(
+      recordWorkflowEditorHistorySelectionAfter(stored, { nodeIds: [], edgeIds: [] }),
+    ).toMatchObject({ canUndo: true, canRedo: false });
+  });
+});
