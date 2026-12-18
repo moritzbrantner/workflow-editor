@@ -43,6 +43,7 @@ import {
   type InspectorFieldDefinition,
   type InspectorFieldValue,
 } from "./inspector-panel";
+import { WorkflowConnectionInsertionSection } from "./connection-bridge-choices";
 import { WorkflowTriggersPanel } from "./triggers-panel";
 import { WorkflowInputsPanel } from "./inputs-panel";
 import { WorkflowOutputsPanel, workflowRunArtifacts } from "./outputs-panel";
@@ -630,30 +631,39 @@ export function DefaultWorkflowInspector<
     const edge = context.selectedEdge;
 
     return (
-      <InspectorPanel
-        key={edge.id}
-        title="Workflow edge"
-        className={embeddedInspectorClassName}
-        description={`${edge.sourceNodeId} -> ${edge.targetNodeId}`}
-        readOnly={context.readOnly}
-        defaultValues={{
-          id: edge.id,
-          status: edge.status ?? "idle",
-          source: edge.sourcePortId,
-          target: edge.targetPortId,
-        }}
-        fields={[
-          { id: "id", label: "ID", type: "text", readOnly: true },
-          { id: "source", label: "Source port", type: "text", readOnly: true },
-          { id: "target", label: "Target port", type: "text", readOnly: true },
-          { id: "status", label: "Status", type: "text" },
-        ]}
-        onApply={(values) => {
-          context.updateSelectedEdge({
-            status: String(values.status ?? "") || undefined,
-          });
-        }}
-      />
+      <div className="grid">
+        <InspectorPanel
+          key={edge.id}
+          title="Workflow edge"
+          className={embeddedInspectorClassName}
+          description={`${edge.sourceNodeId} -> ${edge.targetNodeId}`}
+          readOnly={context.readOnly}
+          defaultValues={{
+            id: edge.id,
+            status: edge.status ?? "idle",
+            source: edge.sourcePortId,
+            target: edge.targetPortId,
+          }}
+          fields={[
+            { id: "id", label: "ID", type: "text", readOnly: true },
+            { id: "source", label: "Source port", type: "text", readOnly: true },
+            { id: "target", label: "Target port", type: "text", readOnly: true },
+            { id: "status", label: "Status", type: "text" },
+          ]}
+          onApply={(values) => {
+            context.updateSelectedEdge({
+              status: String(values.status ?? "") || undefined,
+            });
+          }}
+        />
+        {context.connectionBridges && !context.readOnly ? (
+          <WorkflowConnectionInsertionSection
+            key={`insert:${edge.id}`}
+            connectionBridges={context.connectionBridges}
+            edge={edge}
+          />
+        ) : null}
+      </div>
     );
   }
 

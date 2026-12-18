@@ -60,6 +60,7 @@ import {
   restoreWorkflowWorkbenchComposition,
   writeWorkflowEditorMemoryClipboard,
 } from "./workbench-model";
+import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
 import type {
   WorkflowEditorPoint,
@@ -237,6 +238,22 @@ export function useWorkflowWorkbenchController<
       setSelection(emptyWorkflowEditorSelection);
     }
   };
+  // The same bridge service as the rendered workbench (#256).
+  const connectionBridges = createWorkflowWorkbenchConnectionBridges({
+    document,
+    readOnly,
+    registry: templateRegistry,
+    ...(typeDefinitions ? { typeDefinitions } : {}),
+    commit: (nextDocument, selectionAfter) => {
+      dispatchGraphOperation(
+        createWorkflowWorkbenchDocumentOperation(nextDocument, selectionAfter),
+        {
+          emitSelection: false,
+        },
+      );
+      setSelection(selectionAfter, nextDocument);
+    },
+  });
   const duplicateSelection = () => {
     if (readOnly || !hasWorkflowWorkbenchSelection(selection)) {
       return;
@@ -536,6 +553,7 @@ export function useWorkflowWorkbenchController<
     updateSelectedEdge,
     updateSelectedNode,
     updateSelectedNodeWorkflowReference,
+    ...(readOnly ? {} : { connectionBridges }),
     inspectorFields: (node: WorkflowEditorNode<TNodeData>) =>
       inspectorFieldsForNode(nodeTemplates, node, (portId) =>
         Boolean(documentContext.getIncomingEdgeToPort(node.id, portId)),

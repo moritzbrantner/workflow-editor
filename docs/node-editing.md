@@ -63,6 +63,42 @@ The candidate list, filtering and the combined add-and-connect change live in
 Releasing a dragged wire over the empty canvas will open the same search once `GraphCanvas`
 reports that release (graph-editor#193); until then the port menu is the path from a port.
 
+### Inserting a node into a connection and explicit conversions
+
+Select a connection to see **Insert node** in the inspector. It lists every catalog template whose
+ports fit both ends. A template appears once for each legal input and output pair, so a template
+with two matching inputs appears twice. You always choose the pair; the editor never guesses.
+Choosing one removes the connection and adds the node, centred between the ends. The source then
+feeds the chosen input, and the chosen output feeds the original target. This is one undoable edit,
+and the inserted node is selected. The removed connection's `data`, `metadata`, `type` and `color`
+move to the downstream connection, which keeps the original target input.
+
+If you drag a wire onto an input that refuses its type, payload mode or media type, the connection
+is still refused. Nothing is coerced. When a catalog template can bridge the two ports, a
+**Insert a conversion?** card appears at the bottom of the canvas. It shows the validator's reason
+and the matching templates. Choose one to insert it and connect both sides in one undoable edit.
+Escape or **Dismiss** leaves the document unchanged. When no template fits, the announcement says
+so, for example "No registered conversion can connect number to string here." Cycles and occupied
+inputs are never offered conversions.
+
+![Insert node for a selected connection](review/256-connection-bridges/chromium-insert-into-edge.png)
+
+![A refused number-to-text connection offering Format number](review/256-connection-bridges/chromium-conversion-offer.png)
+
+Both entry points use one model. `findWorkflowEditorConnectionBridgePorts` lists the legal port
+pairs for any node, new or existing. `findWorkflowEditorConnectionBridges` lists them for templates.
+`bridgeWorkflowEditorConnection` commits one pair. Each leg is checked with
+`validateWorkflowEditorConnection`, the validator that dragged connections use. The second leg is
+checked after the first is applied, so propagated types count.
+
+To offer a new conversion, add a template whose ports declare it. For example, a `Format number`
+template has a `number` input and a `string` output. No conversion is built in. Only valid
+templates that the palette shows are considered. Custom inspectors can render
+`WorkflowConnectionInsertionSection` with `context.connectionBridges`.
+
+Dragging a node onto a connection needs a node-over-edge seam and an edge action menu from
+`GraphCanvas` (graph-editor#200). When those exist, they will call the same functions.
+
 ### Visible node information
 
 The node face shows only what changes the next action: the label, an authored eyebrow or package

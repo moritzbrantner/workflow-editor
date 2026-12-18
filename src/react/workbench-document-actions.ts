@@ -34,6 +34,7 @@ import {
   type WorkflowEditorViewport,
 } from "../core";
 import { layoutWorkflowEditorDocument } from "../core-layout";
+import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
 import { isWorkflowEditorJsonPrimitiveNode } from "./node-inline-controls";
 import {
   createWorkflowNodeSearchDocument,
@@ -147,6 +148,18 @@ export function createWorkflowWorkbenchDocumentActions<
 
     commitDocument(nextDocument);
   };
+
+  // Inserting a catalog node into an edge or as an explicit conversion (#256): one history entry
+  // with the inserted node selected.
+  const connectionBridges = createWorkflowWorkbenchConnectionBridges({
+    document,
+    readOnly,
+    registry: templateRegistry,
+    ...(typeDefinitions ? { typeDefinitions } : {}),
+    commit: (nextDocument, selectionAfter) => {
+      commitDocument(nextDocument, { selectionAfter });
+    },
+  });
 
   const commitViewportChange = (viewport: WorkflowEditorViewport) => {
     onViewportChange?.(viewport);
@@ -657,6 +670,7 @@ export function createWorkflowWorkbenchDocumentActions<
     commitViewportChange,
     commitWorkflowEditorConnection,
     composeSelection,
+    connectionBridges,
     copySelection,
     createSelectedNodeWorkflow,
     deleteNode,

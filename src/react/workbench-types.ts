@@ -33,6 +33,7 @@ import type {
   WorkflowWorkbenchPaletteCategoryGroup,
   WorkflowWorkbenchPaletteItem,
 } from "./palette-model";
+import type { WorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
 import type { WorkflowWorkbenchSharedTemplates } from "./shared-template-panel";
 import type { WorkflowWorkbenchTriggerActivation } from "./triggers-panel";
 
@@ -101,6 +102,11 @@ export type WorkflowWorkbenchInspectorContext<
     node: WorkflowEditorNode<TNodeData>,
   ) => readonly WorkflowEditorInspectorFieldDefinition[];
   inspectorFieldRenderers?: WorkflowWorkbenchInspectorFieldRenderers;
+  /**
+   * Inserts a catalog node into a connection (#256): the choices that fit both ends of an edge
+   * and the one undoable edit that splits it. Absent when the editor is read-only.
+   */
+  connectionBridges?: WorkflowWorkbenchConnectionBridges;
 };
 
 export type WorkflowWorkbenchController<

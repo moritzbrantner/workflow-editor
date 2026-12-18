@@ -58,7 +58,7 @@ const fixtureRuns: Record<string, WorkflowExecutionSnapshot> = {
   },
 };
 
-const initialDocument: WorkflowEditorDocument = normalizeWorkflowEditorDocument({
+const demoDocument: WorkflowEditorDocument = normalizeWorkflowEditorDocument({
   nodes: [
     {
       id: "input",
@@ -97,6 +97,102 @@ const initialDocument: WorkflowEditorDocument = normalizeWorkflowEditorDocument(
   ],
 }).document;
 
+const text = { kind: "string" } as const;
+const count = { kind: "number" } as const;
+
+/**
+ * `?fixture=conversion` (#256): a text connection to split and a number source whose direct
+ * connection to a text input is refused, with a catalog that holds one converter (Format number),
+ * a text template with several inputs (Join text) and one in the wrong direction (Parse number).
+ */
+const conversionDocument: WorkflowEditorDocument = normalizeWorkflowEditorDocument({
+  nodes: [
+    {
+      id: "label",
+      label: "Label",
+      kind: "test.label",
+      x: 0,
+      y: 0,
+      outputs: [{ id: "out", label: "Out", type: text }],
+    },
+    {
+      id: "display",
+      label: "Display",
+      kind: "test.display",
+      x: 640,
+      y: 0,
+      inputs: [{ id: "in", label: "In", type: text }],
+    },
+    {
+      id: "count",
+      label: "Count",
+      kind: "test.count",
+      x: 0,
+      y: 260,
+      outputs: [{ id: "out", label: "Out", type: count }],
+    },
+    {
+      id: "report",
+      label: "Report",
+      kind: "test.report",
+      x: 640,
+      y: 260,
+      inputs: [{ id: "in", label: "In", type: text }],
+    },
+  ],
+  edges: [
+    {
+      id: "label-display",
+      sourceNodeId: "label",
+      sourcePortId: "out",
+      targetNodeId: "display",
+      targetPortId: "in",
+    },
+  ],
+}).document;
+
+const conversionNodeTemplates: WorkflowEditorNodeTemplate<Record<string, unknown>>[] = [
+  {
+    id: "format-number",
+    label: "Format number",
+    kind: "test.format-number",
+    category: "Conversion",
+    inputs: [{ id: "value", label: "Value", type: count }],
+    outputs: [{ id: "text", label: "Text", type: text }],
+  },
+  {
+    id: "trim-text",
+    label: "Trim text",
+    kind: "test.trim-text",
+    category: "Text",
+    inputs: [{ id: "text", label: "Text", type: text }],
+    outputs: [{ id: "text", label: "Text", type: text }],
+  },
+  {
+    id: "join-text",
+    label: "Join text",
+    kind: "test.join-text",
+    category: "Text",
+    inputs: [
+      { id: "left", label: "Left", type: text },
+      { id: "right", label: "Right", type: text },
+    ],
+    outputs: [{ id: "text", label: "Text", type: text }],
+  },
+  {
+    id: "parse-number",
+    label: "Parse number",
+    kind: "test.parse-number",
+    category: "Conversion",
+    inputs: [{ id: "text", label: "Text", type: text }],
+    outputs: [{ id: "value", label: "Value", type: count }],
+  },
+];
+
+const conversionFixture =
+  new URLSearchParams(globalThis.location?.search ?? "").get("fixture") === "conversion";
+const initialDocument = conversionFixture ? conversionDocument : demoDocument;
+
 const initialLibrary = createWorkflowEditorLibrary({
   activeDocumentId: "demo-workflow",
   documents: [
@@ -108,7 +204,7 @@ const initialLibrary = createWorkflowEditorLibrary({
   ],
 });
 
-const nodeTemplates: WorkflowEditorNodeTemplate<Record<string, unknown>>[] = [
+const demoNodeTemplates: WorkflowEditorNodeTemplate<Record<string, unknown>>[] = [
   {
     id: "decision",
     label: "Decision",
@@ -158,6 +254,8 @@ const nodeTemplates: WorkflowEditorNodeTemplate<Record<string, unknown>>[] = [
     data: { properties: {} },
   },
 ];
+
+const nodeTemplates = conversionFixture ? conversionNodeTemplates : demoNodeTemplates;
 
 function App() {
   const searchParams = new URLSearchParams(window.location.search);
