@@ -29,6 +29,12 @@ import {
 } from "./core";
 import { layoutWorkflowEditorDocument } from "./core-layout";
 import {
+  canUndoWorkflowEditorHistory,
+  commitWorkflowEditorHistory,
+  createWorkflowEditorHistory,
+  undoWorkflowEditorHistory,
+} from "./history";
+import {
   buildWorkflowEditorDocumentFile,
   createWorkflowEditorEntry,
   createWorkflowEditorLibrary,
@@ -244,6 +250,32 @@ describe("typed Workflow Document notes", () => {
     runtime = redoGraphEditorRuntime(runtime);
     expect(runtime.document.annotations).toEqual([free]);
     expect(runtime.document.nodes).toEqual(videoCorpusDocument().nodes);
+  });
+
+  it("records each note edit as one WorkflowEditor history step; a pan records none", () => {
+    let history = createWorkflowEditorHistory(videoCorpusDocument());
+    const commit = (document: WorkflowEditorDocument) => {
+      history = commitWorkflowEditorHistory(history, document);
+    };
+    commit(changeWorkflowEditorAnnotations(history.present, { type: "create", annotation: free }));
+    commit(
+      changeWorkflowEditorAnnotations(history.present, {
+        type: "move",
+        annotationId: "note",
+        x: 120,
+        y: -160,
+      }),
+    );
+    // A viewport-only change is view state (#305): no history entry.
+    commit({ ...history.present, viewport: { x: 300, y: 200, zoom: 0.8 } });
+    expect(history.past).toHaveLength(2);
+
+    history = undoWorkflowEditorHistory(history);
+    expect(history.present.annotations).toEqual([free]);
+    expect(history.present.viewport).toEqual({ x: 300, y: 200, zoom: 0.8 });
+    history = undoWorkflowEditorHistory(history);
+    expect(history.present.annotations).toBeUndefined();
+    expect(canUndoWorkflowEditorHistory(history)).toBe(false);
   });
 
   it("moves attached notes with their node on a move, arrange and align; free notes stay", () => {
