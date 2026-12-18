@@ -150,6 +150,7 @@
     "mobile-analysis"
   ],
   "overrides": {
-    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#a5a7be0c043a3bfd97d070d6c25682ddff4f6b49"
+    "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#a5a7be0c043a3bfd97d070d6c25682ddff4f6b49",
+    "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#cdeadf3d994da72ed644f6bc8a48d31712aa9677"
   }
 }
