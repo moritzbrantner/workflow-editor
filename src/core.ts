@@ -1,4 +1,5 @@
 import { propagateWorkflowEditorTypes } from "./core-type-propagation";
+import { withWorkflowEditorWireTies } from "./core-wire-ties";
 import {
   addGraphEditorEdge,
   addGraphEditorNode,
@@ -331,6 +332,14 @@ export {
   type WorkflowEditorDocumentDiff,
 } from "./core-diff";
 export {
+  changeWorkflowEditorWireTies,
+  createWorkflowEditorWireTieOperation,
+  followWorkflowEditorWireTiesToNodes,
+  withWorkflowEditorWireTies,
+  type WorkflowEditorWireTie,
+  type WorkflowEditorWireTieChange,
+} from "./core-wire-ties";
+export {
   getWorkflowEditorSharedInspectorFields,
   isWorkflowEditorInspectorFieldPath,
   isWorkflowEditorInspectorFieldVisible,
@@ -468,6 +477,9 @@ function rateWorkflowEditorDiagnostic(
       return { ...diagnostic, severity: severity(policy.allowCycles) };
     case "port-cardinality-max":
       return { ...diagnostic, severity: severity(policy.allowExcessConnections) };
+    case "missing-wire-tie-edge":
+      // A tie member whose Connection is gone is stale presentation: normalization drops it.
+      return { ...diagnostic, severity: "warning" };
     case "missing-edge-port":
       return policy.unknownPortBehavior === "ignore"
         ? null
@@ -503,7 +515,11 @@ export function normalizeWorkflowEditorDocument<
       ? [normalizedEdgeById.get(edge.id) ?? (edge as WorkflowEditorEdge<TEdgeData>)]
       : [],
   );
-  return { document: { ...normalized, edges }, diagnostics };
+  // Wire ties are presentation metadata (#168): kept for every edge the document keeps.
+  return {
+    document: withWorkflowEditorWireTies({ ...normalized, edges }, document.wireTies),
+    diagnostics,
+  };
 }
 
 /**
@@ -524,7 +540,10 @@ export function repairWorkflowEditorDocument<
   const repaired =
     excess.length === 0
       ? structural
-      : { ...structural, edges: structural.edges.filter((edge) => !excessById.has(edge.id)) };
+      : withWorkflowEditorWireTies({
+          ...structural,
+          edges: structural.edges.filter((edge) => !excessById.has(edge.id)),
+        });
   const keptEdgeIds = new Set(repaired.edges.map((edge) => edge.id));
   const strictDiagnostics = validateWorkflowEditorDocument(document);
   const diagnostics: WorkflowEditorDocumentDiagnostic[] = [];
@@ -610,7 +629,7 @@ function normalizeWorkflowEditorDocumentContent<
   );
   const { groups: _groups, ...documentWithoutGroups } = graphNormalized;
 
-  return propagateWorkflowEditorTypes(
+  const normalized = propagateWorkflowEditorTypes(
     {
       ...documentWithoutGroups,
       ...(document.typeDeclarations === undefined
@@ -632,6 +651,7 @@ function normalizeWorkflowEditorDocumentContent<
     },
     (node) => synchronizeWorkflowEditorConstructorTypes(node, document.typeDeclarations),
   );
+  return withWorkflowEditorWireTies(normalized, document.wireTies);
 }
 
 function workflowEditorCardinalityDiagnostics(
@@ -1020,7 +1040,7 @@ export function updateWorkflowEditorGroup<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     updateGraphEditorGroup<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       groupId,
       patch,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
@@ -1036,7 +1056,7 @@ export function ungroupWorkflowEditorGroup<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     ungroupGraphEditorGroup<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       groupId,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
   ).document;
@@ -1052,7 +1072,7 @@ export function moveWorkflowEditorGroup<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     moveGraphEditorGroup<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       groupId,
       delta,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
@@ -1068,7 +1088,7 @@ export function addWorkflowEditorNode<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     addGraphEditorNode<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       node,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
   ).document;
@@ -1084,7 +1104,7 @@ export function updateWorkflowEditorNode<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     updateGraphEditorNode<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       nodeId,
       patch,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
@@ -2030,7 +2050,7 @@ export function moveWorkflowEditorNode<
 ) {
   return normalizeWorkflowEditorDocument(
     moveGraphEditorNode<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       nodeId,
       position,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
@@ -2336,7 +2356,7 @@ export function addWorkflowEditorEdge<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     addGraphEditorEdge<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       edge,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
   ).document;
@@ -2351,7 +2371,7 @@ export function removeWorkflowEditorEdge<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     removeGraphEditorEdge<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       edgeId,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,
   ).document;
@@ -2664,7 +2684,7 @@ export function duplicateWorkflowEditorNode<
 ): WorkflowEditorDocument<TNodeData, TEdgeData> {
   return normalizeWorkflowEditorDocument(
     duplicateGraphEditorNode<TNodeData, TEdgeData, WorkflowEditorPortType>(
-      document,
+      withWorkflowEditorWireTies(document),
       nodeId,
       options,
     ) as WorkflowEditorDocument<TNodeData, TEdgeData>,

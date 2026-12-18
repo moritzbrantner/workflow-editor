@@ -5,7 +5,14 @@ import type { WorkflowEditorDocument } from "./core-types";
  * nested values report stable JSON paths. Neither input is mutated.
  */
 
-export type WorkflowEditorDiffEntity = "node" | "edge" | "group" | "port" | "document" | "viewport";
+export type WorkflowEditorDiffEntity =
+  | "node"
+  | "edge"
+  | "group"
+  | "port"
+  | "document"
+  | "viewport"
+  | "wire-tie";
 
 export type WorkflowEditorDiffChange = "added" | "removed" | "changed" | "moved";
 
@@ -292,7 +299,7 @@ export function diffWorkflowEditorDocuments(
     before,
     after,
     "document",
-    new Set(["nodes", "edges", "groups", "viewport"]),
+    new Set(["nodes", "edges", "groups", "viewport", "wireTies"]),
   );
   if (documentFields.length > 0) {
     entries.push({
@@ -313,8 +320,31 @@ export function diffWorkflowEditorDocuments(
     });
   }
 
+  // Wire ties are layout like the viewport (#168): listed only when positions are included and
+  // never counted as semantic additions, removals or changes.
+  if (positions === "include") {
+    const beforeTies = byId(before.wireTies);
+    const afterTies = byId(after.wireTies);
+    for (const id of sortedIds(beforeTies, afterTies)) {
+      const a = beforeTies.get(id);
+      const b = afterTies.get(id);
+      if (a && b && equal(a, b)) continue;
+      const path = `wireTies[id=${id}]`;
+      entries.push({
+        entity: "wire-tie",
+        change: !a ? "added" : !b ? "removed" : equal(a.edgeIds, b.edgeIds) ? "moved" : "changed",
+        id,
+        path,
+        fields: a && b ? entityFields(a, b, path, new Set()) : [],
+      });
+    }
+  }
+
   const count = (change: WorkflowEditorDiffChange) =>
-    entries.filter((entry) => entry.change === change && entry.entity !== "viewport").length;
+    entries.filter(
+      (entry) =>
+        entry.change === change && entry.entity !== "viewport" && entry.entity !== "wire-tie",
+    ).length;
   const nodeIds = new Set<string>();
   const edgeIds = new Set<string>();
   const groupIds = new Set<string>();

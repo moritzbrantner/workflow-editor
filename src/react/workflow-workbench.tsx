@@ -19,6 +19,7 @@ import {
 } from "@moritzbrantner/ui";
 import {
   getGraphWorkbenchCommandFromKeyboardEvent,
+  isGraphCanvasWireTieKeyboardEvent,
   isGraphWorkbenchEditableTarget,
   type GraphCanvasConnection,
   type GraphCanvasConnectionDrop,
@@ -30,6 +31,7 @@ import {
 import {
   createWorkflowEditorGraphIndex,
   createWorkflowEditorNodeTemplateRegistry,
+  followWorkflowEditorWireTiesToNodes,
   defaultWorkflowEditorNodeTemplates,
   formatWorkflowEditorObjectConstructorExpression,
   getWorkflowEditorNodeGroupId,
@@ -115,6 +117,7 @@ import {
 } from "./workbench-model";
 import { useWorkflowWorkbenchOverlayState } from "./workbench-overlay-state";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
+import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
 import type {
   WorkflowWorkbenchController,
   WorkflowWorkbenchInspectorContext,
@@ -206,6 +209,13 @@ export function WorkflowWorkbench<
     selection,
     setInternalSelection,
   } = runtime;
+  const wireTies = useWorkflowWorkbenchWireTies({
+    document,
+    dispatchGraphOperation,
+    enabled: !iterationBody,
+    readOnly,
+    selection,
+  });
   const [paletteSearchValue, setPaletteSearchValue] = useState("");
   const [renamingNodeId, setRenamingNodeId] = useState<string | null>(null);
   const [objectConstructorExpressionDrafts, setObjectConstructorExpressionDrafts] = useState<
@@ -411,6 +421,7 @@ export function WorkflowWorkbench<
     templateRegistry,
     typeDefinitions,
     uiCreatedConnectionCommitKeyRef,
+    wireTies,
   });
   const overlays = useWorkflowWorkbenchOverlayState({
     containerRef,
@@ -532,6 +543,7 @@ export function WorkflowWorkbench<
     containerRef,
     emitSelectionState,
     viewport: document.viewport,
+    wireTieMode: wireTies.wireTieMode,
   });
   // GraphCanvas evaluates this once per candidate port during a drag, keyboard connection or
   // rewire, and again when the hovered node changes; keep its identity tied to the inputs.
@@ -723,7 +735,12 @@ export function WorkflowWorkbench<
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isGraphWorkbenchEditableTarget(event.target) || isEditableEventTarget(event.target)) {
+      if (
+        isGraphWorkbenchEditableTarget(event.target) ||
+        isEditableEventTarget(event.target) ||
+        // A focused wire tie owns its arrows and Delete (#168): the selection is not deleted.
+        isGraphCanvasWireTieKeyboardEvent(event)
+      ) {
         return;
       }
 
@@ -919,6 +936,7 @@ export function WorkflowWorkbench<
     },
     { id: "export-json", label: "Export JSON", run: () => {} },
     { id: "import-json", label: "Import JSON", disabled: readOnly, run: () => {} },
+    ...wireTies.commands,
   ] satisfies GraphWorkbenchAction[];
 
   const graphController = {
@@ -953,9 +971,8 @@ export function WorkflowWorkbench<
       setShowPalette: () => {},
       setShowInspector: () => {},
       setShowMiniMap: () => {},
-      // Wire ties belong to workflow-editor#168; the workflow canvas does not offer them yet.
-      wireTieMode: false,
-      setWireTieMode: () => {},
+      wireTieMode: wireTies.wireTieMode,
+      setWireTieMode: wireTies.setWireTieMode,
       setZoom: (zoom: number) => {
         commitViewportChange({
           ...normalizeWorkflowEditorViewport(document.viewport),
@@ -991,8 +1008,8 @@ export function WorkflowWorkbench<
       autoLayout: arrangeAll,
       groupSelection,
       ungroupSelection,
-      tieSelection: () => {},
-      untieSelection: () => {},
+      tieSelection: wireTies.tieSelection,
+      untieSelection: wireTies.untieSelection,
       importJson: async (file?: File) => {
         if (readOnly || !file) {
           return;
@@ -1029,6 +1046,7 @@ export function WorkflowWorkbench<
         documentReferences && onCreateWorkflowReference ? createSelectedNodeWorkflow : undefined,
       ...(openTest ? { openTest } : {}),
     },
+    wireTies: wireTies.controller,
     palette: {
       groups: paletteGroups,
       items: nodeTemplates,
@@ -1300,6 +1318,8 @@ export function WorkflowWorkbench<
                   nodes={uiNodes}
                   edges={uiEdges}
                   groups={document.groups}
+                  // Wire ties (#168): graph-editor owns the tie gestures, routing and reveal.
+                  {...wireTies.canvasProps}
                   selectedNodeId={primarySelectedNodeId}
                   selectedEdgeId={primarySelectedEdgeId}
                   selectedGroupId={primarySelectedGroupId}
@@ -1521,17 +1541,21 @@ export function WorkflowWorkbench<
                           );
                         })
                         .map((node) => node.id);
-                      const nextDocument = normalizeWorkflowEditorDocument({
-                        ...document,
-                        nodes: keepDesignPresentation(
-                          fromUiWorkflowBuilderNodes(nodes, document.nodes),
-                          documentContext.nodeById,
-                        ),
-                        edges: document.edges.filter(
-                          (edge) =>
-                            nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
-                        ),
-                      }).document;
+                      // A tie whose whole bundle moves together (a group or multi-node drag or
+                      // nudge) moves with it (#168).
+                      const nextDocument = normalizeWorkflowEditorDocument(
+                        followWorkflowEditorWireTiesToNodes(document, {
+                          ...document,
+                          nodes: keepDesignPresentation(
+                            fromUiWorkflowBuilderNodes(nodes, document.nodes),
+                            documentContext.nodeById,
+                          ),
+                          edges: document.edges.filter(
+                            (edge) =>
+                              nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
+                          ),
+                        }),
+                      ).document;
                       // Snapping each member separately distorts a group or multi-selection.
                       if (movedNodeIds.length !== 1) {
                         pendingNodeSnapRef.current = null;

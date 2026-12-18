@@ -62,6 +62,7 @@ import {
 } from "./workbench-model";
 import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
+import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
 import type {
   WorkflowEditorPoint,
   WorkflowWorkbenchController,
@@ -131,6 +132,13 @@ export function useWorkflowWorkbenchController<
     onDocumentChange,
     onSelectionChange,
     onSelectionStateChange,
+  });
+  const wireTies = useWorkflowWorkbenchWireTies({
+    document,
+    dispatchGraphOperation,
+    enabled: !iterationBody,
+    readOnly,
+    selection,
   });
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [paletteSearchValue, setPaletteSearchValue] = useState("");
@@ -526,6 +534,12 @@ export function useWorkflowWorkbenchController<
       case "ungroup-selection":
         ungroupSelection();
         return;
+      case "tie-edges":
+        wireTies.tieSelection();
+        return;
+      case "untie-edges":
+        wireTies.untieSelection();
+        return;
       default:
         return;
     }
@@ -587,6 +601,7 @@ export function useWorkflowWorkbenchController<
     { id: "ungroup-selection", label: "Ungroup", disabled: readOnly, run: ungroupSelection },
     { id: "export-json", label: "Export JSON", run: () => {} },
     { id: "import-json", label: "Import JSON", disabled: readOnly, run: () => {} },
+    ...wireTies.commands,
   ] satisfies GraphWorkbenchAction[];
 
   const graphController = {
@@ -621,9 +636,8 @@ export function useWorkflowWorkbenchController<
       setShowPalette: () => {},
       setShowInspector: () => {},
       setShowMiniMap: () => {},
-      // Wire ties belong to workflow-editor#168; the workflow canvas does not offer them yet.
-      wireTieMode: false,
-      setWireTieMode: () => {},
+      wireTieMode: wireTies.wireTieMode,
+      setWireTieMode: wireTies.setWireTieMode,
       setZoom: (zoom: number) =>
         onViewportChange?.({
           ...normalizeWorkflowEditorViewport(document.viewport),
@@ -661,8 +675,8 @@ export function useWorkflowWorkbenchController<
       autoLayout: arrangeAll,
       groupSelection,
       ungroupSelection,
-      tieSelection: () => {},
-      untieSelection: () => {},
+      tieSelection: wireTies.tieSelection,
+      untieSelection: wireTies.untieSelection,
       importJson: async (file?: File) => {
         if (!file || readOnly) {
           return;
@@ -702,6 +716,7 @@ export function useWorkflowWorkbenchController<
           ? () => selectedNode && onCreateWorkflowReference?.(selectedNode)
           : undefined,
     },
+    wireTies: wireTies.controller,
     palette: {
       groups,
       items: nodeTemplates,

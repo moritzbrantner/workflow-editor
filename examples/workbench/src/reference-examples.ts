@@ -320,6 +320,128 @@ export function mediaPipelineDocument(): ExampleDocument {
   }).document;
 }
 
+export const videoCorpusExampleId = "video-corpus";
+
+/**
+ * A dense typed graph for wire ties (#168): corpus video and captions → transcription, metadata
+ * extraction and media similarity → one result. Nine Connections of eight Port Types cross
+ * between the columns, so a tie can bundle the crossing ones without changing any of them.
+ */
+export function videoCorpusDocument(): ExampleDocument {
+  return normalizeWorkflowEditorDocument<ExampleNodeData>({
+    typeDeclarations: [
+      "type AudioTrack = { uri: string; sampleRate: number };",
+      "type VideoMetadata = { videoId: string; title: string; channel: string };",
+      "type FrameSample = { atSeconds: number; uri: string };",
+      "type CaptionTrack = { language: string; cues: string[] };",
+      "type Transcript = { language: string; text: string };",
+      "type CorpusRecord = { videoId: string; title: string; tags: string[] };",
+    ].join("\n"),
+    viewport: { x: 30, y: 40, zoom: 0.62 },
+    nodes: [
+      {
+        id: "video",
+        label: "Corpus video",
+        description: "A video from the corpus, already downloaded by the host.",
+        kind: "corpus.video",
+        category: "Media",
+        x: 0,
+        y: 0,
+        outputs: [
+          { id: "audio", label: "Audio", type: ts("AudioTrack") },
+          { id: "metadata", label: "Metadata", type: ts("VideoMetadata") },
+          { id: "frames", label: "Frames", type: ts("FrameSample[]") },
+        ],
+      },
+      {
+        id: "captions",
+        label: "Uploaded captions",
+        kind: "corpus.captions",
+        category: "Media",
+        x: 0,
+        y: 340,
+        outputs: [
+          { id: "captions", label: "Captions", type: ts("CaptionTrack") },
+          { id: "language", label: "Language", type: { kind: "string" } },
+        ],
+      },
+      {
+        id: "extract-metadata",
+        label: "Extract metadata",
+        kind: "corpus.metadata.extract",
+        category: "Processing",
+        x: 360,
+        y: 0,
+        inputs: [
+          { id: "metadata", label: "Metadata", type: ts("VideoMetadata") },
+          { id: "captions", label: "Captions", type: ts("CaptionTrack") },
+        ],
+        outputs: [{ id: "record", label: "Record", type: ts("CorpusRecord") }],
+      },
+      {
+        id: "transcribe",
+        label: "Transcribe audio",
+        description: "One external, versioned speech-to-text operation.",
+        kind: "corpus.transcribe",
+        category: "Processing",
+        x: 360,
+        y: 340,
+        inputs: [
+          { id: "audio", label: "Audio", type: ts("AudioTrack") },
+          { id: "language", label: "Language", type: { kind: "string" } },
+        ],
+        outputs: [{ id: "transcript", label: "Transcript", type: ts("Transcript") }],
+      },
+      {
+        id: "similarity",
+        label: "Media similarity",
+        kind: "corpus.similarity",
+        category: "Processing",
+        x: 720,
+        y: 340,
+        inputs: [
+          { id: "frames", label: "Frames", type: ts("FrameSample[]") },
+          { id: "transcript", label: "Transcript", type: ts("Transcript") },
+        ],
+        outputs: [{ id: "score", label: "Score", type: { kind: "number" } }],
+      },
+      {
+        id: "result",
+        label: "Corpus entry",
+        description: "Named outputs: the record, its transcript and the similarity score.",
+        kind: "control.end",
+        category: "Control flow",
+        x: 1060,
+        y: 120,
+        inputs: [
+          { id: "record", label: "Record", type: ts("CorpusRecord") },
+          { id: "transcript", label: "Transcript", type: ts("Transcript") },
+          { id: "similarity", label: "Similarity", type: { kind: "number" } },
+        ],
+      },
+    ],
+    edges: [
+      link("video", "audio", "transcribe", "audio"),
+      link("video", "metadata", "extract-metadata", "metadata"),
+      link("video", "frames", "similarity", "frames"),
+      link("captions", "captions", "extract-metadata", "captions"),
+      link("captions", "language", "transcribe", "language"),
+      link("transcribe", "transcript", "similarity", "transcript"),
+      link("transcribe", "transcript", "result", "transcript"),
+      link("extract-metadata", "record", "result", "record"),
+      link("similarity", "score", "result", "similarity"),
+    ],
+  }).document;
+}
+
+/** Captions are not an audio track, so they cannot feed the transcription. */
+export const videoCorpusInvalidConnection: WorkflowEditorConnectionInput = {
+  sourceNodeId: "captions",
+  sourcePortId: "captions",
+  targetNodeId: "transcribe",
+  targetPortId: "audio",
+};
+
 /** The style prompt is text, not an image, so it cannot feed the resize step. */
 export const mediaPipelineInvalidConnection: WorkflowEditorConnectionInput = {
   sourceNodeId: "prompt",

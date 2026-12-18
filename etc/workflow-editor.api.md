@@ -27,6 +27,8 @@ import { GraphEditorSelectionItem } from '@moritzbrantner/graph-editor/core';
 import { GraphEditorSelectionState } from '@moritzbrantner/graph-editor/core';
 import { GraphEditorSubgraph } from '@moritzbrantner/graph-editor/core';
 import { GraphEditorViewport } from '@moritzbrantner/graph-editor/core';
+import { GraphEditorWireTie } from '@moritzbrantner/graph-editor/core';
+import { GraphEditorWireTieChange } from '@moritzbrantner/graph-editor/core';
 import { GraphWorkbenchController } from '@moritzbrantner/graph-editor/react';
 import * as _moritzbrantner_graph_editor_core from '@moritzbrantner/graph-editor/core';
 import * as react from 'react';
@@ -116,6 +118,9 @@ export function canRedoWorkflowEditorHistory<TNodeData = Record<string, unknown>
 
 // @public (undocumented)
 export function canUndoWorkflowEditorHistory<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(history: WorkflowEditorHistoryState<TNodeData, TEdgeData>): boolean;
+
+// @public
+export function changeWorkflowEditorWireTies<TNodeData, TEdgeData>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, change: WorkflowEditorWireTieChange): WorkflowEditorDocument<TNodeData, TEdgeData>;
 
 // Warning: (ae-forgotten-export) The symbol "ReferenceSite" needs to be exported by the entry point index.d.ts
 //
@@ -217,6 +222,12 @@ export function createWorkflowEditorVersion<TNodeData = Record<string, unknown>,
     createdAt?: string;
     maxVersions?: number;
 }): WorkflowEditorLibraryEntry<TNodeData, TEdgeData>;
+
+// @public
+export function createWorkflowEditorWireTieOperation<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(change: WorkflowEditorWireTieChange, options?: {
+    selectionBefore?: GraphEditorSelectionState;
+    selectionAfter?: GraphEditorSelectionState;
+}): GraphEditorOperation<TNodeData, TEdgeData, WorkflowEditorPortType>;
 
 // @public
 export function createWorkflowEngineHttpResultsHost(options: WorkflowEngineHttpResultsHostOptions): WorkflowEngineHttpResultsHost;
@@ -811,6 +822,9 @@ export function findWorkflowEditorNode<TNodeData = Record<string, unknown>, TEdg
 // @public
 export function findWorkflowEditorPortPayloadMismatch(source: Pick<WorkflowEditorPort, "payload">, target: Pick<WorkflowEditorPort, "payload">): WorkflowEditorPortPayloadMismatch | null;
 
+// @public
+export function followWorkflowEditorWireTiesToNodes<TDocument extends WorkflowEditorDocument<unknown, unknown>>(previous: Pick<TDocument, "nodes">, next: TDocument, mode?: "rigid" | "average"): TDocument;
+
 // @public (undocumented)
 export function formatWorkflowEditorArrayConstructorExpression<TNodeData = Record<string, unknown>>(node: WorkflowEditorNode<TNodeData>): string;
 
@@ -1358,6 +1372,11 @@ export function validateWorkflowEditorOutputDraft(document: WorkflowEditorDocume
 
 // @public (undocumented)
 export function validateWorkflowEditorTriggers(triggers: readonly WorkflowEditorTrigger[] | undefined, context?: WorkflowEditorTriggerValidationContext): WorkflowEditorTriggerDiagnostic[];
+
+// @public
+export function withWorkflowEditorWireTies<TDocument extends {
+    edges: unknown[];
+}>(document: TDocument, source?: unknown): TDocument;
 
 // @public
 export type WorkflowConnectionBridgeChoice = {
@@ -2059,7 +2078,7 @@ export type WorkflowEditorDiagnosticSeverity = "error" | "warning";
 export type WorkflowEditorDiffChange = "added" | "removed" | "changed" | "moved";
 
 // @public
-export type WorkflowEditorDiffEntity = "node" | "edge" | "group" | "port" | "document" | "viewport";
+export type WorkflowEditorDiffEntity = "node" | "edge" | "group" | "port" | "document" | "viewport" | "wire-tie";
 
 // @public (undocumented)
 export type WorkflowEditorDiffEntry = {
@@ -2143,7 +2162,7 @@ export type WorkflowEditorDocumentDiagnostic = {
 };
 
 // @public (undocumented)
-export type WorkflowEditorDocumentDiagnosticCode = "invalid-port-type" | "invalid-port-payload" | "invalid-type-declarations" | "invalid-document" | "invalid-node" | "invalid-edge" | "duplicate-node-id" | "duplicate-edge-id" | "duplicate-group-id" | "duplicate-group-node" | "missing-edge-node" | "missing-edge-port" | "missing-group-node" | "self-edge" | "cycle" | "invalid-group" | "port-cardinality-max" | "invalid-port-cardinality";
+export type WorkflowEditorDocumentDiagnosticCode = "invalid-port-type" | "invalid-port-payload" | "invalid-type-declarations" | "invalid-document" | "invalid-node" | "invalid-edge" | "duplicate-node-id" | "duplicate-edge-id" | "duplicate-group-id" | "duplicate-group-node" | "missing-edge-node" | "missing-edge-port" | "missing-group-node" | "self-edge" | "cycle" | "invalid-group" | "port-cardinality-max" | "invalid-port-cardinality" | "invalid-wire-tie" | "duplicate-wire-tie-id" | "duplicate-wire-tie-edge" | "missing-wire-tie-edge";
 
 // @public (undocumented)
 export type WorkflowEditorDocumentDiff = {
@@ -3382,6 +3401,12 @@ export function WorkflowEditorVersionControls<TNodeData extends Record<string, u
 export type WorkflowEditorViewport = GraphEditorViewport;
 
 // @public
+export type WorkflowEditorWireTie = GraphEditorWireTie;
+
+// @public
+export type WorkflowEditorWireTieChange = GraphEditorWireTieChange;
+
+// @public
 export type WorkflowEditorWorkflowInterface = {
     inputs: WorkflowEditorPort[];
     outputs: WorkflowEditorPort[];
@@ -3771,6 +3796,15 @@ export type WorkflowWorkbenchController<TNodeData extends Record<string, unknown
         createSelectedNodeWorkflow?: () => void;
         openTest?: () => void;
     };
+    wireTies: {
+        enabled: boolean;
+        mode: boolean;
+        setMode: (enabled: boolean) => void;
+        canTieSelection: boolean;
+        canUntieSelection: boolean;
+        tieSelection: () => void;
+        untieSelection: () => void;
+    };
     palette: {
         groups: Array<WorkflowWorkbenchPaletteCategoryGroup<TTemplateData>>;
         items: ReadonlyArray<WorkflowWorkbenchPaletteItem<TTemplateData>>;
@@ -4049,7 +4083,7 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 
 // Warnings were encountered during analysis:
 //
-// dist/core-workflow-outputs-B22lAxfR.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
+// dist/core-workflow-outputs-DOTITvqI.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:189:5 - (ae-forgotten-export) The symbol "ChromeController" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleActions" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonActions" needs to be exported by the entry point index.d.ts
@@ -4062,11 +4096,11 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // dist/editor.d.ts:458:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:495:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:182:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Dq_j8HgY.d.ts:248:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Dq_j8HgY.d.ts:252:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Dq_j8HgY.d.ts:254:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Dq_j8HgY.d.ts:290:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Dq_j8HgY.d.ts:297:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQz023LW.d.ts:248:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQz023LW.d.ts:252:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQz023LW.d.ts:254:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQz023LW.d.ts:306:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BQz023LW.d.ts:313:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

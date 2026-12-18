@@ -57,6 +57,8 @@ import {
   mediaPipelineDocument,
   mediaPipelineExampleId,
   qualifiedLeadType,
+  videoCorpusDocument,
+  videoCorpusExampleId,
 } from "./reference-examples";
 import { describeTestRun, latestTriggeredRunId, readExampleEngineHostConfig } from "./engine-host";
 import {
@@ -510,6 +512,16 @@ function createExamplesLibrary(): ExampleLibrary {
       createdAt: seededAt,
       updatedAt: seededAt,
       document: mediaPipelineDocument(),
+    }),
+    createWorkflowEditorEntry({
+      id: videoCorpusExampleId,
+      name: "Video Corpus Transcription",
+      description:
+        "Video and captions → transcription, metadata extraction and media similarity → corpus entry; a dense typed graph to bundle with wire ties. Compiled, not executed, in Pages.",
+      tags: ["media", "transcription", "wire-ties", "example"],
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      document: videoCorpusDocument(),
     }),
     createWorkflowEditorEntry({
       id: agentWorkflowExampleId,

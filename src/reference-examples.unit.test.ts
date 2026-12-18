@@ -15,6 +15,8 @@ import {
   leadIntakeInvalidConnection,
   mediaPipelineDocument,
   mediaPipelineInvalidConnection,
+  videoCorpusDocument,
+  videoCorpusInvalidConnection,
 } from "../examples/workbench/src/reference-examples";
 import { compileWorkflowEditorDocument } from "./compiler";
 import {
@@ -58,6 +60,7 @@ describe.each([
     {},
   ],
   ["CRM automation", leadIntakeDocument, leadIntakeInvalidConnection, crmOptions],
+  ["video corpus", videoCorpusDocument, videoCorpusInvalidConnection, {}],
 ])("%s reference example", (_name, build, invalidConnection, options) => {
   it("is deterministic, type-correct and compiles", () => {
     const document = build();

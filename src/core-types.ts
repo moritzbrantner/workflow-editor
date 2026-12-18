@@ -241,7 +241,11 @@ export type WorkflowEditorDocumentDiagnosticCode =
   | "cycle"
   | "invalid-group"
   | "port-cardinality-max"
-  | "invalid-port-cardinality";
+  | "invalid-port-cardinality"
+  | "invalid-wire-tie"
+  | "duplicate-wire-tie-id"
+  | "duplicate-wire-tie-edge"
+  | "missing-wire-tie-edge";
 
 export type WorkflowEditorDiagnosticSeverity = "error" | "warning";
 
