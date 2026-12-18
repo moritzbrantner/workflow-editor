@@ -12,6 +12,7 @@ import {
   validateWorkflowEditorObjectConstructorExpression,
   type WorkflowEditorNode,
 } from "../core";
+import { CommitOnBlurNumberInput } from "./exact-number-input";
 import { isRecord } from "./workbench-model";
 
 // In-node controls use the shared input tokens so they follow the host's theme and color scheme
@@ -22,6 +23,12 @@ const workflowJsonPrimitiveTextControlClassName = cn(
   workflowNodeTextControlClassName,
   "h-6 min-h-0 py-0 leading-none",
 );
+// The shared numeric control is an input group (bordered frame around a borderless field); the
+// frame takes the primitive control's surface and the field its type, at the same 1.5rem height.
+const workflowJsonPrimitiveNumberControlClassName =
+  "h-6 min-h-0 rounded border-input bg-background shadow-sm has-disabled:bg-background has-disabled:opacity-70 dark:bg-background";
+const workflowJsonPrimitiveNumberInputClassName =
+  "h-full min-h-0 px-2 py-0 text-[11px] font-medium leading-none text-foreground md:text-[11px]";
 const workflowNodeTextareaControlClassName =
   "resize-none rounded border-input bg-background px-2 py-1.5 font-mono text-[11px] leading-4 text-foreground shadow-sm focus-visible:ring-ring/50 disabled:bg-background disabled:opacity-70";
 const workflowNodeToggleGroupControlClassName =
@@ -129,12 +136,6 @@ export function WorkflowJsonPrimitiveNodeValueControl<TNodeData extends Record<s
 }) {
   const value = readWorkflowEditorJsonPrimitiveNodeValue(node);
   const label = `${node.label} JSON value`;
-  const numberValue = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  const [numberDraft, setNumberDraft] = useState(String(numberValue));
-
-  useEffect(() => {
-    setNumberDraft(String(numberValue));
-  }, [node.id, numberValue]);
 
   // Node selection and drag ownership stay with GraphCanvas: a press here selects the node and,
   // being on form controls in a consumer slot, never starts a drag (graph-editor#46).
@@ -152,24 +153,18 @@ export function WorkflowJsonPrimitiveNodeValueControl<TNodeData extends Record<s
         </div>
       );
     case "json.number":
+      // The shared exact numeric control (UI-008); typing stays local and one Enter or blur is
+      // one document change, so one undo step and no node resize mid-typing.
       return (
         <div data-slot="workflow-json-primitive-node-control">
-          <Input
+          <CommitOnBlurNumberInput
             aria-label={label}
-            className={workflowJsonPrimitiveTextControlClassName}
+            className={workflowJsonPrimitiveNumberControlClassName}
+            inputClassName={workflowJsonPrimitiveNumberInputClassName}
             disabled={readOnly}
-            inputMode="decimal"
-            type="number"
-            value={numberDraft}
-            onBlur={() => setNumberDraft(String(numberValue))}
-            onChange={(event) => {
-              const nextValue = event.currentTarget.value;
-              const parsedValue = Number(nextValue);
-              setNumberDraft(nextValue);
-
-              if (nextValue.trim() !== "" && Number.isFinite(parsedValue)) {
-                onValueChange(node.id, parsedValue);
-              }
+            value={typeof value === "number" ? value : 0}
+            onCommit={(next) => {
+              if (next !== null) onValueChange(node.id, next);
             }}
           />
         </div>

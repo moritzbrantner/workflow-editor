@@ -1636,7 +1636,9 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       value: "published",
     });
 
-    fireEvent.change(screen.getByLabelText("Count JSON value"), { target: { value: "42" } });
+    const countValue = screen.getByLabelText("Count JSON value");
+    fireEvent.change(countValue, { target: { value: "42" } });
+    fireEvent.blur(countValue);
     expect(readStatefulDocument().nodes.find((node) => node.id === "count")?.data).toMatchObject({
       sourceName: "numberValue",
       value: 42,

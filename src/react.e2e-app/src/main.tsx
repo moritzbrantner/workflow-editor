@@ -374,6 +374,16 @@ const demoNodeTemplates: WorkflowEditorNodeTemplate<Record<string, unknown>>[] =
     data: { value: "hello" },
   },
   {
+    id: "json-number",
+    label: "Number",
+    description: "Create a JSON number value.",
+    kind: "json.number",
+    category: "JSON",
+    minimized: true,
+    outputs: [{ id: "value", label: "Value", type: { kind: "number" } }],
+    data: { value: 0 },
+  },
+  {
     id: "json-object",
     label: "Object",
     description: "Construct a JSON object from named input properties.",

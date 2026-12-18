@@ -583,6 +583,70 @@ test.describe("WorkflowWorkbench desktop", () => {
       .toBeLessThan(1.5);
   });
 
+  test("edits a JSON number node on the canvas with the shared exact numeric control", async ({
+    page,
+  }, testInfo) => {
+    await gotoWorkflowEditor(page, testInfo);
+
+    await page.getByLabel("Search node palette").fill("number");
+    await page
+      .locator('[data-slot="workflow-palette-overlay"]')
+      .first()
+      .getByRole("button", { name: /Number/ })
+      .first()
+      .click();
+    await expect(page.getByTestId("node-count")).toHaveText("4");
+    await page.getByRole("button", { name: "Hide Node palette" }).click();
+
+    const node = page.locator('[data-slot="workflow-builder-node"][data-node-id="json-number"]');
+    const valueInput = page.getByLabel("Number JSON value");
+    const storedNode = async () =>
+      (await readDocument(page)).nodes.find((candidate) => candidate.id === "json-number");
+    const before = await storedNode();
+    await expect(valueInput).toHaveAttribute("role", "spinbutton");
+
+    // A press-and-drag on the field focuses it and never moves the node (#171).
+    const inputBox = await valueInput.boundingBox();
+    expect(inputBox).not.toBeNull();
+    expect(inputBox!.height).toBeLessThanOrEqual(26);
+    await page.mouse.move(inputBox!.x + 6, inputBox!.y + inputBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(inputBox!.x + 120, inputBox!.y + 90, { steps: 6 });
+    await page.mouse.up();
+    await expect(valueInput).toBeFocused();
+    const afterPress = await storedNode();
+    expect({ x: afterPress?.x, y: afterPress?.y }).toEqual({ x: before?.x, y: before?.y });
+
+    // Typing is a local draft: the document and the node's size hold until Enter.
+    const nodeBox = await node.boundingBox();
+    await valueInput.press("ControlOrMeta+a");
+    await valueInput.pressSequentially("-12.5e3");
+    await expect(valueInput).toHaveValue("-12.5e3");
+    expect((await storedNode())?.data).toMatchObject({ value: 0 });
+    expect(await node.boundingBox()).toEqual(nodeBox);
+
+    await valueInput.press("Enter");
+    await expect(valueInput).not.toBeFocused();
+    await expect.poll(async () => (await storedNode())?.data).toMatchObject({ value: -12500 });
+
+    // Escape reverts an uncommitted draft; an incomplete draft reverts on blur.
+    await valueInput.click();
+    await valueInput.press("ControlOrMeta+a");
+    await valueInput.pressSequentially("7");
+    await valueInput.press("Escape");
+    await expect(valueInput).toHaveValue("-12500");
+    await valueInput.press("ControlOrMeta+a");
+    await valueInput.pressSequentially("-");
+    await valueInput.blur();
+    await expect(valueInput).toHaveValue("-12500");
+    expect((await storedNode())?.data).toMatchObject({ value: -12500 });
+
+    // The committed edit is one undo step.
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(valueInput).toHaveValue("0");
+    expect((await storedNode())?.data).toMatchObject({ value: 0 });
+  });
+
   test("hides object constructor expression controls while minimized", async ({
     page,
   }, testInfo) => {
