@@ -52,7 +52,11 @@ export type WorkflowEditorHistoryOptions = {
   limit?: number;
 };
 
-/** Selection is recorded with an edit; a selection change never makes an edit of its own. */
+/**
+ * Selection is recorded with an edit; a selection change never makes an edit of its own. Neither
+ * does a viewport change (pan, zoom, fit, find focus): it updates `present` only, and undo and redo
+ * keep the current view (#305).
+ */
 export type WorkflowEditorHistoryCommitOptions = WorkflowEditorHistoryOptions & {
   selectionBefore?: WorkflowEditorSelectionState;
   selectionAfter?: WorkflowEditorSelectionState;
@@ -98,9 +102,13 @@ export function commitWorkflowEditorHistory<
   }
   const { gestureStart, ...settled } = history;
   const start = gestureStart ?? history.present;
-  if (documentsEqual(start, nextDocument)) {
-    // A gesture that ends where it began is no edit.
-    return gestureStart ? { ...settled, present: gestureStart } : history;
+  if (documentsEqual(withViewportOf(start, nextDocument), nextDocument)) {
+    // A gesture that ends where it began is no edit, and neither is a viewport change (#305).
+    const present = documentsEqual(start, nextDocument) ? start : nextDocument;
+    if (gestureStart) {
+      return { ...settled, present };
+    }
+    return present === history.present ? history : { ...history, present };
   }
 
   const limit = Math.max(1, Math.trunc(options.limit ?? defaultWorkflowEditorHistoryLimit));
@@ -162,7 +170,7 @@ export function undoWorkflowEditorHistory<
   return withPresentSelection(
     {
       past: history.past.slice(0, -1),
-      present: previous,
+      present: withViewportOf(previous, history.present),
       future: [history.present, ...history.future],
       pastSelections: pastSelections.slice(0, -1),
       futureSelections: [entry, ...futureSelectionsOf(history)],
@@ -187,7 +195,7 @@ export function redoWorkflowEditorHistory<
   return withPresentSelection(
     {
       past: [...history.past, history.present],
-      present: next,
+      present: withViewportOf(next, history.present),
       future: history.future.slice(1),
       pastSelections: [...pastSelectionsOf(history), entry],
       futureSelections: futureSelections.slice(1),
@@ -217,6 +225,16 @@ export function canRedoWorkflowEditorHistory<
   TEdgeData = Record<string, unknown>,
 >(history: WorkflowEditorHistoryState<TNodeData, TEdgeData>) {
   return history.future.length > 0;
+}
+
+/** `document` showing the view of `source`: the viewport is view state, never part of an edit. */
+function withViewportOf<TNodeData, TEdgeData>(
+  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
+  source: WorkflowEditorDocument<TNodeData, TEdgeData>,
+): WorkflowEditorDocument<TNodeData, TEdgeData> {
+  return document.viewport === source.viewport
+    ? document
+    : { ...document, viewport: source.viewport };
 }
 
 function withPresentSelection<TNodeData, TEdgeData>(

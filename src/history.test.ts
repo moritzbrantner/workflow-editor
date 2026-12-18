@@ -212,3 +212,80 @@ describe("@moritzbrantner/workflow-editor history selection (#273)", () => {
     expect(undoWorkflowEditorHistory(unrecorded).selection).toBeUndefined();
   });
 });
+
+describe("@moritzbrantner/workflow-editor history viewport (#305)", () => {
+  const view = (x: number, zoom = 1) => ({ x, y: 0, zoom });
+  const panned = <T extends WorkflowEditorDocument>(value: T, x: number, zoom = 1): T => ({
+    ...value,
+    viewport: view(x, zoom),
+  });
+  const grouped = normalizeWorkflowEditorDocument({
+    ...document,
+    groups: [{ id: "flow", label: "Flow", nodeIds: ["input", "transform"], minimized: true }],
+  }).document;
+  const expanded = normalizeWorkflowEditorDocument({
+    ...document,
+    groups: [{ id: "flow", label: "Flow", nodeIds: ["input", "transform"] }],
+  }).document;
+
+  test("a viewport change updates the stored document without adding an edit", () => {
+    let history = createWorkflowEditorHistory(document);
+    history = commitWorkflowEditorHistory(history, panned(document, 40));
+    history = commitWorkflowEditorHistory(history, panned(document, 40, 1.5));
+    expect(canUndoWorkflowEditorHistory(history)).toBe(false);
+    expect(history.present.viewport).toEqual(view(40, 1.5));
+
+    const unchanged = commitWorkflowEditorHistory(history, panned(document, 40, 1.5));
+    expect(unchanged).toBe(history);
+  });
+
+  test("undo after an edit and a pan reverts the edit and keeps the view; redo keeps it too", () => {
+    const withReview = addWorkflowEditorNode(document, {
+      id: "review",
+      label: "Review",
+      x: 0,
+      y: 0,
+    });
+    let history = createWorkflowEditorHistory(panned(document, 0));
+    history = commitWorkflowEditorHistory(history, panned(withReview, 0));
+    history = commitWorkflowEditorHistory(history, panned(withReview, 120));
+    expect(history.past).toHaveLength(1);
+
+    history = undoWorkflowEditorHistory(history);
+    expect(history.present.nodes.map((node) => node.id)).not.toContain("review");
+    expect(history.present.viewport).toEqual(view(120));
+    expect(canUndoWorkflowEditorHistory(history)).toBe(false);
+
+    history = commitWorkflowEditorHistory(history, panned(document, 300));
+    expect(canRedoWorkflowEditorHistory(history)).toBe(true);
+    history = redoWorkflowEditorHistory(history);
+    expect(history.present.nodes.map((node) => node.id)).toContain("review");
+    expect(history.present.viewport).toEqual(view(300));
+  });
+
+  test("find that expands a collapsed group, then focuses, is one undo step", () => {
+    let history = createWorkflowEditorHistory(panned(grouped, 0));
+    history = commitWorkflowEditorHistory(history, panned(expanded, 0));
+    history = commitWorkflowEditorHistory(history, panned(expanded, -200, 1.25));
+    expect(history.past).toHaveLength(1);
+
+    history = undoWorkflowEditorHistory(history);
+    expect(history.present.groups?.[0]?.minimized).toBe(true);
+    expect(history.present.viewport).toEqual(view(-200, 1.25));
+    expect(canUndoWorkflowEditorHistory(history)).toBe(false);
+  });
+
+  test("a gesture that only moved the view ends without an edit and keeps the view", () => {
+    const moved = {
+      ...document,
+      nodes: document.nodes.map((node) => (node.id === "input" ? { ...node, x: 60 } : node)),
+    };
+    let history = createWorkflowEditorHistory(document);
+    history = commitWorkflowEditorHistory(history, panned(moved, 0), { transient: true });
+    history = commitWorkflowEditorHistory(history, panned(document, 80));
+    expect(canUndoWorkflowEditorHistory(history)).toBe(false);
+    expect(history.gestureStart).toBeUndefined();
+    expect(history.present.nodes[0]?.x).toBe(0);
+    expect(history.present.viewport).toEqual(view(80));
+  });
+});

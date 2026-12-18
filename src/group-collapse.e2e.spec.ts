@@ -14,6 +14,7 @@ type Point = { x: number; y: number };
 type StoredDocument = {
   nodes: Array<{ id: string; label: string; x: number; y: number }>;
   groups?: Array<{ id: string; label: string; nodeIds: string[]; minimized?: boolean }>;
+  viewport?: { x: number; y: number; zoom: number };
 };
 type StoredLibrary = {
   activeDocumentId?: string;
@@ -234,16 +235,23 @@ test("find reveals a node inside a collapsed group and selects it", async ({ pag
   await expect.poll(async () => (await group(page))?.minimized).toBeUndefined();
   await expect(node(page, "normalize")).toHaveAttribute("data-selected", "true");
   await expect(node(page, "normalize")).toBeInViewport();
-  // The expansion is its own undo step. WorkflowEditor also records the focus's viewport change as
-  // a step (#305), so Undo is pressed until the card is back, at most twice.
-  // oxlint-disable-next-line no-await-in-loop -- reads the document between Undo presses.
-  for (let attempt = 0; attempt < 2 && (await group(page))?.minimized !== true; attempt += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- one Undo at a time.
-    await press(undoButton(page), testInfo);
-    // oxlint-disable-next-line no-await-in-loop -- one Undo at a time.
-    await page.waitForTimeout(200);
-  }
+  // The expansion is the only undo step: the focus's viewport change adds none (#305), and Undo
+  // keeps the view it brought.
+  let focused = JSON.stringify((await readDocument(page)).viewport);
+  await expect
+    .poll(
+      async () => {
+        const next = JSON.stringify((await readDocument(page)).viewport);
+        const settled = next === focused;
+        focused = next;
+        return settled;
+      },
+      { intervals: [200] },
+    )
+    .toBe(true);
+  await press(undoButton(page), testInfo);
   await expect.poll(async () => (await group(page))?.minimized).toBe(true);
+  expect(JSON.stringify((await readDocument(page)).viewport)).toBe(focused);
 });
 
 test("zoom levels keep typed ports until the overview", async ({ page }, testInfo) => {
