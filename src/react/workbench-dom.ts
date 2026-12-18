@@ -1,3 +1,9 @@
+import {
+  getGraphWorkbenchCommandFromKeyboardEvent,
+  isGraphCanvasWireTieKeyboardEvent,
+  isGraphWorkbenchEditableTarget,
+} from "@moritzbrantner/graph-editor/react";
+
 import type { WorkflowEditorPoint } from "./workbench-types";
 
 const workflowWorkbenchOverlayInteractionSelector =
@@ -13,6 +19,37 @@ export function isEditableEventTarget(target: EventTarget | null) {
     !!target.closest(
       "input, textarea, select, [contenteditable='true'], [role='textbox'], [data-slot='workflow-json-primitive-node-control']",
     )
+  );
+}
+
+/**
+ * The workbench command a key press runs: graph-editor's command shortcuts plus Mod+G grouping,
+ * Escape and Delete. A press in a field or on a focused wire tie (#168), which handles its own
+ * arrows and Delete, runs none.
+ */
+export function getWorkflowWorkbenchKeyboardCommand(
+  event: Pick<KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey" | "target">,
+): string | null {
+  if (
+    isGraphWorkbenchEditableTarget(event.target) ||
+    isEditableEventTarget(event.target) ||
+    isGraphCanvasWireTieKeyboardEvent(event)
+  ) {
+    return null;
+  }
+
+  const mod = event.metaKey || event.ctrlKey;
+  return (
+    getGraphWorkbenchCommandFromKeyboardEvent(event) ??
+    (mod && event.key.toLowerCase() === "g"
+      ? event.shiftKey
+        ? "ungroup-selection"
+        : "group-selection"
+      : event.key === "Escape"
+        ? "clear-selection"
+        : event.key === "Delete" || event.key === "Backspace"
+          ? "delete"
+          : null)
   );
 }
 

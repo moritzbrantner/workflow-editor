@@ -18,7 +18,6 @@ import {
   type EditorPanePresentation,
 } from "@moritzbrantner/ui";
 import {
-  getGraphWorkbenchCommandFromKeyboardEvent,
   isGraphCanvasWireTieKeyboardEvent,
   isGraphWorkbenchEditableTarget,
   type GraphCanvasConnection,
@@ -109,6 +108,7 @@ import {
 import { WorkflowWorkbenchDefaultToolbar } from "./workbench-default-toolbar";
 import {
   getWorkflowEditorPointFromClient,
+  getWorkflowWorkbenchKeyboardCommand,
   isEditableEventTarget,
   isWorkflowWorkbenchEmptyCanvasTarget,
   runAfterWorkflowMenuCloses,
@@ -229,6 +229,7 @@ export function WorkflowWorkbench<
     documentContext,
     emitSelectionState,
     externalSelectionProvided,
+    getLatestDocument,
     graphRuntime,
     selection,
     setInternalSelection,
@@ -957,19 +958,7 @@ export function WorkflowWorkbench<
         return;
       }
 
-      const mod = event.metaKey || event.ctrlKey;
-      const commandId =
-        getGraphWorkbenchCommandFromKeyboardEvent(event) ??
-        (mod && event.key.toLowerCase() === "g"
-          ? event.shiftKey
-            ? "ungroup-selection"
-            : "group-selection"
-          : event.key === "Escape"
-            ? "clear-selection"
-            : event.key === "Delete" || event.key === "Backspace"
-              ? "delete"
-              : null);
-
+      const commandId = getWorkflowWorkbenchKeyboardCommand(event);
       if (!commandId) {
         return;
       }
@@ -1479,6 +1468,20 @@ export function WorkflowWorkbench<
                   openPortConnectionMenu(event);
                 }}
                 onKeyDownCapture={(event) => {
+                  // The workflow delete command owns Delete and Backspace on the canvas (#302), as
+                  // graph-editor's GraphWorkbench owns them over its GraphCanvas: GraphCanvas's own
+                  // delete never runs beside it, so the selection is removed once, as one step.
+                  if (
+                    event.target instanceof Element &&
+                    event.currentTarget.contains(event.target) &&
+                    event.target.closest("[data-slot='workflow-builder']") &&
+                    getWorkflowWorkbenchKeyboardCommand(event.nativeEvent) === "delete"
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    runGraphCommand("delete");
+                    return;
+                  }
                   const onSurface =
                     event.target instanceof Element &&
                     event.target.matches("[data-slot='workflow-builder-surface']");
@@ -1730,8 +1733,16 @@ export function WorkflowWorkbench<
                   maxZoom={workflowEditorMaxZoom}
                   viewport={document.viewport}
                   toolbarLabel="Workflow"
-                  onNodesChange={(nodes) => {
+                  onNodesChange={(changedNodes) => {
                     if (!readOnly) {
+                      // Build on the changes this event already made (#302): GraphCanvas reports
+                      // from the rendered graph, which still holds what an earlier change removed.
+                      const current = getLatestDocument();
+                      const currentNodeIds = new Set(current.nodes.map((node) => node.id));
+                      const nodes = changedNodes.filter(
+                        (node) =>
+                          currentNodeIds.has(node.id) || !documentContext.nodeById.has(node.id),
+                      );
                       const nodeIds = new Set(nodes.map((node) => node.id));
                       const movedNodeIds = nodes
                         .filter((node) => {
@@ -1744,13 +1755,13 @@ export function WorkflowWorkbench<
                       // A tie whose whole bundle moves together (a group or multi-node drag or
                       // nudge) moves with it (#168).
                       const nextDocument = normalizeWorkflowEditorDocument(
-                        followWorkflowEditorWireTiesToNodes(document, {
-                          ...document,
+                        followWorkflowEditorWireTiesToNodes(current, {
+                          ...current,
                           nodes: keepDesignPresentation(
-                            fromUiWorkflowBuilderNodes(nodes, document.nodes),
+                            fromUiWorkflowBuilderNodes(nodes, current.nodes),
                             documentContext.nodeById,
                           ),
-                          edges: document.edges.filter(
+                          edges: current.edges.filter(
                             (edge) =>
                               nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
                           ),
@@ -1804,15 +1815,21 @@ export function WorkflowWorkbench<
                         return;
                       }
 
-                      commitDocument(
-                        normalizeWorkflowEditorDocument({
-                          ...document,
+                      // Build on the changes this event already made (#302), such as a removed
+                      // node's connections, instead of writing back the rendered graph.
+                      commitDocument((current) => {
+                        const currentEdgeIds = new Set(current.edges.map((edge) => edge.id));
+                        return normalizeWorkflowEditorDocument({
+                          ...current,
                           edges: keepDesignPresentation(
-                            fromUiWorkflowBuilderEdges(edges, document.edges),
+                            fromUiWorkflowBuilderEdges(
+                              edges.filter((edge) => currentEdgeIds.has(edge.id)),
+                              current.edges,
+                            ),
                             documentContext.edgeById,
                           ),
-                        }).document,
-                      );
+                        }).document;
+                      });
                     }
                   }}
                   onViewportChange={(viewport) => {

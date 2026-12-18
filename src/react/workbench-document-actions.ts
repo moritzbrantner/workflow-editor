@@ -112,6 +112,7 @@ export function createWorkflowWorkbenchDocumentActions<
     emitGraphRuntimeDocument,
     emitGraphRuntimeSelection,
     emitSelectionState,
+    getLatestDocument,
     graphRuntime,
     latestSelectionRef,
     selection,
@@ -165,6 +166,8 @@ export function createWorkflowWorkbenchDocumentActions<
   });
 
   const commitViewportChange = (viewport: WorkflowEditorViewport) => {
+    // The viewport follows any change this event already made (#302).
+    const latest = getLatestDocument();
     onViewportChange?.(viewport);
     dispatchGraphOperation(
       createGraphEditorUpdateViewportOperation<TNodeData, TEdgeData, WorkflowEditorPortType>(
@@ -177,7 +180,7 @@ export function createWorkflowWorkbenchDocumentActions<
       ),
       { emitDocument: false, emitSelection: false },
     );
-    emitGraphRuntimeDocument({ ...document, viewport });
+    emitGraphRuntimeDocument({ ...latest, viewport });
   };
 
   const updateSelectedNode = (patch: Partial<WorkflowEditorNode<TNodeData>>) => {
