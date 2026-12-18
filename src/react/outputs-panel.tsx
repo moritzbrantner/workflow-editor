@@ -11,9 +11,11 @@ import {
   removeWorkflowEditorOutput,
   validateWorkflowEditorOutputDraft,
   type WorkflowEditorOutputResult,
+  type WorkflowEditorRunValue,
   type WorkflowExecutionArtifactReader,
 } from "../core-workflow-outputs";
 import type { WorkflowExecutionArtifact, WorkflowExecutionSnapshot } from "../core-execution";
+import { workflowExecutionPortValuePreviewLength } from "../core-execution-values";
 import { formatWorkflowEditorPortPayload } from "../core-payload";
 import { workflowEditorPortTypeSource } from "../core-type-source";
 import type { WorkflowEditorDocument, WorkflowEditorTypeDefinition } from "../core-types";
@@ -41,9 +43,10 @@ export function workflowRunArtifacts(
   ].filter((artifact) => !seen.has(artifact.artifactId) && !!seen.add(artifact.artifactId));
 }
 
-const maxPreviewLength = 4_000;
+const maxPreviewLength = workflowExecutionPortValuePreviewLength;
 
-function formatBytes(byteLength: number) {
+/** A byte count as B, KB or MB. */
+export function formatBytes(byteLength: number) {
   if (byteLength < 1024) return `${byteLength} B`;
   if (byteLength < 1024 * 1024) return `${(byteLength / 1024).toFixed(1)} KB`;
   return `${(byteLength / (1024 * 1024)).toFixed(1)} MB`;
@@ -66,7 +69,8 @@ function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-function ArtifactDetails({
+/** A retained file's metadata and provenance, with a verified download through the host. */
+export function WorkflowRunArtifactDetails({
   artifact,
   document,
   access,
@@ -155,6 +159,71 @@ function ArtifactDetails({
   );
 }
 
+/**
+ * A reported run value: a bounded JSON preview with copy, a file's metadata, provenance and
+ * download, or why bytes and streams cannot be shown. Shared by run results and connection values.
+ */
+export function WorkflowRunValueBody({
+  value,
+  label,
+  typed,
+  document,
+  access,
+}: {
+  value: WorkflowEditorRunValue;
+  /** Names the copied value. */
+  label: string;
+  /** Whether a declared type exists, so an unchecked value was too large to check. */
+  typed: boolean;
+  document: WorkflowEditorDocument<unknown, unknown>;
+  access: WorkflowWorkbenchArtifactAccess | undefined;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      {value.kind === "value" ? (
+        <>
+          <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-[11px] leading-snug">
+            {preview(value.value)}
+          </pre>
+          {typeof navigator !== "undefined" && navigator.clipboard ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="justify-self-start"
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(JSON.stringify(value.value, null, 2))
+                  .then(() => setCopied(true))
+              }
+            >
+              {copied ? "Copied" : `Copy ${label}`}
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+      {value.kind === "artifact" ? (
+        <WorkflowRunArtifactDetails artifact={value.artifact} document={document} access={access} />
+      ) : null}
+      {value.kind === "bytes" && value.byteLength !== undefined ? (
+        <p className="text-xs text-muted-foreground">{formatBytes(value.byteLength)} of bytes</p>
+      ) : null}
+      {value.kind === "missing" && !value.diagnostic ? (
+        <p className="text-xs text-muted-foreground">No value (optional).</p>
+      ) : null}
+      {value.diagnostic ? (
+        <p role="alert" className="text-xs text-destructive">
+          {value.diagnostic}
+        </p>
+      ) : null}
+      {value.typeCheck === "unchecked" && value.kind === "value" && typed ? (
+        <p className="text-xs text-muted-foreground">Too large to type-check in the editor.</p>
+      ) : null}
+    </>
+  );
+}
+
 function OutputResult({
   result,
   document,
@@ -164,7 +233,6 @@ function OutputResult({
   document: WorkflowEditorDocument<unknown, unknown>;
   access: WorkflowWorkbenchArtifactAccess | undefined;
 }) {
-  const [copied, setCopied] = useState(false);
   return (
     <li
       aria-label={`Result ${result.label}`}
@@ -180,47 +248,48 @@ function OutputResult({
           </code>
         ) : null}
       </div>
-      {result.kind === "value" ? (
-        <>
-          <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-[11px] leading-snug">
-            {preview(result.value)}
-          </pre>
-          {typeof navigator !== "undefined" && navigator.clipboard ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="justify-self-start"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(JSON.stringify(result.value, null, 2))
-                  .then(() => setCopied(true))
-              }
-            >
-              {copied ? "Copied" : `Copy ${result.label}`}
-            </Button>
-          ) : null}
-        </>
-      ) : null}
-      {result.kind === "artifact" ? (
-        <ArtifactDetails artifact={result.artifact} document={document} access={access} />
-      ) : null}
-      {result.kind === "bytes" && result.byteLength !== undefined ? (
-        <p className="text-xs text-muted-foreground">{formatBytes(result.byteLength)} of bytes</p>
-      ) : null}
-      {result.kind === "missing" && !result.diagnostic ? (
-        <p className="text-xs text-muted-foreground">No value (optional).</p>
-      ) : null}
-      {result.diagnostic ? (
-        <p role="alert" className="text-xs text-destructive">
-          {result.diagnostic}
-        </p>
-      ) : null}
-      {result.typeCheck === "unchecked" && result.kind === "value" && result.declaration ? (
-        <p className="text-xs text-muted-foreground">Too large to type-check in the editor.</p>
-      ) : null}
+      <WorkflowRunValueBody
+        value={result}
+        label={result.label}
+        typed={!!result.declaration}
+        document={document}
+        access={access}
+      />
     </li>
   );
+}
+
+/** The run's evidence: simulated results are always labelled as not real execution (5.17). */
+export function WorkflowRunEvidenceNote({
+  evidence,
+  subject = "results",
+}: {
+  evidence: WorkflowExecutionSnapshot["evidence"];
+  subject?: string;
+}) {
+  if (evidence === "simulated") {
+    return (
+      <p
+        data-slot="workflow-run-evidence"
+        data-evidence="simulated"
+        className="text-xs font-medium text-amber-700 dark:text-amber-400"
+      >
+        {`Simulated ${subject} from an isolated test with mocked operations. They are not evidence of real execution.`}
+      </p>
+    );
+  }
+  if (evidence === "real") {
+    return (
+      <p
+        data-slot="workflow-run-evidence"
+        data-evidence="real"
+        className="text-xs text-muted-foreground"
+      >
+        {`${subject[0]!.toUpperCase()}${subject.slice(1)} reported by the connected host.`}
+      </p>
+    );
+  }
+  return null;
 }
 
 const terminalStates = new Set(["succeeded", "failed", "cancelled", "skipped"]);
@@ -261,14 +330,7 @@ export function WorkflowRunResults({
       <div className="text-xs font-medium">
         Results of {execution.mode === "historical" ? "past run" : "run"} {execution.runId}
       </div>
-      {execution.evidence === "simulated" ? (
-        <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-          Simulated results from an isolated test with mocked operations. They are not evidence of
-          real execution.
-        </p>
-      ) : execution.evidence === "real" ? (
-        <p className="text-xs text-muted-foreground">Results reported by the connected host.</p>
-      ) : null}
+      <WorkflowRunEvidenceNote evidence={execution.evidence} />
       {execution.maxWorkers ? (
         <p data-slot="workflow-run-workers" className="text-xs text-muted-foreground">
           {`Effective workers: up to ${execution.maxWorkers} at once, as reported by the runner.`}

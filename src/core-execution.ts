@@ -1,3 +1,5 @@
+import type { WorkflowEditorDocument } from "./core-types";
+
 /**
  * Host-supplied execution state for visualizing a workflow run (W-08 / Decision Atlas 5.7).
  *
@@ -87,6 +89,32 @@ export type WorkflowExecutionArtifactProvenance = {
  */
 export type WorkflowExecutionEvidence = "real" | "simulated";
 
+/**
+ * The value one node output port produced in a run (#258), bounded and JSON-safe. Hosts build
+ * these with `createWorkflowExecutionPortValues`, which keeps small values, replaces large ones
+ * with a bounded preview and withholds secret-like ones. Raw bytes never appear: a file is a
+ * `WorkflowExecutionArtifact` or Workflow Runner's `{ payload: "binary", byteLength }` summary.
+ */
+export type WorkflowExecutionPortValue = {
+  /** Attempt of the node run that produced the value. */
+  attempt?: number;
+  /** ISO 8601 timestamp of the producing node's success. */
+  producedAt?: string;
+} & (
+  | { state: "value"; value: unknown }
+  /** Too large to keep: `preview` is the start of its JSON text, `length` the full JSON length. */
+  | { state: "truncated"; preview: string; length: number }
+  /** Withheld by the host's redaction policy (by default, secret-like names). */
+  | { state: "redacted"; reason?: string }
+  /** Something the editor cannot show, for example a value that is not JSON-safe. */
+  | { state: "unavailable"; reason: string }
+);
+
+/** Port values keyed by Workflow Document node id, then output port id. */
+export type WorkflowExecutionPortValues = Readonly<
+  Record<string, Readonly<Record<string, WorkflowExecutionPortValue>>>
+>;
+
 export type WorkflowExecutionSnapshot = {
   /** Host identifier of the workflow run. */
   runId: string;
@@ -111,6 +139,18 @@ export type WorkflowExecutionSnapshot = {
   nodes: Readonly<Record<string, WorkflowExecutionNodeSnapshot>>;
   /** Data-flow state keyed by Workflow Document edge ID, independent of edge metadata. */
   edges?: Readonly<Record<string, WorkflowExecutionEdgeSnapshot>>;
+  /**
+   * The values node output ports produced in this run (#258), as the host reports them. A
+   * connection shows the value of its source port. Without it the editor shows no values.
+   */
+  portValues?: WorkflowExecutionPortValues;
+  /**
+   * The Workflow Document this run executed, when the host knows it (for example the design it
+   * started a test run with). Connection values are marked stale where the shown document has
+   * changed since. Without it the workbench compares with the document it showed when it first
+   * received this run.
+   */
+  runDocument?: WorkflowEditorDocument<unknown, unknown>;
 };
 
 /** The graph status/tone used to render an execution state. */

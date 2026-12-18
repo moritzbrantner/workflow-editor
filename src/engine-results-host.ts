@@ -7,6 +7,7 @@ import type {
   WorkflowExecutionEvidence,
   WorkflowExecutionSnapshot,
 } from "./core-execution";
+import { createWorkflowExecutionPortValues } from "./core-execution-values";
 import { isWorkflowExecutionArtifact } from "./core-workflow-outputs";
 import {
   createWorkflowEngineHttpClient,
@@ -104,6 +105,14 @@ export function createWorkflowExecutionSnapshotFromEngineResults(
     runId: results.runId,
     evidence: results.evidence === "simulated" ? "simulated" : "real",
     outputs: results.outputs,
+    // What each node output port produced (#258), bounded; retained files replace byte summaries.
+    ...(results.events
+      ? {
+          portValues: createWorkflowExecutionPortValues(results.events, {
+            artifacts: results.artifacts.filter(isWorkflowExecutionArtifact),
+          }),
+        }
+      : {}),
     // Engine and editor share the state vocabulary; `interrupted` is shown as reported.
     state: results.state,
     mode: results.mode === "live" ? "live" : "historical",

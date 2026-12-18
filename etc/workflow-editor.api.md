@@ -95,6 +95,9 @@ export function areWorkflowEditorTemplateRevisionsCompatible(a: Pick<WorkflowEdi
 export function assertWorkflowEditorDocument<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(value: unknown, options?: WorkflowEditorDocumentValidationOptions): asserts value is WorkflowEditorDocument<TNodeData, TEdgeData>;
 
 // @public
+export function boundWorkflowExecutionPortValue(portId: string, value: unknown, options?: Omit<WorkflowExecutionPortValueOptions, "artifacts">): WorkflowExecutionPortValue;
+
+// @public
 export function bridgeWorkflowEditorConnection<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, connection: WorkflowEditorConnectionInput, bridge: WorkflowEditorConnectionBridge<TNodeData>, options?: WorkflowEditorConnectionBridgeOptions): WorkflowEditorConnectionBridgeResult<TNodeData, TEdgeData> | null;
 
 // @public
@@ -239,6 +242,14 @@ export function createWorkflowEngineHttpRunHost(options: WorkflowEngineHttpRunHo
 
 // @public
 export function createWorkflowEngineHttpTriggerHost(options: WorkflowEngineHttpTriggerHostOptions): WorkflowEngineHttpTriggerHost;
+
+// @public
+export function createWorkflowExecutionPortValues(events: readonly unknown[], options?: WorkflowExecutionPortValueOptions): WorkflowExecutionPortValues;
+
+// @public
+export function createWorkflowExecutionRevisionCheck(runDocument: WorkflowEditorDocument<unknown, unknown> | undefined, document: WorkflowEditorDocument<unknown, unknown>): {
+    staleReason(edge: WorkflowEditorEdge<unknown>): string | undefined;
+};
 
 // @public
 export function createWorkflowExecutionSnapshotFromEngineResults(results: WorkflowEngineHttpRunResults): WorkflowExecutionSnapshot;
@@ -873,6 +884,13 @@ export function getWorkflowEdgeBridgeRequest(edge: {
 
 // @public (undocumented)
 export function getWorkflowEditorArrayConstructorInputs<TNodeData = Record<string, unknown>>(node: WorkflowEditorNode<TNodeData>): WorkflowEditorPort[];
+
+// @public
+export function getWorkflowEditorEdgeRunValue(document: WorkflowEditorDocument<unknown, unknown>, execution: WorkflowExecutionSnapshot, edge: WorkflowEditorEdge<unknown>, options?: {
+    typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
+    runDocument?: WorkflowEditorDocument<unknown, unknown>;
+    revision?: ReturnType<typeof createWorkflowExecutionRevisionCheck>;
+}): WorkflowEditorEdgeRunValue;
 
 // @public (undocumented)
 export function getWorkflowEditorGroupBounds<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, groupId: string): {
@@ -2350,6 +2368,35 @@ export type WorkflowEditorDuplicateNodeOptions = {
 export type WorkflowEditorEdge<TData = Record<string, unknown>> = GraphEditorEdge<TData>;
 
 // @public
+export type WorkflowEditorEdgeRunValue = {
+    edgeId: string;
+    runId: string;
+    mode?: WorkflowExecutionSnapshot["mode"];
+    evidence?: WorkflowExecutionEvidence;
+    availability: WorkflowEditorEdgeRunValueAvailability;
+    message?: string;
+    stale?: string;
+    source: WorkflowEditorRunEndpoint;
+    target: WorkflowEditorRunEndpoint & {
+        fanIn: number;
+    };
+    value?: WorkflowEditorRunValue;
+    preview?: {
+        text: string;
+        length: number;
+    };
+    attempt?: number;
+    producedAt?: string;
+    edge?: WorkflowExecutionEdgeSnapshot;
+    consumers: Array<WorkflowEditorRunEndpoint & {
+        edgeId: string;
+    }>;
+};
+
+// @public
+export type WorkflowEditorEdgeRunValueAvailability = "value" | "truncated" | "redacted" | "unavailable" | "not-run" | "running" | "waiting" | "failed" | "skipped" | "cancelled";
+
+// @public
 export type WorkflowEditorEmbeddedView<TNodeData, TEdgeData> = {
     kind: "iteration-body" | "composition";
     node: WorkflowEditorNode<TNodeData>;
@@ -3115,22 +3162,7 @@ export type WorkflowEditorOutputResult = {
     id: string;
     label: string;
     declaration?: WorkflowEditorOutputDeclaration;
-    diagnostic?: string;
-    typeCheck: WorkflowEditorValueTypeCheck;
-} & ({
-    kind: "value";
-    value: unknown;
-} | {
-    kind: "artifact";
-    artifact: WorkflowExecutionArtifact;
-} | {
-    kind: "bytes";
-    byteLength?: number;
-} | {
-    kind: "stream";
-} | {
-    kind: "missing";
-});
+} & WorkflowEditorRunValue;
 
 // @public (undocumented)
 export function WorkflowEditorOverviewPanel<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData, TAppSettings extends Record<string, unknown> = Record<string, unknown>>(input: {
@@ -3304,6 +3336,37 @@ export type WorkflowEditorRestoredDocumentFile<TNodeData = Record<string, unknow
     documentVersion?: number;
     document: WorkflowEditorDocument<TNodeData, TEdgeData>;
 };
+
+// @public
+export type WorkflowEditorRunEndpoint = {
+    nodeId: string;
+    portId: string;
+    nodeLabel: string;
+    portLabel: string;
+    type?: WorkflowEditorPortType;
+    state?: WorkflowExecutionNodeState;
+    attempt?: number;
+    errorSummary?: string;
+};
+
+// @public
+export type WorkflowEditorRunValue = {
+    diagnostic?: string;
+    typeCheck: WorkflowEditorValueTypeCheck;
+} & ({
+    kind: "value";
+    value: unknown;
+} | {
+    kind: "artifact";
+    artifact: WorkflowExecutionArtifact;
+} | {
+    kind: "bytes";
+    byteLength?: number;
+} | {
+    kind: "stream";
+} | {
+    kind: "missing";
+});
 
 // @public (undocumented)
 export type WorkflowEditorSavedVersion<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>> = {
@@ -3756,6 +3819,9 @@ export type WorkflowExecutionEdgeState = "idle" | "active" | "transferred" | "bl
 // @public
 export type WorkflowExecutionEvidence = "real" | "simulated";
 
+// @public
+export const workflowExecutionMaxPortValueLength = 64000;
+
 // @public (undocumented)
 export type WorkflowExecutionNodeSnapshot = {
     state: WorkflowExecutionNodeState;
@@ -3774,6 +3840,45 @@ export type WorkflowExecutionNodeSnapshot = {
 export type WorkflowExecutionNodeState = "queued" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown" | (string & {});
 
 // @public
+export type WorkflowExecutionPortValue = {
+    attempt?: number;
+    producedAt?: string;
+} & ({
+    state: "value";
+    value: unknown;
+}
+/** Too large to keep: `preview` is the start of its JSON text, `length` the full JSON length. */
+| {
+    state: "truncated";
+    preview: string;
+    length: number;
+}
+/** Withheld by the host's redaction policy (by default, secret-like names). */
+| {
+    state: "redacted";
+    reason?: string;
+}
+/** Something the editor cannot show, for example a value that is not JSON-safe. */
+| {
+    state: "unavailable";
+    reason: string;
+});
+
+// @public
+export type WorkflowExecutionPortValueOptions = {
+    maxValueLength?: number;
+    previewLength?: number;
+    redact?: (path: string) => boolean;
+    artifacts?: readonly WorkflowExecutionArtifact[];
+};
+
+// @public
+export const workflowExecutionPortValuePreviewLength = 4000;
+
+// @public
+export type WorkflowExecutionPortValues = Readonly<Record<string, Readonly<Record<string, WorkflowExecutionPortValue>>>>;
+
+// @public
 export type WorkflowExecutionPresentation = {
     status: "idle" | "running" | "success" | "error" | "warning";
     tone: "neutral" | "info" | "success" | "error" | "warning";
@@ -3790,6 +3895,8 @@ export type WorkflowExecutionSnapshot = {
     mode?: "live" | "historical";
     nodes: Readonly<Record<string, WorkflowExecutionNodeSnapshot>>;
     edges?: Readonly<Record<string, WorkflowExecutionEdgeSnapshot>>;
+    portValues?: WorkflowExecutionPortValues;
+    runDocument?: WorkflowEditorDocument<unknown, unknown>;
 };
 
 // @public (undocumented)
@@ -4230,7 +4337,7 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 
 // Warnings were encountered during analysis:
 //
-// dist/core-workflow-outputs-DOTITvqI.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
+// dist/core-workflow-outputs-Cpg5vGUr.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:267:5 - (ae-forgotten-export) The symbol "ChromeController" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:384:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleActions" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:384:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonActions" needs to be exported by the entry point index.d.ts
@@ -4243,11 +4350,11 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // dist/editor.d.ts:536:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:575:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:183:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Bqp8OTo4.d.ts:316:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Bqp8OTo4.d.ts:320:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Bqp8OTo4.d.ts:322:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Bqp8OTo4.d.ts:374:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-Bqp8OTo4.d.ts:381:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BwXTToYW.d.ts:316:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BwXTToYW.d.ts:320:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BwXTToYW.d.ts:322:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BwXTToYW.d.ts:374:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BwXTToYW.d.ts:381:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

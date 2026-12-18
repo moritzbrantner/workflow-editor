@@ -304,6 +304,7 @@ export {
   validateWorkflowEditorOutputDraft,
   type WorkflowEditorOutputDeclaration,
   type WorkflowEditorOutputResult,
+  type WorkflowEditorRunValue,
   type WorkflowEditorValueTypeCheck,
   type WorkflowExecutionArtifactReader,
 } from "./core-workflow-outputs";
@@ -378,9 +379,23 @@ export {
   type WorkflowExecutionArtifact,
   type WorkflowExecutionArtifactProvenance,
   type WorkflowExecutionEvidence,
+  type WorkflowExecutionPortValue,
+  type WorkflowExecutionPortValues,
   type WorkflowExecutionPresentation,
   type WorkflowExecutionSnapshot,
 } from "./core-execution";
+export {
+  boundWorkflowExecutionPortValue,
+  createWorkflowExecutionPortValues,
+  createWorkflowExecutionRevisionCheck,
+  getWorkflowEditorEdgeRunValue,
+  workflowExecutionMaxPortValueLength,
+  workflowExecutionPortValuePreviewLength,
+  type WorkflowEditorEdgeRunValue,
+  type WorkflowEditorEdgeRunValueAvailability,
+  type WorkflowEditorRunEndpoint,
+  type WorkflowExecutionPortValueOptions,
+} from "./core-execution-values";
 export {
   applyWorkflowRunnerEventToSnapshot,
   createWorkflowExecutionSnapshotFromLiveRun,

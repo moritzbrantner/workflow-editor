@@ -18,9 +18,14 @@ import {
   type WorkflowWorkbenchSelection,
   type WorkflowExecutionSnapshot,
 } from "@moritzbrantner/workflow-editor";
+import {
+  createEdgeValuesFixtureArtifactAccess,
+  createEdgeValuesFixtureSnapshot,
+  edgeValuesFixtureDocument,
+} from "../../edge-run-values.fixtures";
 
 /** Host-side run snapshots the fixture can switch between (`?execution=1`). */
-const fixtureRuns: Record<string, WorkflowExecutionSnapshot> = {
+const demoFixtureRuns: Record<string, WorkflowExecutionSnapshot> = {
   running: {
     runId: "run-1",
     state: "running",
@@ -301,7 +306,27 @@ function createNestedFixtureLibrary() {
 
 const fixtureName = new URLSearchParams(globalThis.location?.search ?? "").get("fixture");
 const conversionFixture = fixtureName === "conversion";
-const initialDocument = conversionFixture ? conversionDocument : demoDocument;
+/**
+ * `?fixture=edge-values` (#258): connection values of deterministic, test-only engine-shaped runs
+ * (`src/edge-run-values.fixtures.ts`); never presented as live execution outside this fixture app.
+ */
+const edgeValuesFixture = fixtureName === "edge-values";
+const initialDocument = conversionFixture
+  ? conversionDocument
+  : edgeValuesFixture
+    ? edgeValuesFixtureDocument
+    : demoDocument;
+const fixtureRuns: Record<string, WorkflowExecutionSnapshot> = edgeValuesFixture
+  ? Object.fromEntries(
+      (["succeeded", "failed", "simulated", "running"] as const).map((run) => [
+        run,
+        createEdgeValuesFixtureSnapshot(run),
+      ]),
+    )
+  : demoFixtureRuns;
+const fixtureArtifactAccess = edgeValuesFixture
+  ? createEdgeValuesFixtureArtifactAccess()
+  : undefined;
 
 const initialLibrary =
   fixtureName === "nested"
@@ -436,6 +461,7 @@ function App() {
           </span>
         )}
         execution={execution}
+        {...(fixtureArtifactAccess ? { artifactAccess: fixtureArtifactAccess } : {})}
         onLibraryChange={setLibrary}
         onDocumentPathChange={setDocumentPath}
         onSelectionChange={setSelection}
