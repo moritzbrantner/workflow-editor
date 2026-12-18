@@ -51,3 +51,31 @@ export function isWorkflowWorkbenchEmptyCanvasTarget(target: EventTarget | null)
     !isWorkflowWorkbenchOverlayInteractionTarget(target)
   );
 }
+
+/**
+ * Runs `callback` once no menu is open any more, so a field it focuses is not taken back by a
+ * closing menu's focus trap or focus return. A last-resort timeout runs it after a second.
+ */
+export function runAfterWorkflowMenuCloses(ownerDocument: Document, callback: () => void) {
+  const view = ownerDocument.defaultView ?? window;
+  let done = false;
+  let frame = 0;
+  const run = () => {
+    if (done) {
+      return;
+    }
+    done = true;
+    view.cancelAnimationFrame(frame);
+    view.clearTimeout(deadline);
+    callback();
+  };
+  const deadline = view.setTimeout(run, 1000);
+  const waitForMenuToClose = () => {
+    if (!ownerDocument.querySelector("[role='menu']")) {
+      run();
+      return;
+    }
+    frame = view.requestAnimationFrame(waitForMenuToClose);
+  };
+  frame = view.requestAnimationFrame(waitForMenuToClose);
+}

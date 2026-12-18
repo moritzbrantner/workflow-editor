@@ -24,6 +24,10 @@ import {
   type GraphCanvasConnection,
   type GraphCanvasConnectionDrop,
   type GraphCanvasConnectionRejection,
+  type GraphCanvasEdgeDrop,
+  type GraphCanvasEdgeDropInput,
+  type GraphCanvasEdgeDropItem,
+  type GraphCanvasEdgeMenuContext,
   type GraphWorkbenchAction,
   type GraphWorkbenchController,
 } from "@moritzbrantner/graph-editor/react";
@@ -40,12 +44,14 @@ import {
   moveWorkflowEditorGroup,
   normalizeWorkflowEditorDocument,
   normalizeWorkflowEditorSelection,
+  removeWorkflowEditorEdge,
   removeWorkflowEditorSelection,
   ungroupWorkflowEditorGroup,
   updateWorkflowEditorGroup,
   updateWorkflowEditorNode,
   validateWorkflowEditorConnection,
   type WorkflowEditorDocument,
+  type WorkflowEditorEdge,
   type WorkflowEditorNode,
   type WorkflowEditorNodeTemplate,
   type WorkflowEditorPortType,
@@ -82,6 +88,13 @@ import {
   useWorkflowConnectionConversionOffer,
   WorkflowConnectionConversionOffer,
 } from "./connection-bridge-choices";
+import {
+  getWorkflowConnectionBridgeDropVerdict,
+  getWorkflowEdgeBridgeRequest,
+  withWorkflowConnectionBridgeNodePositions,
+  type WorkflowConnectionBridgePlacement,
+  type WorkflowConnectionBridgeSubject,
+} from "./connection-bridge-model";
 import { useWorkflowPortConnectionMenu, WorkflowPortConnectionMenu } from "./port-connection-menu";
 import { WorkflowSelectionOverlay } from "./selection-overlay";
 import {
@@ -98,6 +111,7 @@ import {
   getWorkflowEditorPointFromClient,
   isEditableEventTarget,
   isWorkflowWorkbenchEmptyCanvasTarget,
+  runAfterWorkflowMenuCloses,
 } from "./workbench-dom";
 import { useWorkflowNodeSearch, WorkflowNodeSearchMenu } from "./node-search-menu";
 import type { WorkflowNodeSearchOrigin } from "./node-search-model";
@@ -181,6 +195,7 @@ export function WorkflowWorkbench<
   surfaceGestures,
 }: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const draggedTemplateRef = useRef<WorkflowWorkbenchPaletteItem<TTemplateData> | null>(null);
   const connectionInProgressRef = useRef(false);
   const uiCreatedConnectionCommitKeyRef = useRef<string | null>(null);
   const pendingNodeSnapRef = useRef<{
@@ -556,7 +571,7 @@ export function WorkflowWorkbench<
     },
     [document, typeDefinitions],
   );
-  const { conversionOffer, offerConversion, chooseConversion, dismissConversion } =
+  const { conversionOffer, offerChoices, offerConversion, chooseConversion, dismissConversion } =
     useWorkflowConnectionConversionOffer({
       connectionBridges,
       document,
@@ -647,6 +662,18 @@ export function WorkflowWorkbench<
     event.dataTransfer.effectAllowed = "copy";
     event.dataTransfer.setData(workflowEditorPaletteDragType, template.id);
     event.dataTransfer.setData("text/plain", template.label);
+    // Browsers expose only the payload type until the drop; an edge-drop preview needs the
+    // template while it is dragged (#256).
+    draggedTemplateRef.current = template;
+    event.currentTarget.addEventListener(
+      "dragend",
+      () => {
+        if (draggedTemplateRef.current === template) {
+          draggedTemplateRef.current = null;
+        }
+      },
+      { once: true },
+    );
   };
 
   const templateFromDragEvent = (event: ReactDragEvent<HTMLElement>) => {
@@ -676,6 +703,134 @@ export function WorkflowWorkbench<
 
     event.preventDefault();
     addTemplateNode(template, position);
+  };
+
+  // Dropping a node or a palette template onto a connection inserts it there (#256). GraphCanvas
+  // owns the gesture, hit-testing and preview (graph-editor#200); the workbench only names what is
+  // dragged and judges it with the shared bridge model, so the ports offered and the edit committed
+  // match the inspector, the node search and the conversion offer.
+  const getEdgeDropSubject = (
+    item: GraphCanvasEdgeDropItem,
+  ): { subject: WorkflowConnectionBridgeSubject; label: string } | null => {
+    if (item.type === "node") {
+      const node = documentContext.nodeById.get(item.nodeId);
+      return node ? { subject: { type: "node", nodeId: node.id }, label: node.label } : null;
+    }
+    const dataTransfer = item.dataTransfer;
+    if (!dataTransfer || !Array.from(dataTransfer.types).includes(workflowEditorPaletteDragType)) {
+      return null;
+    }
+    // The payload is readable at the drop; while dragging, the template remembered at drag start.
+    const templateId =
+      dataTransfer.getData(workflowEditorPaletteDragType) || draggedTemplateRef.current?.id;
+    const template = templateId
+      ? nodeTemplates.find((candidate) => candidate.id === templateId)
+      : undefined;
+    return template
+      ? { subject: { type: "template", templateId: template.id }, label: template.label }
+      : null;
+  };
+
+  const getWorkflowNodeDropOnEdge = (input: GraphCanvasEdgeDropInput) => {
+    const edge = documentContext.edgeById.get(input.edge.id);
+    const dragged = edge && !readOnly ? getEdgeDropSubject(input.item) : null;
+    if (!edge || !dragged) {
+      return null;
+    }
+    return getWorkflowConnectionBridgeDropVerdict(
+      connectionBridges.match(getWorkflowEdgeBridgeRequest(edge), dragged.subject),
+      dragged.label,
+    );
+  };
+
+  const insertWorkflowNodeDropOnEdge = (drop: GraphCanvasEdgeDrop) => {
+    const edge = documentContext.edgeById.get(drop.edge.id);
+    const dragged = edge && !readOnly ? getEdgeDropSubject(drop.item) : null;
+    if (!edge || !dragged) {
+      return false;
+    }
+    const request = getWorkflowEdgeBridgeRequest(edge);
+    const { choices } = connectionBridges.match(request, dragged.subject);
+    // A dragged node keeps where it was released, committed with the split; a template is centred
+    // on the drop point.
+    const placement: WorkflowConnectionBridgePlacement =
+      drop.item.type === "node"
+        ? { nodePositions: (drop.nodes ?? []).map(({ id, x, y }) => ({ id, x, y })) }
+        : { position: drop.graphPoint };
+    const [only, ...others] = choices;
+    if (!only) {
+      return false;
+    }
+    if (others.length === 0) {
+      if (!connectionBridges.apply(request, only, placement)) {
+        return false;
+      }
+    } else {
+      // Several port pairs fit: ask at the drop point instead of guessing. Dismissing keeps an
+      // existing node where it was released and adds no template.
+      const moved = withWorkflowConnectionBridgeNodePositions(document, placement.nodePositions);
+      offerChoices({
+        request,
+        title: `Insert ${dragged.label}`,
+        choicesLabel: "Port pairs that fit this connection",
+        message: "Several ports fit this connection. Choose which ones it connects.",
+        choices,
+        focus: true,
+        anchor: drop.clientPoint,
+        placement,
+        ...(moved !== document ? { onDismiss: () => commitDocument(moved) } : {}),
+      });
+    }
+    // The drop is taken: GraphCanvas skips onNodesChangeEnd, and the pointer-up snap would replay
+    // the pre-drop document over the split.
+    pendingNodeSnapRef.current = null;
+    draggedTemplateRef.current = null;
+    return true;
+  };
+
+  // The connection's context menu (right-click, touch long-press, ContextMenu or Shift+F10).
+  const openConnectionNodeSearch = (
+    edge: WorkflowEditorEdge<TEdgeData>,
+    clientPoint: { x: number; y: number },
+  ) => {
+    const edgeElement = [
+      ...(containerRef.current?.querySelectorAll<HTMLElement>(
+        "[data-slot='workflow-builder-edge-hit']",
+      ) ?? []),
+    ].find((element) => element.dataset.edgeId === edge.id);
+    setPortConnectionMenu(null);
+    // The edge menu traps focus until it has closed and then returns it to the edge; open the
+    // search after that, so its field keeps focus.
+    runAfterWorkflowMenuCloses(containerRef.current?.ownerDocument ?? window.document, () =>
+      nodeSearch.openAt(clientPoint.x, clientPoint.y, {
+        connection: getWorkflowEdgeBridgeRequest(edge),
+        returnFocus: edgeElement ?? null,
+      }),
+    );
+  };
+  const getWorkflowEdgeMenuItems = (uiEdge: { id: string }) => {
+    const edge = documentContext.edgeById.get(uiEdge.id);
+    if (readOnly || !edge) {
+      return [];
+    }
+    return [
+      {
+        id: "insert-node",
+        label: "Insert node…",
+        onSelect: (_edge: unknown, context: GraphCanvasEdgeMenuContext) =>
+          openConnectionNodeSearch(edge, context.clientPoint),
+      },
+      {
+        id: "delete-connection",
+        label: "Delete connection",
+        destructive: true,
+        onSelect: () => {
+          const nextDocument = removeWorkflowEditorEdge(document, edge.id);
+          commitDocument(nextDocument);
+          emitSelectionState(emptyWorkflowEditorSelection, nextDocument);
+        },
+      },
+    ];
   };
 
   const completePendingNodeSnap = () => {
@@ -1615,6 +1770,9 @@ export function WorkflowWorkbench<
                     connectionInProgressRef.current = false;
                   }}
                   onConnectionDrop={openNodeSearchFromConnectionDrop}
+                  getNodeDropOnEdge={getWorkflowNodeDropOnEdge}
+                  onNodeDropOnEdge={insertWorkflowNodeDropOnEdge}
+                  getEdgeMenuItems={getWorkflowEdgeMenuItems}
                   isConnectionValid={isWorkflowConnectionValid}
                   onConnectionReject={announceWorkflowConnectionRejection}
                   showConnectionRejectionStatus={false}
@@ -1641,10 +1799,17 @@ export function WorkflowWorkbench<
                     document={document}
                     menu={portConnectionMenu}
                     typeDefinitions={typeDefinitions}
+                    connectionBridges={connectionBridges}
                     onClose={() => setPortConnectionMenu(null)}
                     onConnect={(connection) => {
                       setPortConnectionMenu(null);
                       commitWorkflowEditorConnection(connection);
+                    }}
+                    onConvert={(request, choice) => {
+                      setPortConnectionMenu(null);
+                      if (!connectionBridges.apply(request, choice)) {
+                        setAnnouncement(`${choice.label} no longer fits this connection.`);
+                      }
                     }}
                     onCreateNode={() => openConnectedNodeSearch(portConnectionMenu)}
                   />
@@ -1766,7 +1931,17 @@ export function WorkflowWorkbench<
             if (!request) {
               return;
             }
-            if (request.origin) {
+            if (request.connection) {
+              // Inserted into the connection the search was opened from, centred where it opened.
+              if (
+                candidate.bridge &&
+                !connectionBridges.apply(request.connection, candidate.bridge, {
+                  position: request.position,
+                })
+              ) {
+                setAnnouncement(`${candidate.bridge.label} no longer fits this connection.`);
+              }
+            } else if (request.origin) {
               addConnectedTemplateNode(
                 candidate.template,
                 request.position,

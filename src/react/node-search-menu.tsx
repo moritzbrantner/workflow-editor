@@ -24,6 +24,10 @@ import {
   type WorkflowNodeSearchCandidate,
   type WorkflowNodeSearchOrigin,
 } from "./node-search-model";
+import {
+  describeWorkflowConnectionBridgeEnds,
+  type WorkflowConnectionBridgeRequest,
+} from "./connection-bridge-model";
 import type { WorkflowWorkbenchPaletteItem } from "./palette-model";
 import { getWorkflowEditorPointFromClient } from "./workbench-dom";
 import type { WorkflowEditorPoint } from "./workbench-types";
@@ -36,6 +40,8 @@ export type WorkflowNodeSearchRequest = {
   position: WorkflowEditorPoint;
   /** Set when the search starts from a port: the chosen node connects to it. */
   origin?: WorkflowNodeSearchOrigin;
+  /** Set when the search starts from a connection: the chosen node is inserted into it (#256). */
+  connection?: WorkflowConnectionBridgeRequest;
 };
 
 /**
@@ -69,7 +75,11 @@ export function useWorkflowNodeSearch({
   const openAt = (
     clientX: number,
     clientY: number,
-    options: { origin?: WorkflowNodeSearchOrigin; returnFocus?: HTMLElement | null } = {},
+    options: {
+      origin?: WorkflowNodeSearchOrigin;
+      connection?: WorkflowConnectionBridgeRequest;
+      returnFocus?: HTMLElement | null;
+    } = {},
   ) => {
     const position = getWorkflowEditorPointFromClient(containerRef.current, clientX, clientY, zoom);
     if (readOnly || !position) {
@@ -84,6 +94,7 @@ export function useWorkflowNodeSearch({
       clientY: Math.round(clientY),
       position,
       ...(options.origin ? { origin: options.origin } : {}),
+      ...(options.connection ? { connection: options.connection } : {}),
     });
     return true;
   };
@@ -165,6 +176,7 @@ export function WorkflowNodeSearchMenu<
         document,
         templates,
         origin: request.origin,
+        connection: request.connection,
         position: request.position,
         typeDefinitions,
       }),
@@ -190,7 +202,22 @@ export function WorkflowNodeSearchMenu<
         : context.getInputPort(request.origin.nodeId, request.origin.portId);
     return `${node?.label ?? request.origin.nodeId} ${port?.label ?? request.origin.portId}`;
   }, [document, request.origin]);
-  const title = originLabel ? `Add node connected to ${originLabel}` : "Add node";
+  const connectionLabel = useMemo(() => {
+    if (!request.connection) {
+      return null;
+    }
+    const { source, target } = describeWorkflowConnectionBridgeEnds(
+      document,
+      request.connection.connection,
+      typeDefinitions,
+    );
+    return `${source} → ${target}`;
+  }, [document, request.connection, typeDefinitions]);
+  const title = connectionLabel
+    ? `Insert node into ${connectionLabel}`
+    : originLabel
+      ? `Add node connected to ${originLabel}`
+      : "Add node";
 
   useLayoutEffect(() => {
     const element = rootRef.current;
@@ -303,7 +330,7 @@ export function WorkflowNodeSearchMenu<
       role="dialog"
       aria-label={title}
       data-slot="workflow-node-search"
-      data-node-search-mode={request.origin ? "connect" : "create"}
+      data-node-search-mode={request.connection ? "insert" : request.origin ? "connect" : "create"}
       className="fixed z-[30000] grid w-72 gap-1 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
       style={{ left: Math.max(8, request.clientX), top: Math.max(8, request.clientY) }}
       onClick={stopPropagation}
@@ -316,7 +343,11 @@ export function WorkflowNodeSearchMenu<
       onMouseDown={stopPropagation}
       onPointerDown={stopPropagation}
     >
-      {originLabel ? (
+      {connectionLabel ? (
+        <div className="truncate px-1.5 pt-1 text-[11px] text-muted-foreground">
+          Inserts into {connectionLabel}
+        </div>
+      ) : originLabel ? (
         <div className="truncate px-1.5 pt-1 text-[11px] text-muted-foreground">
           Connects to {originLabel}
         </div>
@@ -353,21 +384,25 @@ export function WorkflowNodeSearchMenu<
         {visible.length === 0 ? (
           <li role="presentation" className="px-1.5 py-1.5 text-sm text-muted-foreground">
             {candidates.length === 0
-              ? request.origin
-                ? "No node can connect to this port"
-                : "No node templates"
+              ? request.connection
+                ? "No node fits this connection"
+                : request.origin
+                  ? "No node can connect to this port"
+                  : "No node templates"
               : "No matching nodes"}
           </li>
         ) : (
           visible.map((candidate, index) => (
             <li
-              key={`${candidate.template.id}:${candidate.port?.id ?? ""}`}
+              key={candidate.bridge?.id ?? `${candidate.template.id}:${candidate.port?.id ?? ""}`}
               id={`${listboxId}-${index}`}
               role="option"
               aria-selected={index === active}
               aria-disabled={candidate.disabledReason ? true : undefined}
               data-template-id={candidate.template.id}
               data-port-id={candidate.port?.id}
+              data-input-port-id={candidate.bridge?.inputPortId}
+              data-output-port-id={candidate.bridge?.outputPortId}
               title={candidate.disabledReason ?? candidate.template.description}
               className={cn(
                 "grid min-w-0 cursor-pointer gap-0.5 rounded-sm px-1.5 py-1 text-sm",
@@ -387,7 +422,11 @@ export function WorkflowNodeSearchMenu<
               <span className="flex min-w-0 items-baseline justify-between gap-2">
                 <span className="truncate font-medium">{candidate.template.label}</span>
                 <span className="flex-none truncate text-[11px] text-muted-foreground">
-                  {candidate.port ? `→ ${candidate.port.label}` : candidate.categoryLabel}
+                  {candidate.bridge
+                    ? `${candidate.bridge.inputLabel} → ${candidate.bridge.outputLabel}`
+                    : candidate.port
+                      ? `→ ${candidate.port.label}`
+                      : candidate.categoryLabel}
                 </span>
               </span>
               {candidate.disabledReason ? (
@@ -397,6 +436,11 @@ export function WorkflowNodeSearchMenu<
                 >
                   <CircleSlashIcon aria-hidden="true" className="mt-px size-3 shrink-0" />
                   <span className="min-w-0">{candidate.disabledReason}</span>
+                </span>
+              ) : candidate.bridge &&
+                (candidate.bridge.inputType || candidate.bridge.outputType) ? (
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {candidate.bridge.inputType ?? "any"} → {candidate.bridge.outputType ?? "any"}
                 </span>
               ) : candidate.port?.typeLabel ? (
                 <span className="truncate text-[11px] text-muted-foreground">

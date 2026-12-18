@@ -12,6 +12,11 @@ import {
 } from "../core";
 import { getWorkflowEditorRenderedNodeSize } from "../react-snap";
 import {
+  matchWorkflowConnectionBridgeTemplate,
+  type WorkflowConnectionBridgeChoice,
+  type WorkflowConnectionBridgeRequest,
+} from "./connection-bridge-model";
+import {
   filterWorkflowWorkbenchPaletteTemplates,
   getWorkflowWorkbenchPaletteCategoryPath,
   type WorkflowWorkbenchPaletteItem,
@@ -42,6 +47,8 @@ export type WorkflowNodeSearchCandidate<TTemplateData = Record<string, unknown>>
   categoryLabel: string;
   /** The template port the new node connects to the origin through. */
   port?: { id: string; label: string; typeLabel?: string };
+  /** The port pair the new node is inserted into the search's connection through (#256). */
+  bridge?: WorkflowConnectionBridgeChoice;
   /** Set when every port of the right direction is refused; the candidate is shown disabled. */
   disabledReason?: string;
 };
@@ -112,12 +119,18 @@ export function getWorkflowNodeSearchCandidates<
   document,
   templates,
   origin,
+  connection,
   position,
   typeDefinitions,
 }: WorkflowNodeSearchTypeOptions & {
   document: WorkflowEditorDocument<TNodeData, TEdgeData>;
   templates: ReadonlyArray<WorkflowWorkbenchPaletteItem<TTemplateData>>;
   origin?: WorkflowNodeSearchOrigin;
+  /**
+   * A connection the chosen node is inserted into (#256), such as an edge's **Insert node…**.
+   * Candidates are then one per legal input and output pair, from the shared bridge model.
+   */
+  connection?: WorkflowConnectionBridgeRequest;
   position: WorkflowEditorPoint;
 }): Array<WorkflowNodeSearchCandidate<TTemplateData>> {
   const registry = createWorkflowEditorNodeTemplateRegistry(templates, {
@@ -131,6 +144,34 @@ export function getWorkflowNodeSearchCandidates<
     template,
     categoryLabel: getWorkflowWorkbenchPaletteCategoryPath(template).join(" / "),
   });
+
+  if (connection) {
+    const compatible: Array<WorkflowNodeSearchCandidate<TTemplateData>> = [];
+    const incompatible: Array<WorkflowNodeSearchCandidate<TTemplateData>> = [];
+    for (const template of visible) {
+      // Only templates with both an input and an output can sit inside a connection.
+      if (!template.inputs?.length || !template.outputs?.length) {
+        continue;
+      }
+      const match = matchWorkflowConnectionBridgeTemplate(document, connection, template, {
+        typeDefinitions,
+      });
+      for (const bridge of match.choices) {
+        compatible.push({ ...describe(template), bridge });
+      }
+      // Contract refusals explain a disabled candidate; structural ones (cycles) hide it.
+      if (
+        match.choices.length === 0 &&
+        isExplainedWorkflowConnectionRejection(match.rejection?.reason)
+      ) {
+        incompatible.push({
+          ...describe(template),
+          disabledReason: match.rejection?.message ?? "Its ports do not fit this connection",
+        });
+      }
+    }
+    return [...compatible, ...incompatible];
+  }
 
   if (!origin) {
     return visible.map(describe);
@@ -219,7 +260,9 @@ export function filterWorkflowNodeSearchCandidates<TTemplateData>(
       (candidate) =>
         matching.has(candidate.template) ||
         candidate.port?.label.toLowerCase().includes(normalized) ||
-        candidate.port?.typeLabel?.toLowerCase().includes(normalized),
+        candidate.port?.typeLabel?.toLowerCase().includes(normalized) ||
+        candidate.bridge?.inputLabel.toLowerCase().includes(normalized) ||
+        candidate.bridge?.outputLabel.toLowerCase().includes(normalized),
     )
     .map((candidate, index) => ({
       candidate,

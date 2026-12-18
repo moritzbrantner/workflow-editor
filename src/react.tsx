@@ -58,8 +58,16 @@ export type {
 } from "./react/inspector-field-sections";
 export type {
   WorkflowConnectionBridgeChoice,
+  WorkflowConnectionBridgeDropVerdict,
+  WorkflowConnectionBridgeMatch,
+  WorkflowConnectionBridgePlacement,
   WorkflowConnectionBridgeRequest,
+  WorkflowConnectionBridgeSubject,
   WorkflowWorkbenchConnectionBridges,
+} from "./react/connection-bridge-model";
+export {
+  getWorkflowConnectionBridgeDropVerdict,
+  getWorkflowEdgeBridgeRequest,
 } from "./react/connection-bridge-model";
 export {
   WorkflowConnectionBridgeChoices,

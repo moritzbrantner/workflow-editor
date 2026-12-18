@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
-import { Button } from "@moritzbrantner/ui";
+import { Button, cn } from "@moritzbrantner/ui";
 import { ArrowRightIcon, XIcon } from "lucide-react";
 
 import type {
@@ -11,7 +12,10 @@ import type {
 } from "../core";
 import {
   describeMissingWorkflowConnectionConversion,
+  getWorkflowEdgeBridgeRequest,
+  isWorkflowConnectionConvertibleRejection,
   type WorkflowConnectionBridgeChoice,
+  type WorkflowConnectionBridgePlacement,
   type WorkflowConnectionBridgeRequest,
   type WorkflowWorkbenchConnectionBridges,
 } from "./connection-bridge-model";
@@ -21,8 +25,9 @@ function describePort(label: string, type: string | undefined) {
 }
 
 /**
- * The explicit list of bridge choices (#256): one button per template and port pair, naming the
- * template and the ports it would connect, so an ambiguous mapping is always the user's choice.
+ * The explicit list of bridge choices (#256): one button per subject and port pair, naming the
+ * template or node and the ports it would connect, so an ambiguous mapping is always the user's
+ * choice.
  */
 export function WorkflowConnectionBridgeChoices({
   choices,
@@ -54,7 +59,7 @@ export function WorkflowConnectionBridgeChoices({
               {/* The name is the visible text with "Insert" and "to" for assistive tech. */}
               <span className="font-medium">
                 <span className="sr-only">Insert </span>
-                {choice.templateLabel}
+                {choice.label}
               </span>
               <span className="flex flex-wrap items-center gap-1 text-xs font-normal text-muted-foreground">
                 {input}
@@ -84,15 +89,9 @@ export function WorkflowConnectionInsertionSection<TEdgeData>({
 }) {
   const headingId = useId();
   const request = useMemo(
-    () => ({
-      connection: {
-        sourceNodeId: edge.sourceNodeId,
-        sourcePortId: edge.sourcePortId,
-        targetNodeId: edge.targetNodeId,
-        targetPortId: edge.targetPortId,
-      },
-      replacingEdgeId: edge.id,
-    }),
+    () => getWorkflowEdgeBridgeRequest(edge),
+    // The request only depends on the edge's identity and endpoints.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [edge.id, edge.sourceNodeId, edge.sourcePortId, edge.targetNodeId, edge.targetPortId],
   );
   const choices = connectionBridges.find(request);
@@ -126,27 +125,34 @@ export function WorkflowConnectionInsertionSection<TEdgeData>({
   );
 }
 
-/** A refused connection that registered templates can convert, waiting for the user's choice. */
-export type WorkflowConnectionConversionOfferState = {
+/**
+ * Bridge choices waiting for the user: a refused connection that registered templates can convert,
+ * or a node or template dropped on a connection with several legal port pairs.
+ */
+export type WorkflowConnectionBridgeOfferState = {
   request: WorkflowConnectionBridgeRequest;
-  /** The canonical reason the direct connection was refused. */
+  /** Heading; defaults to "Insert a conversion?". */
+  title?: string;
+  /** Accessible name of the choice list; defaults to "Registered conversions". */
+  choicesLabel?: string;
+  /** Why the offer opened, such as the canonical reason a direct connection was refused. */
   message: string;
   choices: readonly WorkflowConnectionBridgeChoice[];
   /** Move focus to the first choice (a keyboard attempt). */
   focus: boolean;
+  /** Client point to open at, such as a drop point; without it the offer sits below the canvas. */
+  anchor?: { x: number; y: number };
+  /** Where the chosen bridge leaves its nodes. */
+  placement?: WorkflowConnectionBridgePlacement;
+  /** Runs when the user dismisses the offer (not when the document changes under it). */
+  onDismiss?: () => void;
 };
-
-/** Refusals a conversion node can resolve; structural ones (cycles, occupied inputs) cannot. */
-const convertibleWorkflowConnectionRejections = new Set<string | undefined>([
-  "type-mismatch",
-  "payload-mode-mismatch",
-  "media-type-mismatch",
-]);
 
 /**
  * Turns a refused connection into an explicit conversion offer (#256) when catalog templates can
- * bridge it, or into a clear diagnostic when none can. Nothing changes the document until the
- * user picks a conversion; the offer closes on any document change.
+ * bridge it, or into a clear diagnostic when none can; `offerChoices` opens the same offer for any
+ * other set of bridge choices. Nothing changes the document until the user picks a choice; the
+ * offer closes on any document change.
  */
 export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
   connectionBridges,
@@ -159,13 +165,23 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
   setAnnouncement: (message: string) => void;
   typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
 }) {
-  const [offer, setOffer] = useState<WorkflowConnectionConversionOfferState | null>(null);
+  const [offer, setOffer] = useState<WorkflowConnectionBridgeOfferState | null>(null);
+  const offerRef = useRef(offer);
+  offerRef.current = offer;
 
   useEffect(() => {
     setOffer(null);
   }, [document]);
 
-  /** Announces the refusal; returns the offer it opened, if any. */
+  /** Opens explicit bridge choices and announces them. */
+  const offerChoices = (state: WorkflowConnectionBridgeOfferState) => {
+    setOffer(state);
+    const count =
+      state.choices.length === 1 ? "One choice is" : `${state.choices.length} choices are`;
+    setAnnouncement(`${state.message} ${count} available.`);
+  };
+
+  /** Announces the refusal; opens an offer when registered conversions fit. */
   const offerConversion = ({
     connection,
     input,
@@ -179,7 +195,7 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
     reason: string | undefined;
     replacingEdgeId?: string;
   }) => {
-    if (!convertibleWorkflowConnectionRejections.has(reason)) {
+    if (!isWorkflowConnectionConvertibleRejection(reason)) {
       setOffer(null);
       setAnnouncement(message);
       return;
@@ -203,33 +219,59 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
     if (!offer) {
       return;
     }
-    if (!connectionBridges.apply(offer.request, choice)) {
-      setAnnouncement(`${choice.templateLabel} no longer fits this connection.`);
+    if (!connectionBridges.apply(offer.request, choice, offer.placement)) {
+      setAnnouncement(`${choice.label} no longer fits this connection.`);
     }
     setOffer(null);
   };
 
-  const dismissConversion = useCallback(() => setOffer(null), []);
+  const dismissConversion = useCallback(() => {
+    const current = offerRef.current;
+    if (!current) {
+      return;
+    }
+    offerRef.current = null;
+    setOffer(null);
+    current.onDismiss?.();
+  }, []);
 
-  return { conversionOffer: offer, offerConversion, chooseConversion, dismissConversion };
+  return {
+    conversionOffer: offer,
+    offerChoices,
+    offerConversion,
+    chooseConversion,
+    dismissConversion,
+  };
 }
 
 /**
- * Shown after a refused connection when catalog templates can bridge it: the validator's reason
- * and the explicit conversions. Nothing is inserted until a choice is activated; Escape or
- * Dismiss leaves the document unchanged.
+ * Explicit bridge choices: after a refused connection, the validator's reason and the registered
+ * conversions (below the canvas); after an ambiguous drop on a connection, the port pairs (at the
+ * drop point). Nothing is inserted until a choice is activated; Escape, Dismiss or (when anchored)
+ * a press outside leaves the document unchanged.
  */
 export function WorkflowConnectionConversionOffer({
   offer,
   onChoose,
   onDismiss,
 }: {
-  offer: WorkflowConnectionConversionOfferState;
+  offer: WorkflowConnectionBridgeOfferState;
   onChoose: (choice: WorkflowConnectionBridgeChoice) => void;
   onDismiss: () => void;
 }) {
   const headingId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const anchored = Boolean(offer.anchor);
+
+  useLayoutEffect(() => {
+    const element = rootRef.current;
+    if (!element || !offer.anchor || !globalThis.window) {
+      return;
+    }
+    const bounds = element.getBoundingClientRect();
+    element.style.left = `${Math.max(8, Math.min(offer.anchor.x, window.innerWidth - bounds.width - 8))}px`;
+    element.style.top = `${Math.max(8, Math.min(offer.anchor.y, window.innerHeight - bounds.height - 8))}px`;
+  }, [offer]);
 
   useEffect(() => {
     if (offer.focus) {
@@ -246,22 +288,53 @@ export function WorkflowConnectionConversionOffer({
         onDismiss();
       }
     };
+    const closeOnPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && rootRef.current?.contains(event.target))) {
+        onDismiss();
+      }
+    };
     ownerDocument?.addEventListener("keydown", closeOnEscape);
-    return () => ownerDocument?.removeEventListener("keydown", closeOnEscape);
-  }, [onDismiss]);
+    if (anchored) {
+      ownerDocument?.addEventListener("pointerdown", closeOnPointerDown, true);
+    }
+    return () => {
+      ownerDocument?.removeEventListener("keydown", closeOnEscape);
+      ownerDocument?.removeEventListener("pointerdown", closeOnPointerDown, true);
+    };
+  }, [anchored, onDismiss]);
 
-  return (
+  const content = (
     <div
       ref={rootRef}
       role="group"
       aria-labelledby={headingId}
       data-slot="workflow-connection-conversion-offer"
-      className="pointer-events-auto absolute bottom-3 left-1/2 z-30 grid w-[min(22rem,calc(100%-1.5rem))] -translate-x-1/2 gap-2 rounded-md border bg-popover p-3 text-popover-foreground shadow-md"
+      data-anchored={anchored ? "true" : undefined}
+      className={cn(
+        "pointer-events-auto grid gap-2 rounded-md border bg-popover p-3 text-popover-foreground shadow-md",
+        anchored
+          ? "fixed z-[30000] w-[min(20rem,calc(100vw-1rem))]"
+          : "absolute bottom-3 left-1/2 z-30 w-[min(22rem,calc(100%-1.5rem))] -translate-x-1/2",
+      )}
+      style={anchored ? { left: offer.anchor!.x, top: offer.anchor!.y } : undefined}
+      // A portalled offer still bubbles through the canvas in React; keep its presses its own.
+      onPointerDown={anchored ? (event) => event.stopPropagation() : undefined}
+      onMouseDown={anchored ? (event) => event.stopPropagation() : undefined}
+      onClick={anchored ? (event) => event.stopPropagation() : undefined}
+      onDoubleClick={anchored ? (event) => event.stopPropagation() : undefined}
+      onContextMenu={
+        anchored
+          ? (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          : undefined
+      }
     >
       <div className="flex items-start justify-between gap-2">
         <div className="grid gap-0.5">
           <h2 id={headingId} className="text-sm font-medium">
-            Insert a conversion?
+            {offer.title ?? "Insert a conversion?"}
           </h2>
           <p className="text-xs text-muted-foreground">{offer.message}</p>
         </div>
@@ -269,7 +342,7 @@ export function WorkflowConnectionConversionOffer({
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label="Dismiss conversion offer"
+          aria-label={anchored ? "Dismiss port choice" : "Dismiss conversion offer"}
           onClick={onDismiss}
         >
           <XIcon aria-hidden="true" />
@@ -277,9 +350,12 @@ export function WorkflowConnectionConversionOffer({
       </div>
       <WorkflowConnectionBridgeChoices
         choices={offer.choices}
-        label="Registered conversions"
+        label={offer.choicesLabel ?? "Registered conversions"}
         onChoose={onChoose}
       />
     </div>
   );
+
+  const ownerDocument = globalThis.document;
+  return anchored && ownerDocument?.body ? createPortal(content, ownerDocument.body) : content;
 }
