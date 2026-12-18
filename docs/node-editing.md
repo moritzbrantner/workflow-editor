@@ -35,6 +35,34 @@ Use the chevron beside the title to collapse or expand a node. A side with one s
 
 Shift-click another node title to extend a selection. Use Ctrl+G (Cmd+G on macOS) to group the selection. Collapse and expand the group from its header. Add Shift to the grouping shortcut to ungroup.
 
+### Adding nodes at the cursor
+
+The node search creates a palette template where you are working (#255). It opens from:
+
+- a right-click or double-click on the empty canvas, at the pointer;
+- Tab while the canvas itself has focus, at the pointer when it rests over the canvas, otherwise at
+  the canvas centre. Shift+Tab and Tab from nodes, ports or fields keep ordinary focus traversal;
+- the **Add node** toolbar command (also in the mobile Actions sheet), at the canvas centre;
+- **Create connected node…** in a port's connection menu (right-click, the context-menu key or
+  Shift+F10 on a port).
+
+Type to filter with the palette's search text, move with the arrow keys and press Enter or click to
+create. Escape, Tab or a press outside closes the search without changing the document. The new
+node is centred on the graph point under the cursor at the current pan and zoom and is selected.
+
+From a port, the list holds only templates with a port of the opposite direction. The template
+registry's TypeScript lookup proposes compatible ports and `validateWorkflowEditorConnection`
+confirms each one, so payload modes, cardinality and constructor ports follow the same rules as a
+dragged wire. A template with several compatible ports is listed once per port. Templates whose
+ports all refuse the connection are listed disabled with the reason. The node is placed beside the
+port and connected in one undoable edit; a refused template never adds a node.
+
+The candidate list, filtering and the combined add-and-connect change live in
+`src/react/node-search-model.ts`; every entry point goes through `useWorkflowNodeSearch` in
+`src/react/node-search-menu.tsx`. A new entry point calls `openAt(clientX, clientY, { origin })`.
+Releasing a dragged wire over the empty canvas will open the same search once `GraphCanvas`
+reports that release (graph-editor#193); until then the port menu is the path from a port.
+
 ### Visible node information
 
 The node face shows only what changes the next action: the label, an authored eyebrow or package
@@ -70,6 +98,7 @@ current workflow defaults until graph-editor provides them:
 | Background drag keeps panning outside the canvas; one-finger pan | drag ends at the edge; no touch pan | graph-editor#178, #179 |
 | Clicking the empty canvas clears the selection                   | keeps the selection                 | graph-editor#177       |
 | Ctrl/Cmd-click on a node title toggles it once                   | the press is handled twice          | graph-editor#176       |
+| Releasing a wire over the empty canvas opens the node search     | cancels the connection silently     | graph-editor#193       |
 
 The wheel mapping is an intentional input-profile difference from the Graph Editor workbench. The
 other rows compensate for graph-editor defects and go away when they are fixed.

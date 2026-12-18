@@ -194,6 +194,11 @@ export type WorkflowWorkbenchController<
     composeSelection: () => void;
     /** Restores a composed node's embedded nodes in place (#18); defaults to the primary node. */
     restoreComposition: (nodeId?: string) => void;
+    /**
+     * Opens the searchable node menu over the canvas (#255); the chosen template is created at
+     * the canvas centre. Absent on controllers without a mounted canvas.
+     */
+    openNodeSearch?: () => void;
     openSelectedNodeWorkflow: () => void;
     pasteSelection: () => Promise<void>;
     renameSelectedGroup: (label: string) => void;

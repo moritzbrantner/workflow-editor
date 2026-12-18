@@ -35,6 +35,10 @@ import {
 } from "../core";
 import { layoutWorkflowEditorDocument } from "../core-layout";
 import { isWorkflowEditorJsonPrimitiveNode } from "./node-inline-controls";
+import {
+  createWorkflowNodeSearchDocument,
+  type WorkflowNodeSearchOrigin,
+} from "./node-search-model";
 import type { WorkflowWorkbenchPaletteItem } from "./palette-model";
 import { describeWorkflowWorkbenchConnectionRejection } from "./workbench-announcements";
 import {
@@ -296,6 +300,40 @@ export function createWorkflowWorkbenchDocumentActions<
       { emitDocument: false },
     );
     emitGraphRuntimeDocument(nextDocument);
+  };
+
+  /**
+   * Adds a node from `template` beside an existing port and connects it there in one undoable
+   * edit (#255). A template that cannot legally connect leaves the document unchanged.
+   */
+  const addConnectedTemplateNode = (
+    template: WorkflowWorkbenchPaletteItem<TTemplateData>,
+    position: WorkflowEditorPoint,
+    origin: WorkflowNodeSearchOrigin,
+    portId?: string,
+  ) => {
+    if (readOnly || templateRegistry.getEntry(template)?.valid === false) {
+      return false;
+    }
+
+    const created = createWorkflowNodeSearchDocument(document, template, position, {
+      origin,
+      ...(portId ? { portId } : {}),
+      typeDefinitions,
+    });
+    if (!created) {
+      setAnnouncement(`${template.label} cannot connect to this port.`);
+      return false;
+    }
+
+    commitDocument(created.document, {
+      selectionAfter: {
+        nodeIds: [created.nodeId],
+        edgeIds: [],
+        primary: { type: "node", id: created.nodeId },
+      },
+    });
+    return true;
   };
 
   const deleteSelection = () => {
@@ -612,6 +650,7 @@ export function createWorkflowWorkbenchDocumentActions<
   };
 
   return {
+    addConnectedTemplateNode,
     addTemplateNode,
     arrangeAll,
     arrangeSelection,

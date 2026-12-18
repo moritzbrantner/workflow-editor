@@ -2,6 +2,7 @@
 
 import {
   type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -86,7 +87,12 @@ import {
   WorkflowWorkbenchPaletteOverlay,
 } from "./workbench-default-overlays";
 import { WorkflowWorkbenchDefaultToolbar } from "./workbench-default-toolbar";
-import { getWorkflowEditorPointFromClient, isEditableEventTarget } from "./workbench-dom";
+import {
+  getWorkflowEditorPointFromClient,
+  isEditableEventTarget,
+  isWorkflowWorkbenchEmptyCanvasTarget,
+} from "./workbench-dom";
+import { useWorkflowNodeSearch, WorkflowNodeSearchMenu } from "./node-search-menu";
 import { createWorkflowWorkbenchDocumentActions } from "./workbench-document-actions";
 import {
   clampWorkflowEditorZoom,
@@ -349,6 +355,7 @@ export function WorkflowWorkbench<
   }, [document, externalSelectionProvided]);
 
   const {
+    addConnectedTemplateNode,
     addTemplateNode,
     arrangeAll,
     arrangeSelection,
@@ -455,6 +462,34 @@ export function WorkflowWorkbench<
       documentContext,
       readOnly,
     });
+  const nodeSearch = useWorkflowNodeSearch({
+    containerRef,
+    readOnly,
+    zoom: document.viewport?.zoom ?? 1,
+  });
+  // The port's connector edge, vertically centred: a node created from it sits beside the port.
+  const openConnectedNodeSearch = (menu: NonNullable<typeof portConnectionMenu>) => {
+    const portElement = [
+      ...(containerRef.current?.querySelectorAll<HTMLElement>(
+        `[data-slot='workflow-node-port'][data-port-direction='${menu.direction}'][data-port-id]`,
+      ) ?? []),
+    ].find(
+      (element) =>
+        element.dataset.portId === menu.portId &&
+        element.closest<HTMLElement>("[data-slot='workflow-builder-node']")?.dataset.nodeId ===
+          menu.nodeId,
+    );
+    const rect = portElement?.getBoundingClientRect();
+    setPortConnectionMenu(null);
+    nodeSearch.openAt(
+      rect ? (menu.direction === "output" ? rect.right : rect.left) : menu.x,
+      rect ? rect.top + rect.height / 2 : menu.y,
+      {
+        origin: { direction: menu.direction, nodeId: menu.nodeId, portId: menu.portId },
+        returnFocus: portElement,
+      },
+    );
+  };
   const {
     cancelCanvasPointerInteraction,
     completeCanvasPointerInteraction,
@@ -732,7 +767,7 @@ export function WorkflowWorkbench<
     frame = view.requestAnimationFrame(waitForMenuToClose);
   };
 
-  const startNodeRenameFromDoubleClick = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const startNodeRenameFromDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (readOnly) {
       return;
     }
@@ -1015,6 +1050,9 @@ export function WorkflowWorkbench<
       groupSelection,
       composeSelection,
       restoreComposition,
+      openNodeSearch: () => {
+        nodeSearch.openOnCanvas({ preferPointer: false });
+      },
       openSelectedNodeWorkflow,
       pasteSelection,
       renameSelectedGroup,
@@ -1145,7 +1183,10 @@ export function WorkflowWorkbench<
                     setHoldInspector(true);
                   startCanvasPointerInteraction(event);
                 }}
-                onPointerMoveCapture={updateCanvasPointerInteraction}
+                onPointerMoveCapture={(event) => {
+                  nodeSearch.trackPointer(event);
+                  updateCanvasPointerInteraction(event);
+                }}
                 onPointerUpCapture={(event) => {
                   if (!completeCanvasPointerInteraction(event)) {
                     clearPendingConnectionAfterTargetClick(event);
@@ -1158,13 +1199,50 @@ export function WorkflowWorkbench<
                   cancelCanvasPointerInteraction(event);
                   pendingNodeSnapRef.current = null;
                 }}
-                onContextMenuCapture={openPortConnectionMenu}
+                onContextMenuCapture={(event) => {
+                  // The empty canvas offers the node search at the cursor; ports keep their menu.
+                  if (!readOnly && isWorkflowWorkbenchEmptyCanvasTarget(event.target)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setPortConnectionMenu(null);
+                    nodeSearch.openAt(event.clientX, event.clientY);
+                    return;
+                  }
+                  openPortConnectionMenu(event);
+                }}
                 onKeyDownCapture={(event) => {
-                  if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                  const onSurface =
+                    event.target instanceof Element &&
+                    event.target.matches("[data-slot='workflow-builder-surface']");
+                  const contextKey =
+                    event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
+                  // Tab on the focused canvas itself opens the node search (#255); Shift+Tab, Tab
+                  // from nodes, ports or fields and Tab inside the search keep ordinary traversal.
+                  const tabKey =
+                    event.key === "Tab" &&
+                    !event.shiftKey &&
+                    !event.altKey &&
+                    !event.ctrlKey &&
+                    !event.metaKey;
+                  if (onSurface && !readOnly && (contextKey || tabKey)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    nodeSearch.openOnCanvas({ preferPointer: tabKey });
+                    return;
+                  }
+                  if (contextKey) {
                     openPortConnectionMenu(event);
                   }
                 }}
-                onDoubleClickCapture={startNodeRenameFromDoubleClick}
+                onDoubleClickCapture={(event) => {
+                  if (!readOnly && isWorkflowWorkbenchEmptyCanvasTarget(event.target)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    nodeSearch.openAt(event.clientX, event.clientY);
+                    return;
+                  }
+                  startNodeRenameFromDoubleClick(event);
+                }}
                 onDragOver={handleTemplateDragOver}
                 onDrop={handleTemplateDrop}
               >
@@ -1504,6 +1582,7 @@ export function WorkflowWorkbench<
                       setPortConnectionMenu(null);
                       commitWorkflowEditorConnection(connection);
                     }}
+                    onCreateNode={() => openConnectedNodeSearch(portConnectionMenu)}
                   />
                 ) : null}
                 {chrome?.nodeControls === "hidden" ? null : (
@@ -1609,6 +1688,33 @@ export function WorkflowWorkbench<
           />
         )}
       </EditorPaneLayout>
+      {nodeSearch.request ? (
+        <WorkflowNodeSearchMenu
+          document={document}
+          request={nodeSearch.request}
+          templates={nodeTemplates}
+          typeDefinitions={typeDefinitions}
+          restoreFocusTarget={nodeSearch.returnFocusTarget}
+          onClose={nodeSearch.close}
+          onCreate={(candidate) => {
+            const request = nodeSearch.request;
+            nodeSearch.close();
+            if (!request) {
+              return;
+            }
+            if (request.origin) {
+              addConnectedTemplateNode(
+                candidate.template,
+                request.position,
+                request.origin,
+                candidate.port?.id,
+              );
+            } else {
+              addTemplateNode(candidate.template, request.position);
+            }
+          }}
+        />
+      ) : null}
       <div
         role="status"
         aria-live="polite"

@@ -10,6 +10,7 @@ import {
   GroupIcon,
   LayoutGridIcon,
   NetworkIcon,
+  PlusIcon,
   Trash2Icon,
   Undo2Icon,
   UngroupIcon,
@@ -104,6 +105,18 @@ export function WorkflowWorkbenchCommandToolbar<
               icon={<FlaskConicalIcon aria-hidden="true" />}
               showLabel
               onClick={controller.workflow.openTest}
+            />
+          </EditorToolbarGroup>
+        ) : null}
+        {actions.openNodeSearch ? (
+          <EditorToolbarGroup aria-label="Create">
+            <EditorToolbarButton
+              label="Add node"
+              icon={<PlusIcon aria-hidden="true" />}
+              showLabel
+              aria-haspopup="dialog"
+              disabled={readOnly}
+              onClick={actions.openNodeSearch}
             />
           </EditorToolbarGroup>
         ) : null}
