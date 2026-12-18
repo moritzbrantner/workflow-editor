@@ -1,7 +1,7 @@
 import { Badge } from "@moritzbrantner/ui";
 
 import type { WorkflowEditorGraphIndex } from "../core";
-import { formatShortcutLabel } from "../shortcut-label";
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import {
   WorkflowWorkbenchCommandToolbar,
   type WorkflowWorkbenchToolbarOverflow,
@@ -69,7 +69,7 @@ export function WorkflowWorkbenchDefaultToolbar<
             ) : null}
             {showShortcutHint ? (
               <span className="hidden text-xs text-muted-foreground sm:inline">
-                Duplicate {formatShortcutLabel(defaultWorkflowWorkbenchHotkeys.duplicateNode)}
+                Duplicate {formatEditorShortcutLabel(defaultWorkflowWorkbenchHotkeys.duplicateNode)}
               </span>
             ) : null}
           </>

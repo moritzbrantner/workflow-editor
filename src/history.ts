@@ -1,4 +1,16 @@
 import {
+  canRedoEditorHistory,
+  canUndoEditorHistory,
+  commitEditorSnapshotHistory,
+  createEditorSnapshotHistory,
+  defaultEditorHistoryLimit,
+  redoEditorSnapshotHistory,
+  undoEditorSnapshotHistory,
+  type EditorSnapshotHistory,
+} from "@moenarch/editor-core/history";
+import { createStableEditorJsonEquals } from "@moenarch/editor-core/json";
+
+import {
   normalizeWorkflowEditorDocument,
   workflowEditorValidationPolicies,
   type WorkflowEditorDocument,
@@ -8,38 +20,61 @@ import {
 // Editing history holds user documents, so it keeps import-policy warnings rather than dropping them.
 const historyValidation = { policy: workflowEditorValidationPolicies.import };
 
-export const defaultWorkflowEditorHistoryLimit = 100;
+export const defaultWorkflowEditorHistoryLimit = defaultEditorHistoryLimit;
+
+/*
+ * The undo stacks are editor-core's snapshot history (#262): `past`, `present` and `future` are
+ * created, pushed, bounded and popped by `@moenarch/editor-core/history`, and documents compare
+ * by stable JSON. Core's snapshot history cannot express the rest, so it stays here, layered
+ * around the core calls:
+ * - per-edit selection (#273): undo restores the selection before an edit, redo the one after it;
+ * - transient gesture frames coalescing into one edit (#300);
+ * - the viewport as view state (#305): a viewport-only change updates `present` without an edit
+ *   (core's `equals` hook can only skip such a commit, dropping the new view), and undo and redo
+ *   keep the current view (core restores the stored snapshot whole).
+ * editor-core#117 asks core for these; this wrapper can then shrink.
+ */
 
 export type WorkflowEditorHistoryState<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
-> = {
-  past: Array<WorkflowEditorDocument<TNodeData, TEdgeData>>;
-  present: WorkflowEditorDocument<TNodeData, TEdgeData>;
-  future: Array<WorkflowEditorDocument<TNodeData, TEdgeData>>;
+> = EditorSnapshotHistory<WorkflowEditorDocument<TNodeData, TEdgeData>> & {
   /**
    * The selection around each undoable edit, aligned with `past`: entry `i` belongs to the edit
    * that replaced `past[i]`. `null` (or a missing entry) records no selection for that edit.
    */
-  pastSelections?: Array<WorkflowEditorHistorySelection | null>;
+  readonly pastSelections?: ReadonlyArray<WorkflowEditorHistorySelection | null>;
   /**
    * The selection around each redoable edit, aligned with `future`: entry `i` belongs to the edit
    * that produces `future[i]`.
    */
-  futureSelections?: Array<WorkflowEditorHistorySelection | null>;
+  readonly futureSelections?: ReadonlyArray<WorkflowEditorHistorySelection | null>;
   /**
    * The selection recorded with `present`: the edit's selection after it once committed or redone,
    * the undone edit's selection before it once undone. Absent when none was recorded; the editor
    * then keeps its current selection. Ids are stored as given: editors prune them to the document
    * they show.
    */
-  selection?: WorkflowEditorSelectionState;
+  readonly selection?: WorkflowEditorSelectionState;
   /**
    * While `present` shows transient frames of a gesture in progress, such as a node drag (#300):
    * the document before its first frame. The next commit without `transient` ends the gesture as
    * one edit from this document.
    */
-  gestureStart?: WorkflowEditorDocument<TNodeData, TEdgeData>;
+  readonly gestureStart?: WorkflowEditorDocument<TNodeData, TEdgeData>;
+};
+
+/**
+ * A history as the history functions accept it. `canUndo` and `canRedo` are derived from `past`
+ * and `future`, so a history a host built or stored without them is still accepted; every
+ * returned history carries them.
+ */
+export type WorkflowEditorHistoryInput<
+  TNodeData = Record<string, unknown>,
+  TEdgeData = Record<string, unknown>,
+> = Omit<WorkflowEditorHistoryState<TNodeData, TEdgeData>, "canUndo" | "canRedo"> & {
+  readonly canUndo?: boolean;
+  readonly canRedo?: boolean;
 };
 
 /** The selection when an edit was made (undo restores it) and right after it (redo restores it). */
@@ -75,30 +110,28 @@ export function createWorkflowEditorHistory<
 >(
   document: WorkflowEditorDocument<TNodeData, TEdgeData>,
 ): WorkflowEditorHistoryState<TNodeData, TEdgeData> {
-  return {
-    past: [],
-    present: normalizeWorkflowEditorDocument(document, historyValidation).document,
-    future: [],
-  };
+  return createEditorSnapshotHistory(document, { normalize: normalizeHistoryDocument });
 }
 
 export function commitWorkflowEditorHistory<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
 >(
-  history: WorkflowEditorHistoryState<TNodeData, TEdgeData>,
+  history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>,
   document: WorkflowEditorDocument<TNodeData, TEdgeData>,
   options: WorkflowEditorHistoryCommitOptions = {},
 ): WorkflowEditorHistoryState<TNodeData, TEdgeData> {
-  const nextDocument = normalizeWorkflowEditorDocument(document, historyValidation).document;
+  const nextDocument = normalizeHistoryDocument(document);
   if (options.transient) {
-    return documentsEqual(history.present, nextDocument)
-      ? history
-      : {
-          ...history,
-          present: nextDocument,
-          gestureStart: history.gestureStart ?? history.present,
-        };
+    return withHistoryFlags(
+      documentsEqual(history.present, nextDocument)
+        ? history
+        : {
+            ...history,
+            present: nextDocument,
+            gestureStart: history.gestureStart ?? history.present,
+          },
+    );
   }
   const { gestureStart, ...settled } = history;
   const start = gestureStart ?? history.present;
@@ -106,20 +139,24 @@ export function commitWorkflowEditorHistory<
     // A gesture that ends where it began is no edit, and neither is a viewport change (#305).
     const present = documentsEqual(start, nextDocument) ? start : nextDocument;
     if (gestureStart) {
-      return { ...settled, present };
+      return withHistoryFlags({ ...settled, present });
     }
-    return present === history.present ? history : { ...history, present };
+    return withHistoryFlags(present === history.present ? history : { ...history, present });
   }
 
   const limit = Math.max(1, Math.trunc(options.limit ?? defaultWorkflowEditorHistoryLimit));
   const before = options.selectionBefore ?? options.selectionAfter;
   const after = options.selectionAfter ?? options.selectionBefore;
   const entry = before && after ? { before, after } : null;
+  // The edit runs from the gesture's start, so that is the snapshot core pushes onto `past`.
+  const committed = commitEditorSnapshotHistory(
+    withHistoryFlags({ past: history.past, present: start, future: history.future }),
+    nextDocument,
+    { limit },
+  );
   return withPresentSelection(
     {
-      past: [...history.past, start].slice(-limit),
-      present: nextDocument,
-      future: [],
+      ...committed,
       pastSelections: [...pastSelectionsOf(history), entry].slice(-limit),
       futureSelections: [],
     },
@@ -135,43 +172,43 @@ export function recordWorkflowEditorHistorySelectionAfter<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
 >(
-  history: WorkflowEditorHistoryState<TNodeData, TEdgeData>,
+  history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>,
   selection: WorkflowEditorSelectionState,
 ): WorkflowEditorHistoryState<TNodeData, TEdgeData> {
   if (history.past.length === 0) {
-    return history;
+    return withHistoryFlags(history);
   }
 
   const pastSelections = pastSelectionsOf(history);
   const latest = pastSelections.at(-1);
-  return {
+  return withHistoryFlags({
     ...history,
     pastSelections: [
       ...pastSelections.slice(0, -1),
       { before: latest?.before ?? selection, after: selection },
     ],
     selection,
-  };
+  });
 }
 
 export function undoWorkflowEditorHistory<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
 >(
-  history: WorkflowEditorHistoryState<TNodeData, TEdgeData>,
+  history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>,
 ): WorkflowEditorHistoryState<TNodeData, TEdgeData> {
-  const previous = history.past.at(-1);
-  if (!previous) {
-    return history;
+  const current = withHistoryFlags(history);
+  if (!canUndoEditorHistory(current)) {
+    return current;
   }
 
+  const undone = undoEditorSnapshotHistory(current);
   const pastSelections = pastSelectionsOf(history);
   const entry = pastSelections.at(-1) ?? null;
   return withPresentSelection(
     {
-      past: history.past.slice(0, -1),
-      present: withViewportOf(previous, history.present),
-      future: [history.present, ...history.future],
+      ...undone,
+      present: withViewportOf(undone.present, history.present),
       pastSelections: pastSelections.slice(0, -1),
       futureSelections: [entry, ...futureSelectionsOf(history)],
     },
@@ -183,20 +220,20 @@ export function redoWorkflowEditorHistory<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
 >(
-  history: WorkflowEditorHistoryState<TNodeData, TEdgeData>,
+  history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>,
 ): WorkflowEditorHistoryState<TNodeData, TEdgeData> {
-  const next = history.future[0];
-  if (!next) {
-    return history;
+  const current = withHistoryFlags(history);
+  if (!canRedoEditorHistory(current)) {
+    return current;
   }
 
+  const redone = redoEditorSnapshotHistory(current);
   const futureSelections = futureSelectionsOf(history);
   const entry = futureSelections[0] ?? null;
   return withPresentSelection(
     {
-      past: [...history.past, history.present],
-      present: withViewportOf(next, history.present),
-      future: history.future.slice(1),
+      ...redone,
+      present: withViewportOf(redone.present, history.present),
       pastSelections: [...pastSelectionsOf(history), entry],
       futureSelections: futureSelections.slice(1),
     },
@@ -216,15 +253,37 @@ export function resetWorkflowEditorHistory<
 export function canUndoWorkflowEditorHistory<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
->(history: WorkflowEditorHistoryState<TNodeData, TEdgeData>) {
-  return history.past.length > 0;
+>(history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>) {
+  return canUndoEditorHistory(withHistoryFlags(history));
 }
 
 export function canRedoWorkflowEditorHistory<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
->(history: WorkflowEditorHistoryState<TNodeData, TEdgeData>) {
-  return history.future.length > 0;
+>(history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>) {
+  return canRedoEditorHistory(withHistoryFlags(history));
+}
+
+function normalizeHistoryDocument<TNodeData, TEdgeData>(
+  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
+): WorkflowEditorDocument<TNodeData, TEdgeData> {
+  return normalizeWorkflowEditorDocument(document, historyValidation).document;
+}
+
+const documentsEqual = createStableEditorJsonEquals<unknown>();
+
+/**
+ * `history` with `canUndo` and `canRedo` matching its stacks; returned as is when they already
+ * match, so an unchanged history keeps its identity.
+ */
+function withHistoryFlags<TNodeData, TEdgeData>(
+  history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>,
+): WorkflowEditorHistoryState<TNodeData, TEdgeData> {
+  const canUndo = history.past.length > 0;
+  const canRedo = history.future.length > 0;
+  return history.canUndo === canUndo && history.canRedo === canRedo
+    ? (history as WorkflowEditorHistoryState<TNodeData, TEdgeData>)
+    : { ...history, canUndo, canRedo };
 }
 
 /** `document` showing the view of `source`: the viewport is view state, never part of an edit. */
@@ -246,7 +305,7 @@ function withPresentSelection<TNodeData, TEdgeData>(
 
 /** `pastSelections` aligned with `past`; a history without recorded selections pads the oldest. */
 function pastSelectionsOf<TNodeData, TEdgeData>(
-  history: WorkflowEditorHistoryState<TNodeData, TEdgeData>,
+  history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>,
 ): Array<WorkflowEditorHistorySelection | null> {
   const length = history.past.length;
   const recorded = length === 0 ? [] : (history.pastSelections ?? []).slice(-length);
@@ -255,42 +314,9 @@ function pastSelectionsOf<TNodeData, TEdgeData>(
 
 /** `futureSelections` aligned with `future`. */
 function futureSelectionsOf<TNodeData, TEdgeData>(
-  history: WorkflowEditorHistoryState<TNodeData, TEdgeData>,
+  history: WorkflowEditorHistoryInput<TNodeData, TEdgeData>,
 ): Array<WorkflowEditorHistorySelection | null> {
   const length = history.future.length;
   const recorded = (history.futureSelections ?? []).slice(0, length);
   return [...recorded, ...Array.from({ length: length - recorded.length }, () => null)];
-}
-
-function documentsEqual<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(
-  left: WorkflowEditorDocument<TNodeData, TEdgeData>,
-  right: WorkflowEditorDocument<TNodeData, TEdgeData>,
-) {
-  return (
-    stableWorkflowEditorDocumentFingerprint(left) === stableWorkflowEditorDocumentFingerprint(right)
-  );
-}
-
-function stableWorkflowEditorDocumentFingerprint(value: unknown): string {
-  return JSON.stringify(sortWorkflowEditorDocumentValue(value));
-}
-
-function sortWorkflowEditorDocumentValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortWorkflowEditorDocumentValue);
-  }
-
-  if (!isRecord(value)) {
-    return value;
-  }
-
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, sortWorkflowEditorDocumentValue(value[key])]),
-  );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

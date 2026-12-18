@@ -11,11 +11,9 @@ import {
 
 import {
   connectWorkflowEditorNodes,
-  copyWorkflowEditorSelection,
   createWorkflowEditorGroup,
   duplicateWorkflowEditorNode,
   duplicateWorkflowEditorSelection,
-  pasteWorkflowEditorClipboardPayload,
   removeWorkflowEditorNode,
   removeWorkflowEditorSelection,
   ungroupWorkflowEditorGroup,
@@ -34,6 +32,10 @@ import {
   type WorkflowEditorViewport,
 } from "../core";
 import { layoutWorkflowEditorDocument } from "../core-layout";
+import {
+  copyWorkflowWorkbenchSelection,
+  pasteWorkflowWorkbenchClipboard,
+} from "./workbench-clipboard";
 import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
 import { isWorkflowEditorJsonPrimitiveNode } from "./node-inline-controls";
 import {
@@ -51,10 +53,8 @@ import {
   getWorkflowWorkbenchConnectionKey,
   hasWorkflowWorkbenchSelection,
   isRecord,
-  readWorkflowEditorMemoryClipboard,
   restoreWorkflowWorkbenchComposition,
   toWorkflowWorkbenchConnectionInput,
-  writeWorkflowEditorMemoryClipboard,
   type WorkflowWorkbenchConnectionCoordinates,
 } from "./workbench-model";
 import type { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
@@ -418,9 +418,7 @@ export function createWorkflowWorkbenchDocumentActions<
       return;
     }
 
-    const text = JSON.stringify(copyWorkflowEditorSelection(document, selection));
-    writeWorkflowEditorMemoryClipboard(text);
-    void navigator.clipboard?.writeText(text).catch(() => {});
+    copyWorkflowWorkbenchSelection(document, selection);
   };
 
   const pasteSelection = async () => {
@@ -428,26 +426,12 @@ export function createWorkflowWorkbenchDocumentActions<
       return;
     }
 
-    let text = readWorkflowEditorMemoryClipboard();
-    if (!text) {
-      try {
-        text = (await navigator.clipboard?.readText?.()) ?? null;
-      } catch {
-        text = null;
-      }
-    }
-
-    if (!text) {
+    const result = await pasteWorkflowWorkbenchClipboard(document);
+    if (!result) {
       return;
     }
-
-    try {
-      const result = pasteWorkflowEditorClipboardPayload(document, JSON.parse(text));
-      commitDocument(result.document);
-      emitSelectionState(createWorkflowWorkbenchInsertedSelection(result), result.document);
-    } catch {
-      return;
-    }
+    commitDocument(result.document);
+    emitSelectionState(createWorkflowWorkbenchInsertedSelection(result), result.document);
   };
 
   const arrangeSelection = () => {

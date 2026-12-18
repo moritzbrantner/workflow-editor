@@ -27,16 +27,6 @@ export const emptyWorkflowEditorSelection: WorkflowEditorSelectionState = {
 
 export const workflowEditorMinZoom = 0.5;
 export const workflowEditorMaxZoom = 1.75;
-let workflowEditorMemoryClipboard: string | null = null;
-
-/** In-page clipboard shared by every workbench, used when the system clipboard is unavailable. */
-export function readWorkflowEditorMemoryClipboard() {
-  return workflowEditorMemoryClipboard;
-}
-
-export function writeWorkflowEditorMemoryClipboard(text: string) {
-  workflowEditorMemoryClipboard = text;
-}
 
 export const defaultWorkflowWorkbenchHotkeys = {
   copySelection: "Mod+C",

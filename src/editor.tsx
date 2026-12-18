@@ -127,7 +127,7 @@ import {
   type WorkflowWorkbenchTestRunOptions,
 } from "./react";
 import { ExactNumberInput } from "./react/exact-number-input";
-import { formatShortcutLabel } from "./shortcut-label";
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import {
   useWorkflowEditorBundleTransfer,
   WorkflowEditorBundleTransferButtons,
@@ -1816,19 +1816,19 @@ export function WorkflowEditor<
                     <div className="flex justify-between gap-3">
                       <span>Duplicate selection</span>
                       <span>
-                        {formatShortcutLabel(defaultWorkflowWorkbenchHotkeys.duplicateNode)}
+                        {formatEditorShortcutLabel(defaultWorkflowWorkbenchHotkeys.duplicateNode)}
                       </span>
                     </div>
                     <div className="flex justify-between gap-3">
                       <span>Copy selection</span>
                       <span>
-                        {formatShortcutLabel(defaultWorkflowWorkbenchHotkeys.copySelection)}
+                        {formatEditorShortcutLabel(defaultWorkflowWorkbenchHotkeys.copySelection)}
                       </span>
                     </div>
                     <div className="flex justify-between gap-3">
                       <span>Paste selection</span>
                       <span>
-                        {formatShortcutLabel(defaultWorkflowWorkbenchHotkeys.pasteSelection)}
+                        {formatEditorShortcutLabel(defaultWorkflowWorkbenchHotkeys.pasteSelection)}
                       </span>
                     </div>
                   </div>

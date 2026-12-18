@@ -14,13 +14,11 @@ import {
 } from "@moritzbrantner/graph-editor/runtime";
 
 import {
-  copyWorkflowEditorSelection,
   createWorkflowEditorGroup,
   createWorkflowEditorNodeTemplateRegistry,
   defaultWorkflowEditorNodeTemplates,
   duplicateWorkflowEditorSelection,
   isWorkflowEditorIterationNode,
-  pasteWorkflowEditorClipboardPayload,
   removeWorkflowEditorSelection,
   ungroupWorkflowEditorGroup,
   updateWorkflowEditorGroup,
@@ -35,6 +33,10 @@ import {
   type WorkflowEditorSelectionState,
 } from "../core";
 import { layoutWorkflowEditorDocument } from "../core-layout";
+import {
+  copyWorkflowWorkbenchSelection,
+  pasteWorkflowWorkbenchClipboard,
+} from "./workbench-clipboard";
 import type {
   WorkflowWorkbenchOverlayPosition,
   WorkflowWorkbenchPanelPlacement,
@@ -56,9 +58,7 @@ import {
   hasWorkflowWorkbenchSelection,
   inspectorFieldsForNode,
   normalizeWorkflowEditorViewport,
-  readWorkflowEditorMemoryClipboard,
   restoreWorkflowWorkbenchComposition,
-  writeWorkflowEditorMemoryClipboard,
 } from "./workbench-model";
 import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
 import { getWorkflowWorkbenchNestedAction } from "./nested-navigation";
@@ -285,38 +285,24 @@ export function useWorkflowWorkbenchController<
     if (!hasWorkflowWorkbenchSelection(selection)) {
       return;
     }
-    const text = JSON.stringify(copyWorkflowEditorSelection(document, selection));
-    writeWorkflowEditorMemoryClipboard(text);
-    void navigator.clipboard?.writeText(text).catch(() => {});
+    copyWorkflowWorkbenchSelection(document, selection);
   };
   const pasteSelection = async () => {
     if (readOnly) {
       return;
     }
-    let text = readWorkflowEditorMemoryClipboard();
-    if (!text) {
-      try {
-        text = (await navigator.clipboard?.readText?.()) ?? null;
-      } catch {
-        text = null;
-      }
-    }
-    if (!text) {
+    const result = await pasteWorkflowWorkbenchClipboard(document);
+    if (!result) {
       return;
     }
-    try {
-      const result = pasteWorkflowEditorClipboardPayload(document, JSON.parse(text));
-      dispatchGraphOperation(
-        createWorkflowWorkbenchDocumentOperation(
-          result.document,
-          createWorkflowWorkbenchInsertedSelection(result),
-        ),
-        { emitSelection: false },
-      );
-      setSelection(createWorkflowWorkbenchInsertedSelection(result), result.document);
-    } catch {
-      return;
-    }
+    dispatchGraphOperation(
+      createWorkflowWorkbenchDocumentOperation(
+        result.document,
+        createWorkflowWorkbenchInsertedSelection(result),
+      ),
+      { emitSelection: false },
+    );
+    setSelection(createWorkflowWorkbenchInsertedSelection(result), result.document);
   };
   const arrangeSelection = () => {
     const nodeIds = selectedGroup?.nodeIds ?? selection.nodeIds;

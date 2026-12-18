@@ -427,6 +427,7 @@ export {
   resetWorkflowEditorHistory,
   undoWorkflowEditorHistory,
   type WorkflowEditorHistoryCommitOptions,
+  type WorkflowEditorHistoryInput,
   type WorkflowEditorHistoryOptions,
   type WorkflowEditorHistorySelection,
   type WorkflowEditorHistoryState,

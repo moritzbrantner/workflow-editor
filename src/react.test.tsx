@@ -6,7 +6,7 @@ import {
   selectionStateToSingleSelection,
   toggleWorkflowEditorSelectionItem,
 } from "./react-selection";
-import { formatShortcutLabel } from "./shortcut-label";
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import {
   clampWorkflowOverlayPosition,
   getWorkflowOverlayMaxHeight,
@@ -398,7 +398,9 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
 
   test("formats shortcut labels and computes overlay positioning branches", () => {
     expect(
-      formatShortcutLabel("mod + ctrl + control + cmd + command + meta + alt + shift + x + enter"),
+      formatEditorShortcutLabel(
+        "mod + ctrl + control + cmd + command + meta + alt + shift + x + enter",
+      ),
     ).toBe("Mod+Ctrl+Ctrl+Meta+Meta+Meta+Alt+Shift+X+Enter");
 
     const container = globalThis.document.createElement("div");
