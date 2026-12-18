@@ -5,8 +5,8 @@
     "": {
       "name": "@moritzbrantner/workflow-editor",
       "dependencies": {
-        "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#cdeadf3d994da72ed644f6bc8a48d31712aa9677",
-        "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#5c4c909f67138b3de75b97801f2304496e082c0c",
+        "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#905ac18acf5d23421d56b4a041f8b94b9fc13d9a",
+        "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#4fb3bff76e0890058e816b7880e418b601da0446",
         "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#a5a7be0c043a3bfd97d070d6c25682ddff4f6b49",
         "lucide-react": "^1.17.0",
         "typescript": "6.0.3",
@@ -55,7 +55,7 @@
     "mobile-analysis",
   ],
   "overrides": {
-    "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#cdeadf3d994da72ed644f6bc8a48d31712aa9677",
+    "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#905ac18acf5d23421d56b4a041f8b94b9fc13d9a",
     "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#a5a7be0c043a3bfd97d070d6c25682ddff4f6b49",
   },
   "packages": {
@@ -225,9 +225,9 @@
 
     "@microsoft/tsdoc-config": ["@microsoft/tsdoc-config@0.18.3", "", { "dependencies": { "@microsoft/tsdoc": "0.17.1", "ajv": "~8.18.0", "jju": "~1.4.0", "resolve": "~1.22.2" } }, "sha512-0I0rGXo1eJziw3EEErkDS9p/0RzBcyOiV+zbSDqOZTeURmhtut+WIvpih0LM5g+ZpZ9SyFxDfkhAcl/r8e2zGw=="],
 
-    "@moenarch/editor-core": ["@moenarch/editor-core@github:moritzbrantner/editor-core#cdeadf3", { "peerDependencies": { "react": "^19.0.0" }, "optionalPeers": ["react"], "hasInstallScript": true }, "moritzbrantner-editor-core-cdeadf3", "sha512-6fXuc1NB1Yf6LRK5uUkhcy3awIKPWkete/i/KcouGi0mTLbW/W5AX8kKITCSSQ+H4VnVWCtMdxkk8mB7Fapr4w=="],
+    "@moenarch/editor-core": ["@moenarch/editor-core@github:moritzbrantner/editor-core#905ac18", { "peerDependencies": { "react": "^19.0.0" }, "optionalPeers": ["react"], "hasInstallScript": true }, "moritzbrantner-editor-core-905ac18", "sha512-UKAoO1M+mwGW0dk4sfMnVNArCKL19VW2V1TubGHwT1ll8Fz05nIR4UiU+aKfQYL2zeKlSNBtUF/1WUV/3v7iYw=="],
 
-    "@moritzbrantner/graph-editor": ["@moritzbrantner/graph-editor@github:moritzbrantner/graph-editor#5c4c909", { "dependencies": { "@dagrejs/dagre": "^3.0.0", "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#cdeadf3d994da72ed644f6bc8a48d31712aa9677", "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#ba5b5b81e997fa7e43250c27291a62ff0fd31211", "lucide-react": "^1.21.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }, "hasInstallScript": true }, "moritzbrantner-graph-editor-5c4c909", "sha512-aE+Idq3t31C7RtI2lDyJY8agiqkPGFKFJ6Lu9AJhMA9/ZDbwH/TJvfp2jS4tybIaiAFJ1ome0YhhrJHQLPH/0A=="],
+    "@moritzbrantner/graph-editor": ["@moritzbrantner/graph-editor@github:moritzbrantner/graph-editor#4fb3bff", { "dependencies": { "@dagrejs/dagre": "^3.0.0", "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#905ac18acf5d23421d56b4a041f8b94b9fc13d9a", "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#ba5b5b81e997fa7e43250c27291a62ff0fd31211", "lucide-react": "^1.21.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }, "hasInstallScript": true }, "moritzbrantner-graph-editor-4fb3bff", "sha512-wOfyfyAPCpsDGL8EwV5ClVpJol3MJldxhTgAnpNnkwwJUofLi5b7ygqLoyt1bKAr/EM2EuYhtsvpUbLOQZbjaA=="],
 
     "@moritzbrantner/input-bindings": ["@moritzbrantner/input-bindings@github:moritzbrantner/input-bindings#8f7c54b", {}, "moritzbrantner-input-bindings-8f7c54b", "sha512-lLaYvDC02lsQWWXoHqFWVDduHNQji+Y+P16RTgydh/f90g3rdn/cTv/zXCocKA51bzLm2ucmC3f5zfw8vAGNdA=="],
 

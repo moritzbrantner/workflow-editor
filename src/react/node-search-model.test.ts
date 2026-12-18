@@ -3,6 +3,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { WorkflowEditorDocument, WorkflowEditorNodeTemplate } from "../core";
+import { getWorkflowEditorRenderedNodeSize } from "../react-snap";
 import {
   createWorkflowNodeSearchDocument,
   filterWorkflowNodeSearchCandidates,
@@ -239,6 +240,29 @@ describe("node search document", () => {
     expect(created!.document.edges).toEqual([
       expect.objectContaining({ sourceNodeId: created!.nodeId, targetNodeId: "sink" }),
     ]);
+  });
+
+  test("an origin gap of 0 starts the node at the graph point, as for a released wire", () => {
+    const output = createWorkflowNodeSearchDocument(
+      document,
+      templates[3]!,
+      { x: 220, y: 40 },
+      {
+        origin: { ...fromOutput, gap: 0 },
+      },
+    );
+    expect(output!.document.nodes.find((node) => node.id === output!.nodeId)!.x).toBe(220);
+
+    const input = createWorkflowNodeSearchDocument(
+      document,
+      templates[0]!,
+      { x: 580, y: 40 },
+      {
+        origin: { ...fromInput, gap: 0 },
+      },
+    );
+    const producer = input!.document.nodes.find((node) => node.id === input!.nodeId)!;
+    expect(producer.x + getWorkflowEditorRenderedNodeSize(producer).width).toBe(580);
   });
 
   test("refuses an incompatible template without adding a node", () => {
