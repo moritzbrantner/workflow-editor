@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { CircleSlashIcon } from "lucide-react";
+import { CircleSlashIcon, PlusIcon } from "lucide-react";
 
 import {
   createWorkflowEditorDocumentContext,
@@ -21,6 +21,10 @@ import {
 } from "../core";
 import type { WorkflowEditorDocumentContext } from "../core-context";
 import { createWorkflowEditorTypeResolver } from "../core-type-resolver";
+import {
+  formatWorkflowPortTypeLabel,
+  isExplainedWorkflowConnectionRejection,
+} from "./node-search-model";
 import { isWorkflowWorkbenchOverlayInteractionTarget } from "./workbench-dom";
 import {
   getWorkflowWorkbenchConnectionKey,
@@ -29,7 +33,7 @@ import {
 
 type WorkflowWorkbenchPortDirection = "input" | "output";
 
-type WorkflowWorkbenchPortConnectionMenuState = {
+export type WorkflowWorkbenchPortConnectionMenuState = {
   direction: WorkflowWorkbenchPortDirection;
   nodeId: string;
   portId: string;
@@ -152,12 +156,15 @@ export function WorkflowPortConnectionMenu<
   typeDefinitions,
   onClose,
   onConnect,
+  onCreateNode,
 }: {
   document: WorkflowEditorDocument<TNodeData, TEdgeData>;
   menu: WorkflowWorkbenchPortConnectionMenuState;
   typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
   onClose: () => void;
   onConnect: (connection: WorkflowWorkbenchConnectionCoordinates) => void;
+  /** Opens the node search for this port; the chosen node connects to it (#255). */
+  onCreateNode?: () => void;
 }) {
   const context = useMemo(() => createWorkflowEditorDocumentContext(document), [document]);
   const node = context.nodeById.get(menu.nodeId);
@@ -180,7 +187,14 @@ export function WorkflowPortConnectionMenu<
       element.querySelector<HTMLButtonElement>("button")?.focus();
     }
     return () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      // Give focus back unless the closing choice moved it, e.g. into the node search (#255).
+      const focused = globalThis.document?.activeElement;
+      const focusMoved =
+        focused instanceof HTMLElement &&
+        focused !== globalThis.document.body &&
+        focused.isConnected &&
+        !element?.contains(focused);
+      if (!focusMoved && previousFocus instanceof HTMLElement && previousFocus.isConnected) {
         previousFocus.focus();
       }
     };
@@ -297,6 +311,21 @@ export function WorkflowPortConnectionMenu<
           </button>
         ))
       )}
+      {onCreateNode ? (
+        <>
+          <div role="separator" className="-mx-1 my-0.5 h-px bg-border" />
+          <button
+            type="button"
+            role="menuitem"
+            data-slot="workflow-port-create-node"
+            className="flex min-w-0 items-center gap-1.5 rounded-sm px-1.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            onClick={onCreateNode}
+          >
+            <PlusIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">Create connected node…</span>
+          </button>
+        </>
+      ) : null}
     </div>,
     ownerDocument.body,
   );
@@ -364,37 +393,12 @@ function getWorkflowPortConnectionMenuOptions<
         id: getWorkflowWorkbenchConnectionKey(connection),
         nodeLabel: node.label,
         portLabel: port.label,
-        portTypeLabel: formatWorkflowPortConnectionMenuType(port.type),
+        portTypeLabel: formatWorkflowPortTypeLabel(port.type),
       });
     }
   }
 
   return options;
-}
-
-/** Contract rejections stay listed (disabled, with their reason); structural ones are hidden. */
-function isExplainedWorkflowConnectionRejection(
-  reason: ReturnType<typeof validateWorkflowEditorConnection>["reason"],
-) {
-  return (
-    reason === "type-mismatch" ||
-    reason === "payload-mode-mismatch" ||
-    reason === "media-type-mismatch" ||
-    reason === "target-cardinality" ||
-    reason === "source-cardinality"
-  );
-}
-
-function formatWorkflowPortConnectionMenuType(type: unknown) {
-  if (!type || typeof type !== "object" || !("kind" in type)) {
-    return undefined;
-  }
-
-  if ((type as { kind?: unknown }).kind === "typescript") {
-    return "source" in type && typeof type.source === "string" ? type.source : undefined;
-  }
-  const kind = (type as { kind?: unknown }).kind;
-  return typeof kind === "string" ? kind : undefined;
 }
 
 function getWorkflowPortContextTarget(

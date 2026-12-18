@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- Create nodes at the cursor (#255). A right-click or double-click on the empty canvas, Tab on the focused canvas, the **Add node** toolbar command and a port's **Create connected node…** open a searchable node menu. Enter creates the chosen template centred on the cursor at the current pan and zoom. From a port only templates that can connect are offered, one entry per compatible port, with refused ones disabled and explained; the node is placed beside the port and connected in one undoable edit. Escape, Tab or a press outside cancels without changes. The controller exposes `actions.openNodeSearch`.
+
 - Tint compact headers by node kind and let hosts bind numeric, boolean and choice fields to existing port rows with `inlinePort`. Wired inputs keep their stored defaults.
 
 - Dock, resize, hide or float the searchable node palette. Ordinary nodes use narrower widths based on their ports and title. The inspector prioritizes editable settings and collapses general details, execution, unused workflow references and port delivery.
