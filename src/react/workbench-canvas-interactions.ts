@@ -48,11 +48,14 @@ export function useWorkflowWorkbenchCanvasInteractions({
   containerRef,
   emitSelectionState,
   viewport,
+  wireTieMode = false,
 }: {
   commitViewportChange: (viewport: WorkflowEditorViewport) => void;
   containerRef: RefObject<HTMLDivElement | null>;
   emitSelectionState: (selection: WorkflowEditorSelectionState) => void;
   viewport: WorkflowEditorViewport | undefined;
+  /** While the tie tool is on, a background drag is GraphCanvas's tie stroke, not a pan. */
+  wireTieMode?: boolean;
 }) {
   const canvasPanRef = useRef<WorkflowCanvasPanState | null>(null);
   const pointerModifierRef = useRef({ additive: false });
@@ -68,9 +71,15 @@ export function useWorkflowWorkbenchCanvasInteractions({
       event.button !== 0 ||
       !(target instanceof Element) ||
       target.closest(
-        "[data-slot='workflow-builder-node'], [data-slot='workflow-node-port'], [data-slot='workflow-builder-edge'], [data-slot='workflow-builder-edge-hit'], [data-slot='workflow-builder-edge-handle'], [data-slot='workflow-group'], button, input, textarea, select",
+        "[data-slot='workflow-builder-node'], [data-slot='workflow-node-port'], [data-slot='workflow-builder-edge'], [data-slot='workflow-builder-edge-hit'], [data-slot='workflow-builder-edge-handle'], [data-slot='workflow-builder-wire-tie'], [data-slot='workflow-group'], button, input, textarea, select",
       )
     ) {
+      return;
+    }
+
+    // The tie tool and Alt+drag draw GraphCanvas's wire-tie stroke (#168); a press on a tie is
+    // its drag. Neither is a background pan.
+    if (wireTieMode || event.altKey) {
       return;
     }
 

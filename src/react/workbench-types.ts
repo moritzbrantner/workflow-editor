@@ -135,6 +135,22 @@ export type WorkflowWorkbenchController<
      */
     openTest?: () => void;
   };
+  /**
+   * Wire ties (#168): layout-only bundles of Connections, drawn and dragged on the canvas by
+   * graph-editor. Disabled in iteration body views; edits are off when read-only.
+   */
+  wireTies: {
+    enabled: boolean;
+    /** The tie tool: a drag on the canvas draws a stroke that ties the Connections it crosses. */
+    mode: boolean;
+    setMode: (enabled: boolean) => void;
+    canTieSelection: boolean;
+    canUntieSelection: boolean;
+    /** Ties the selected Connections, or adds them to the one tie that already holds some. */
+    tieSelection: () => void;
+    /** Removes the selected Connections from their ties; Connections stay. */
+    untieSelection: () => void;
+  };
   palette: {
     groups: Array<WorkflowWorkbenchPaletteCategoryGroup<TTemplateData>>;
     items: ReadonlyArray<WorkflowWorkbenchPaletteItem<TTemplateData>>;

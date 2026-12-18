@@ -202,7 +202,8 @@ function applyWorkflowEditorNodeSnap<
   };
 }
 
-function getWorkflowEditorPortCenter<TNodeData extends Record<string, unknown>>(
+/** A port's connector point in graph coordinates, from the canvas geometry model (#48). */
+export function getWorkflowEditorPortCenter<TNodeData>(
   node: WorkflowEditorNode<TNodeData>,
   direction: "input" | "output",
   portId: string,

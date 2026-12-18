@@ -1,9 +1,10 @@
 # Reference examples
 
-The GitHub Pages workbench (`examples/workbench`) ships five reference applications (#22). They
+The GitHub Pages workbench (`examples/workbench`) ships six reference applications (#22, #168). They
 are defined in `examples/workbench/src/reference-examples.ts`. The data pipeline and the AI/media
 pipeline are the two approved example families (Decision Atlas 5.1). The agent, backend
-orchestration and CRM examples cover the other reference applications named in #22. All five are
+orchestration and CRM examples cover the other reference applications named in #22; the video
+corpus example is the dense typed graph for wire ties (#168). All six are
 deterministic and need no backend, credentials or network. Pages compiles them but never executes
 them.
 
@@ -49,6 +50,18 @@ Publish artifact → Result.
 | Typed file output (#102)                                     | **Publish artifact** returns a `PublishedImage` artifact reference to the **Result** `variant` output (`image/webp`)                     |
 | Invalid connection                                           | the text `Style prompt Value` → `Resize for web Image`                                                                                   |
 | Compilation                                                  | as above; the external operation stays opaque in the compiled contract                                                                   |
+
+## Video Corpus Transcription (`video-corpus`)
+
+Corpus video + Uploaded captions → Transcribe audio, Extract metadata and Media similarity →
+Corpus entry. Nine connections of eight port types cross between the columns; it is the Pages
+fixture for wire ties (#168).
+
+| Pattern                                       | API                                                                        |
+| --------------------------------------------- | -------------------------------------------------------------------------- |
+| Bundling crossing connections as layout only  | **Tie tool** / **Tie connections**; `document.wireTies` (see node-editing) |
+| Compile output unchanged by layout-only edits | `compileWorkflowEditorDocument` with and without `wireTies`                |
+| Invalid connection                            | `Uploaded captions Captions` → `Transcribe audio Audio`                    |
 
 ## Support Agent with Review (`agent-workflow`)
 

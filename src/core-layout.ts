@@ -8,6 +8,7 @@ import {
   type WorkflowEditorPortType,
 } from "./core";
 import { getWorkflowEditorLayoutNodeSize } from "./core-node-metrics";
+import { followWorkflowEditorWireTiesToNodes } from "./core-wire-ties";
 
 export type WorkflowEditorLayoutDirection = "right" | "down";
 
@@ -61,7 +62,12 @@ export function layoutWorkflowEditorDocument<
   return {
     ...result,
     document: normalizeWorkflowEditorDocument(
-      result.document as WorkflowEditorDocument<TNodeData, TEdgeData>,
+      // Wire ties keep their place relative to the bundle they gather (#168).
+      followWorkflowEditorWireTiesToNodes(
+        document,
+        result.document as WorkflowEditorDocument<TNodeData, TEdgeData>,
+        "average",
+      ),
       { policy: workflowEditorValidationPolicies.draft },
     ).document,
   };

@@ -58,6 +58,7 @@ import {
   type WorkflowWorkbenchConnectionCoordinates,
 } from "./workbench-model";
 import type { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
+import type { WorkflowWorkbenchWireTies } from "./workbench-wire-ties";
 import type { WorkflowEditorPoint, WorkflowWorkbenchProps } from "./workbench-types";
 
 /**
@@ -83,6 +84,7 @@ export function createWorkflowWorkbenchDocumentActions<
   templateRegistry,
   typeDefinitions,
   uiCreatedConnectionCommitKeyRef,
+  wireTies,
 }: Pick<
   WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>,
   | "documentReferences"
@@ -100,6 +102,7 @@ export function createWorkflowWorkbenchDocumentActions<
   setAnnouncement: (message: string) => void;
   templateRegistry: WorkflowEditorNodeTemplateRegistry<TTemplateData>;
   uiCreatedConnectionCommitKeyRef: MutableRefObject<string | null>;
+  wireTies: Pick<WorkflowWorkbenchWireTies, "tieSelection" | "untieSelection">;
 }) {
   const {
     commitDocument,
@@ -656,6 +659,12 @@ export function createWorkflowWorkbenchDocumentActions<
         return;
       case "ungroup-selection":
         ungroupSelection();
+        return;
+      case "tie-edges":
+        wireTies.tieSelection();
+        return;
+      case "untie-edges":
+        wireTies.untieSelection();
         return;
       default:
         return;

@@ -106,6 +106,33 @@ templates that the palette shows are considered. Custom inspectors can render
 Dragging a node onto a connection needs a node-over-edge seam and an edge action menu from
 `GraphCanvas` (graph-editor#200). When those exist, they will call the same functions.
 
+### Bundling connections with wire ties
+
+A wire tie (#168) routes several connections through one movable point, so a dense graph reads
+as cables instead of crossings. It is layout only: every connection keeps its id, its typed
+source and target ports, its selection, rewiring and removal, and the compiled workflow is the
+same with or without ties. graph-editor's `GraphCanvas` owns the gestures, routing and reveal
+(graph-editor#83); Workflow Editor persists `document.wireTies` and turns each completed edit
+into one `graph.wire-tie` operation, so it is one undo step.
+
+- **Create:** the **Tie tool** toolbar toggle (also for touch), or Alt+drag, draws a stroke; the
+  connections it crosses become one tie. **Tie connections**, shown in the toolbar while
+  connections are selected, ties them (or adds them to the one tie already holding some).
+- **Move:** drag the tie, or focus it and use the arrow keys (Alt for 1px). Arranging nodes or
+  moving a whole bundle moves its tie with it.
+- **Remove:** the tie's remove control, Delete on a focused tie, or **Untie connections** (shown
+  while a selected connection is tied).
+- **Inspect:** hovering, focusing or selecting a tied connection reveals its whole route with
+  "From"/"To" labels. The edge inspector lists both typed endpoints (**From**/**To**, as
+  `Node · Port: Type`) and its **Wire tie**.
+
+Deleting a connection or node drops it from its tie, and an empty tie disappears; a stale member
+in an imported file is a warning that normalization removes. Ties are saved, versioned, exported
+and imported with the document. Iteration body views do not offer ties yet, because a body keeps
+no document-level layout. Headless hosts use `changeWorkflowEditorWireTies`,
+`createWorkflowEditorWireTieOperation` and `followWorkflowEditorWireTiesToNodes`; custom toolbars
+read `controller.wireTies`.
+
 ### Visible node information
 
 The node face shows only what changes the next action: the label, an authored eyebrow or package

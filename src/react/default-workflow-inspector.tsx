@@ -37,6 +37,7 @@ import {
   type WorkflowEditorNode,
 } from "../core";
 import type { WorkflowWorkbenchInspectorContext } from "./workbench-types";
+import { getWorkflowEditorWireTieForEdge } from "./workbench-wire-ties";
 import {
   InspectorPanel,
   InspectorPanelSection,
@@ -629,11 +630,14 @@ export function DefaultWorkflowInspector<
 
   if (context.selectedEdge) {
     const edge = context.selectedEdge;
+    // The full typed route of the Connection, also when a wire tie bundles it (#168).
+    const route = describeWorkflowEdgeRoute(context.document, edge);
+    const tie = getWorkflowEditorWireTieForEdge(context.document, edge.id);
 
     return (
       <div className="grid">
         <InspectorPanel
-          key={edge.id}
+          key={`${edge.id}:${tie?.id ?? ""}:${tie?.edgeIds.length ?? 0}`}
           title="Workflow edge"
           className={embeddedInspectorClassName}
           description={`${edge.sourceNodeId} -> ${edge.targetNodeId}`}
@@ -643,11 +647,25 @@ export function DefaultWorkflowInspector<
             status: edge.status ?? "idle",
             source: edge.sourcePortId,
             target: edge.targetPortId,
+            from: route.from,
+            to: route.to,
+            ...(tie
+              ? {
+                  wireTie: `${tie.id} · ${tie.edgeIds.length} ${
+                    tie.edgeIds.length === 1 ? "connection" : "connections"
+                  } (layout only)`,
+                }
+              : {}),
           }}
           fields={[
             { id: "id", label: "ID", type: "text", readOnly: true },
             { id: "source", label: "Source port", type: "text", readOnly: true },
             { id: "target", label: "Target port", type: "text", readOnly: true },
+            { id: "from", label: "From", type: "text", readOnly: true },
+            { id: "to", label: "To", type: "text", readOnly: true },
+            ...(tie
+              ? [{ id: "wireTie", label: "Wire tie", type: "text" as const, readOnly: true }]
+              : []),
             { id: "status", label: "Status", type: "text" },
           ]}
           onApply={(values) => {
@@ -907,4 +925,21 @@ function WorkflowReferenceInterfaceSummary({
       )}
     </section>
   );
+}
+
+/** "Node · Port: Type" for both ends of a Connection: its directed, typed route. */
+function describeWorkflowEdgeRoute(
+  document: WorkflowEditorDocument<unknown, unknown>,
+  edge: { sourceNodeId: string; sourcePortId: string; targetNodeId: string; targetPortId: string },
+) {
+  const describe = (nodeId: string, portId: string, direction: "inputs" | "outputs") => {
+    const node = document.nodes.find((candidate) => candidate.id === nodeId);
+    const port = node?.[direction]?.find((candidate) => candidate.id === portId);
+    const type = port?.type ? workflowEditorPortTypeSource(port.type) : undefined;
+    return `${node?.label || nodeId} · ${port?.label || portId}${type ? `: ${type}` : ""}`;
+  };
+  return {
+    from: describe(edge.sourceNodeId, edge.sourcePortId, "outputs"),
+    to: describe(edge.targetNodeId, edge.targetPortId, "inputs"),
+  };
 }
