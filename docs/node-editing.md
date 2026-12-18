@@ -222,9 +222,10 @@ compiled workflow are the same with or without notes. graph-editor's `GraphCanva
 and owns their gestures (graph-editor#218); Workflow Editor persists `document.annotations` and
 turns each completed edit into one `graph.annotation` operation, so it is one undo step.
 
-- **Add:** **Add note** on the canvas toolbar, or Shift+N with focus in the workbench. The note is
-  placed beside the selected node or group and attached to it, else in the middle of the view, and
-  its text editor opens. Ctrl+Enter (Cmd+Enter) or leaving the editor saves; Escape discards.
+- **Add:** **Add note** on the canvas toolbar (in its **More actions** menu when the toolbar is
+  narrow), or Shift+N with focus in the workbench. The note is placed beside the selected node or
+  group and attached to it, else in the middle of the view, and its text editor opens. Ctrl+Enter
+  (Cmd+Enter) or leaving the editor saves; Escape discards.
 - **Edit:** double-click the note, or focus it and press Enter or F2.
 - **Move and resize:** drag the note or its corner, or focus it and use the arrow keys (Shift to
   resize). A note attached to a node moves with that node; a note on a group moves when the whole

@@ -195,10 +195,6 @@ test.describe("nested workflow navigation", () => {
     expect(await page.getByTestId("library-json").textContent()).toBe(before);
 
     // A missing reference stays listed, disabled with its state, and the inspector explains it.
-    // Clear the returned selection first: with a selected node's name and the notes control the
-    // canvas toolbar wraps in this narrow fixture, and the minimap then covers Legacy step's menu.
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("selected-node-id")).not.toHaveText('"normalize"');
     const missing = await chooseFromNodeMenu(page, "Legacy step", /Open workflow/);
     await expect(missing).toContainText("Missing document");
     await expect(missing).toBeDisabled();

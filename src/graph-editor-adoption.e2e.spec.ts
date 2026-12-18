@@ -81,6 +81,20 @@ async function openPipeline(page: Page, flag: string) {
   await expect(node(page, "normalize")).toBeVisible();
 }
 
+/**
+ * Runs a GraphCanvas toolbar action: its button when the toolbar row has room, else the item in
+ * the toolbar's More actions menu (graph-editor #224), as on a phone.
+ */
+async function canvasAction(page: Page, name: string, testInfo: TestInfo) {
+  const button = page.getByRole("button", { name, exact: true }).filter({ visible: true });
+  if ((await button.count()) > 0) {
+    await press(button.first(), testInfo);
+    return;
+  }
+  await press(page.getByRole("button", { name: "More actions", exact: true }), testInfo);
+  await press(page.getByRole("menuitem", { name, exact: true }), testInfo);
+}
+
 async function openActions(page: Page, testInfo: TestInfo) {
   if (!testInfo.project.use.isMobile) return;
   const layout = page.locator('[data-slot="workbench-layout"]');
@@ -150,8 +164,9 @@ test("adds, edits, finds, undoes and reopens a canvas note", async ({ page }, te
   await openPipeline(page, "adoption-notes");
   await selectNode(page, "sales-source", false);
 
-  // GraphCanvas's own Add note: beside the selected node, attached to it, editor open.
-  await press(page.getByRole("button", { name: "Add note", exact: true }), testInfo);
+  // GraphCanvas's own Add note (in its More actions menu on a narrow toolbar): beside the
+  // selected node, attached to it, editor open.
+  await canvasAction(page, "Add note", testInfo);
   const editor = page.getByRole("textbox", { name: "Note text", exact: true });
   await expect(editor).toBeFocused();
   await editor.fill("Check currency rounding\nbefore the monthly export");
@@ -169,7 +184,7 @@ test("adds, edits, finds, undoes and reopens a canvas note", async ({ page }, te
   const [note] = (await readDocument(page)).annotations!;
 
   // Find searches note text.
-  await press(page.getByRole("button", { name: "Find node", exact: true }).first(), testInfo);
+  await canvasAction(page, "Find node", testInfo);
   await page.getByPlaceholder("Find node").fill("monthly export");
   await expect(
     page.locator(
