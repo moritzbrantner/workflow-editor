@@ -727,7 +727,8 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Minimize Group 1 group" }));
+    // GraphCanvas's own frame toggle (graph-editor #162): one card, members not drawn.
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Group 1" }));
 
     await waitFor(() => {
       expect(readStatefulDocument().groups?.[0]).toMatchObject({
@@ -738,11 +739,17 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
 
     expect(
       globalThis.document.querySelector(
-        "[data-slot='workflow-builder-node'][data-node-id='input'][data-hidden='true']",
+        "[data-slot='workflow-builder-group'][data-group-id='group-1'][data-collapsed='true']",
       ),
     ).not.toBeNull();
+    expect(
+      globalThis.document.querySelector(
+        "[data-slot='workflow-builder-node'][data-node-id='input']",
+      ),
+    ).toBeNull();
+    expect(globalThis.document.querySelector("[data-slot='workflow-group']")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Expand Group 1 group" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand Group 1" }));
 
     await waitFor(() => {
       expect(readStatefulDocument().groups?.[0]?.minimized).toBeUndefined();

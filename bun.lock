@@ -6,7 +6,7 @@
       "name": "@moritzbrantner/workflow-editor",
       "dependencies": {
         "@moenarch/editor-core": "github:moritzbrantner/editor-core#d2c68a2366d1d98b417dbc17ce6f58c9317ef8d0",
-        "@moritzbrantner/graph-editor": "github:moritzbrantner/graph-editor#3ca1103ee8418ebfad64581da346e4663e74c39a",
+        "@moritzbrantner/graph-editor": "github:moritzbrantner/graph-editor#16bcfb89dde0c8781d5c66c85beac653b24f04ba",
         "@moritzbrantner/ui": "github:moritzbrantner/ui#5647bf64a4b113ab78090ba92ef6f0b0b7b0d5ec",
         "lucide-react": "^1.17.0",
         "typescript": "6.0.3",
@@ -220,7 +220,7 @@
 
     "@moenarch/editor-core": ["@moenarch/editor-core@github:moritzbrantner/editor-core#d2c68a2", { "peerDependencies": { "react": "^19.0.0" }, "optionalPeers": ["react"] }, "moritzbrantner-editor-core-d2c68a2", "sha512-IbqxVtG85oFQlirOzNvf9YGF8BM5fMx4NqsLIlfQg9ywyR0fvFagE1AQgLApK89c791BT5gk8AMAxkIkh5HvRg=="],
 
-    "@moritzbrantner/graph-editor": ["@moritzbrantner/graph-editor@github:moritzbrantner/graph-editor#3ca1103", { "dependencies": { "@dagrejs/dagre": "^3.0.0", "@moenarch/editor-core": "github:moritzbrantner/editor-core#d2c68a2366d1d98b417dbc17ce6f58c9317ef8d0", "@moritzbrantner/ui": "github:moritzbrantner/ui#5647bf64a4b113ab78090ba92ef6f0b0b7b0d5ec", "lucide-react": "^1.21.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" } }, "moritzbrantner-graph-editor-3ca1103", "sha512-OsGkdE8AFRuXqMt2qqwPhFsGw+VVakAw8fEg8/IcvP2y9KyGcxWGFtH3JnNVFtju9ZBdmBIIGZhm/cT+nu5T8w=="],
+    "@moritzbrantner/graph-editor": ["@moritzbrantner/graph-editor@github:moritzbrantner/graph-editor#16bcfb8", { "dependencies": { "@dagrejs/dagre": "^3.0.0", "@moenarch/editor-core": "github:moritzbrantner/editor-core#d2c68a2366d1d98b417dbc17ce6f58c9317ef8d0", "@moritzbrantner/ui": "github:moritzbrantner/ui#5647bf64a4b113ab78090ba92ef6f0b0b7b0d5ec", "lucide-react": "^1.21.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" } }, "moritzbrantner-graph-editor-16bcfb8", "sha512-Pxuj2kpcjiQb+t+RtHIi4YvDboIy3S33oYOco/hpxYk0mfOgHH3Kg39P+9hI9X6y6azNgCTMZzBp3aI7PGJjdA=="],
 
     "@moritzbrantner/input-bindings": ["@moritzbrantner/input-bindings@github:moritzbrantner/input-bindings#8f7c54b", {}, "moritzbrantner-input-bindings-8f7c54b", "sha512-lLaYvDC02lsQWWXoHqFWVDduHNQji+Y+P16RTgydh/f90g3rdn/cTv/zXCocKA51bzLm2ucmC3f5zfw8vAGNdA=="],
 

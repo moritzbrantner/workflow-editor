@@ -33,7 +33,20 @@ Use `integer: true` for counts. Each row accepts one field. The template registr
 
 Use the chevron beside the title to collapse or expand a node. A side with one socket keeps its direct connection target. A number on the edge shows how many sockets are available on that side. Hover, tap or press Enter on the number to open the list. Drag a wire over the number and release on a named socket, or choose the socket with the keyboard. Escape dismisses the list. Each connection still stores its individual port ID.
 
-Shift-click another node title to extend a selection. Use Ctrl+G (Cmd+G on macOS) to group the selection. Collapse and expand the group from its header. Add Shift to the grouping shortcut to ungroup.
+Shift-click another node title to extend a selection. Use Ctrl+G (Cmd+G on macOS) to group the selection. Add Shift to the grouping shortcut to ungroup.
+
+### Groups, find and zoom levels
+
+graph-editor's `GraphCanvas` draws every group (graph-editor#162). The workflow stores the collapse state in `group.minimized` and draws no frame of its own.
+
+- **Collapse and expand** with the chevron on the frame or the card, Ctrl+↑ / Ctrl+↓ (Cmd on macOS) for the selected groups, or the group inspector. A collapsed group is one card at the frame's top-left corner. The card shows the title, the member count and one row per boundary port. Members and internal connections are not drawn. Each crossing connection keeps its identity and ends on its row. Each change is one undo step. Expanding removes the flag, so the saved document matches one that was never collapsed. Nodes, connections, ports, validation and the compiled workflow are the same either way.
+- **Move** a group by dragging its frame or card. All members move by one offset, as one undo step.
+- **Rename, Ungroup and Delete contents** are in the group menu (**…**) beside the frame's or card's top-right corner. `GraphCanvas` has no seam for group actions yet, so this menu and its rename field are the only local group controls (`src/react/group-actions.tsx`). They are positioned from graph-editor's group projection and follow pan and zoom. graph-editor#221 tracks the seam that will replace them.
+- **Find** (Ctrl+F / Cmd+F on the focused canvas, or **Find node** on the canvas toolbar) searches the nodes already in the workflow by label, id, category and group. Choosing a node inside a collapsed group expands that group (one undo step), selects the node and brings it into view. **Trace upstream** and **Trace downstream** highlight the selected nodes' dependency paths. Neither edits the document. Hosts reach the same behaviour through `controller.graph.actions.findNode`, `traceSelection`, `revealNodes`, `collapseSelection`, `expandSelection` and `setGroupsCollapsed`.
+- **Align and distribute** (graph-editor#217) are on `controller.graph.actions.alignSelection(mode)` and the eight `align-*` / `distribute-*` commands. They measure the workflow's node geometry and treat a selected group as one item. The workflow toolbar menu follows in #306.
+- **Zoom levels** (`workflowEditorSemanticZoom` in `src/react/workbench-graph-view.ts`): from 65% a node shows everything, including its inline fields; from 60% it shows its header and typed ports (labels, type text and colours); below that, down to the 50% minimum, it shows only its label. Workflows are edited inline and the reference workflows open at 70%, so full detail reaches lower than graph-editor's 75% default. With the 0.03 hysteresis, the toolbar's 70%, 60% and 50% steps each show one level. Geometry never changes between levels. The toolbar's zoom buttons and **Fit view**, and the controller's `view.setZoom` and `actions.fitView`, all run the canvas's own zoom and fit (`viewportControlRef`, graph-editor#206). Fit view fits nodes, group frames or cards, and wire ties into the visible canvas.
+
+Every one of these actions starts from the latest document and selection of its event. When the canvas reports a collapse, a selection and a viewport change together, as find does, all three land (graph-editor#208). Known limit: `WorkflowEditor` records a viewport change as an undo step (#305), so after find the first Undo restores the view and the second collapses the group again.
 
 ### Adding nodes at the cursor
 
@@ -304,5 +317,5 @@ changed in that event (`getLatestDocument`, and `commitDocument` with an updater
 later change never writes back what an earlier one removed. A handler for such a change derives it
 from the latest document, not from the rendered one.
 
-Group frames (`src/react/group-overlays.tsx`) still drag from their own header, because
-`GraphCanvas` draws no group frame yet (graph-editor#162).
+Group frames, collapse cards, group drag and member hiding are `GraphCanvas`'s (#298). Workflow Editor
+adds only the group menu described in [Groups, find and zoom levels](#groups-find-and-zoom-levels).
