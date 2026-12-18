@@ -294,5 +294,15 @@ The adapter turns each single-stroke `WheelStroke` or primary `MouseButtonStroke
 rule for its exact modifiers, so an unbound modifier combination does nothing; check conflicts
 with input-bindings first. Touch and keyboard input are not remapped.
 
+Deleting is a workflow command, not a gesture (#302). The workbench's delete command owns Delete
+and Backspace on the canvas: the canvas wrapper claims them before `GraphCanvas`, as graph-editor's
+`GraphWorkbench` does over its own canvas. They remove the selection once and record one undo step,
+the same as the toolbar and mobile **Delete**. `GraphCanvas` can still report one action as several
+changes, as its own toolbar's **Delete selected** does with `onNodesChange` and then
+`onEdgesChange`. The workbench runtime builds each change on the document and history already
+changed in that event (`getLatestDocument`, and `commitDocument` with an updater function), so a
+later change never writes back what an earlier one removed. A handler for such a change derives it
+from the latest document, not from the rendered one.
+
 Group frames (`src/react/group-overlays.tsx`) still drag from their own header, because
 `GraphCanvas` draws no group frame yet (graph-editor#162).

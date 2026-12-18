@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   applyGraphEditorOperation,
   createGraphEditorRuntime,
@@ -173,10 +173,23 @@ export function useWorkflowWorkbenchRuntime<
   const lastEmittedDocumentRef = useRef<WorkflowEditorDocument<TNodeData, TEdgeData> | null>(null);
   const latestSelectionRef = useRef<WorkflowEditorSelectionState>(selection);
   const documentContext = useMemo(() => createWorkflowEditorDocumentContext(document), [document]);
+  // Changes made earlier in the same event and not rendered yet (#302). One event can report
+  // several changes, such as GraphCanvas removing a node through onNodesChange and then its
+  // connections through onEdgesChange. Each builds on the previous one instead of the rendered
+  // document and runtime history, so none writes back stale state or drops an earlier entry.
+  const pendingEventRef = useRef<{
+    document: WorkflowEditorDocument<TNodeData, TEdgeData>;
+    runtime: GraphEditorRuntimeState<TNodeData, TEdgeData, WorkflowEditorPortType>;
+  } | null>(null);
+  useLayoutEffect(() => {
+    pendingEventRef.current = null;
+  });
+  /** The document with the changes this event has made so far. */
+  const getLatestDocument = () => pendingEventRef.current?.document ?? document;
 
   const emitGraphRuntimeSelection = (
     nextSelection: WorkflowEditorSelectionState,
-    selectionDocument: WorkflowEditorDocument<TNodeData, TEdgeData> = document,
+    selectionDocument: WorkflowEditorDocument<TNodeData, TEdgeData> = getLatestDocument(),
     options: { syncRuntime?: boolean } = {},
   ) => {
     const normalizedSelection = normalizeWorkflowEditorSelection(selectionDocument, nextSelection);
@@ -186,6 +199,10 @@ export function useWorkflowWorkbenchRuntime<
       setInternalSelection(normalizedSelection);
     }
 
+    const pending = pendingEventRef.current;
+    if (pending && options.syncRuntime !== false) {
+      pending.runtime = setGraphEditorRuntimeSelection(pending.runtime, normalizedSelection);
+    }
     if (options.syncRuntime !== false) {
       setGraphRuntime((current) =>
         areWorkflowWorkbenchSelectionsEqual(current.selection, normalizedSelection)
@@ -208,15 +225,18 @@ export function useWorkflowWorkbenchRuntime<
     operation: GraphEditorOperation<TNodeData, TEdgeData, WorkflowEditorPortType>,
     options?: { merge?: boolean; emitDocument?: boolean; emitSelection?: boolean },
   ) => {
-    const nextRuntime = applyGraphEditorOperation(graphRuntime, operation, {
+    const pending = pendingEventRef.current;
+    const baseDocument = pending?.document ?? document;
+    const nextRuntime = applyGraphEditorOperation(pending?.runtime ?? graphRuntime, operation, {
       merge: options?.merge,
     });
     setGraphRuntime(nextRuntime);
 
     const nextDocument = nextRuntime.document as WorkflowEditorDocument<TNodeData, TEdgeData>;
+    pendingEventRef.current = { document: nextDocument, runtime: nextRuntime };
     if (
       options?.emitDocument !== false &&
-      !areWorkflowWorkbenchDocumentsEqual(nextDocument, document)
+      !areWorkflowWorkbenchDocumentsEqual(nextDocument, baseDocument)
     ) {
       emitGraphRuntimeDocument(nextDocument);
     }
@@ -226,13 +246,21 @@ export function useWorkflowWorkbenchRuntime<
     }
   };
 
+  /**
+   * Commits a document, or an update of the latest one. Pass a function whenever the change can
+   * follow another change in the same event (#302), so it never writes back what that change removed.
+   */
   const commitDocument = (
-    nextDocument: WorkflowEditorDocument<TNodeData, TEdgeData>,
+    next:
+      | WorkflowEditorDocument<TNodeData, TEdgeData>
+      | ((
+          latest: WorkflowEditorDocument<TNodeData, TEdgeData>,
+        ) => WorkflowEditorDocument<TNodeData, TEdgeData>),
     options: { selectionAfter?: WorkflowEditorSelectionState | null; history?: boolean } = {},
   ) => {
     dispatchGraphOperation(
       createWorkflowWorkbenchDocumentOperation(
-        nextDocument,
+        typeof next === "function" ? next(getLatestDocument()) : next,
         options.selectionAfter,
         options.history ?? true,
       ),
@@ -262,7 +290,7 @@ export function useWorkflowWorkbenchRuntime<
 
   const emitSelectionState = (
     nextSelection: WorkflowEditorSelectionState,
-    selectionDocument: WorkflowEditorDocument<TNodeData, TEdgeData> = document,
+    selectionDocument: WorkflowEditorDocument<TNodeData, TEdgeData> = getLatestDocument(),
   ) => {
     emitGraphRuntimeSelection(nextSelection, selectionDocument);
   };
@@ -287,6 +315,7 @@ export function useWorkflowWorkbenchRuntime<
     emitGraphRuntimeSelection,
     emitSelectionState,
     externalSelectionProvided,
+    getLatestDocument,
     graphRuntime,
     latestSelectionRef,
     selection,
