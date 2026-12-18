@@ -29,10 +29,23 @@ export {
 import {
   useWorkflowEditorDocumentTabs,
   WorkflowEditorDocumentTabs,
-  workflowEditorIterationBodyPath,
   type WorkflowEditorDocumentTab,
   type WorkflowEditorDocumentTabActions,
 } from "./editor/document-tabs";
+import {
+  describeWorkflowEditorDocumentPath,
+  useWorkflowEditorDocumentNavigation,
+  useWorkflowEditorEmbeddedView,
+  useWorkflowEditorLevelDocument,
+  type WorkflowEditorDocumentPathCrumb,
+  type WorkflowEditorDocumentPathItem,
+} from "./editor/document-navigation";
+
+export { WorkflowEditorDocumentBreadcrumbs } from "./editor/document-breadcrumbs";
+export {
+  describeWorkflowEditorDocumentPath,
+  type WorkflowEditorDocumentPathCrumb,
+} from "./editor/document-navigation";
 import {
   useWorkflowEditorVersionComparison,
   WorkflowEditorCompareVersionsButton,
@@ -126,8 +139,6 @@ import {
 import {
   defaultWorkflowEditorNodeTemplates,
   createWorkflowEditorNodeTemplateRegistry,
-  findWorkflowEditorIterationBodyNode,
-  getWorkflowEditorIterationBodyDocument,
   isWorkflowEditorIterationNode,
   normalizeWorkflowEditorSelection,
   repairWorkflowEditorDocument,
@@ -164,14 +175,7 @@ export {
   WorkflowEditorVersionControls,
 } from "./editor/chrome";
 
-export type WorkflowEditorDocumentPathItem = {
-  documentId: string;
-  /**
-   * Set on an iteration body view (#94): the iteration node, in the view before this item, whose
-   * body is shown. The body is stored inside the `documentId` document.
-   */
-  nodeId?: string;
-};
+export type { WorkflowEditorDocumentPathItem } from "./editor/document-navigation";
 
 /** A stored library that could not be loaded; it stays untouched until the user decides. */
 export type WorkflowEditorStorageRecovery = Exclude<
@@ -275,6 +279,8 @@ export type WorkflowEditorController<
     documentId: string;
     entry: WorkflowEditorLibraryEntry<TNodeData, TEdgeData> | null;
   }>;
+  /** The hierarchy trail of `documentPath` (#257): names, opening instances and ownership. */
+  documentPathCrumbs: WorkflowEditorDocumentPathCrumb[];
   documentReferenceOptions?: WorkflowEditorDocumentReferenceOption[];
   history: WorkflowEditorHistoryState<TNodeData, TEdgeData>;
   /** Warnings the active document keeps under the library `import` validation policy. */
@@ -327,6 +333,11 @@ export type WorkflowEditorController<
       saveVersion: () => void;
       selectDocument: (documentId: string) => void;
       selectDocumentPathItem: (index: number) => void;
+      /**
+       * Opens the nested level `node` leads to (#257): a workflow reference's document, an
+       * iteration body or a composition (read-only). Returning restores this level's selection.
+       */
+      openNestedLevel: (node: WorkflowEditorNode<TNodeData>) => void;
       setNameDraft: (value: string) => void;
       setSelectedVersionId: (versionId: string) => void;
       setSelection: (selection: WorkflowEditorSelectionState) => void;
@@ -863,21 +874,22 @@ export function WorkflowEditor<
         : {}),
     };
   }, [triggerActivation, activeEntryId]);
-  // An iteration body view (#94) edits the body stored inside the active document.
-  const iterationBodyPath = workflowEditorIterationBodyPath(documentPath);
-  const iterationBodyKey = iterationBodyPath.join("/");
-  const iterationBodyNode = iterationBodyPath.length
-    ? findWorkflowEditorIterationBodyNode(rootDocument, iterationBodyPath)
-    : undefined;
-  const activeDocument = useMemo(
-    () =>
-      (iterationBodyKey
-        ? getWorkflowEditorIterationBodyDocument(rootDocument, iterationBodyKey.split("/"))
-        : undefined) ?? rootDocument,
-    [rootDocument, iterationBodyKey],
-  );
+  // A nested level (#94, #257) shows an iteration body or a composition stored in the document.
+  const {
+    embeddedPath: iterationBodyPath,
+    view: embeddedView,
+    activeDocument,
+  } = useWorkflowEditorEmbeddedView({
+    rootDocument,
+    documentPath,
+    nodeTemplates: nodeTemplates as unknown as readonly WorkflowEditorNodeTemplate<unknown>[],
+    setDocumentPath,
+  });
+  // Only iteration bodies are edited in place; a composition, or anything inside one, is
+  // read-only, because its boundaries define the composed node's ports.
+  const viewReadOnly = readOnly || (embeddedView ? !embeddedView.editable : false);
   const toRootDocument = (document: WorkflowEditorDocument<TNodeData, TEdgeData>) =>
-    iterationBodyNode
+    embeddedView?.editable
       ? setWorkflowEditorIterationBodyDocument(rootDocument, iterationBodyPath, document)
       : document;
   const history =
@@ -996,7 +1008,10 @@ export function WorkflowEditor<
   useEffect(() => {
     setNameDraft(activeEntry?.name ?? "Untitled Workflow");
     setSelectedVersionId(activeEntry?.versions[0]?.id ?? "");
-    setSelection(emptyWorkflowEditorSelection);
+    // Returning to a level restores the selection it was left with (#257).
+    setSelection(navigation.arrivalSelection() ?? emptyWorkflowEditorSelection);
+    // navigation is recreated every render; the active entry decides when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeEntry?.id]);
 
   useEffect(() => {
@@ -1029,11 +1044,62 @@ export function WorkflowEditor<
     documentId: item.documentId,
     entry: library.documents.find((candidate) => candidate.id === item.documentId) ?? null,
   }));
+  const documentPathCrumbs = describeWorkflowEditorDocumentPath(library, documentPath, {
+    nodeTemplates: nodeTemplates as unknown as readonly WorkflowEditorNodeTemplate<unknown>[],
+    readOnly,
+  });
 
   const updateLibrary = (nextLibrary: WorkflowEditorLibrary<TNodeData, TEdgeData>) => {
     setSaveState("dirty");
     setLibrary(nextLibrary);
   };
+  /** Makes `path` the current level with `nextSelection`; the one entry point of navigation. */
+  const activatePath = (
+    path: WorkflowEditorDocumentPathItem[],
+    nextSelection: WorkflowEditorSelectionState,
+    sourceLibrary: WorkflowEditorLibrary<TNodeData, TEdgeData> = library,
+  ) => {
+    const entry = workflowEditorEntryForPath(sourceLibrary, path);
+    if (!entry) {
+      return;
+    }
+    setSelection(nextSelection);
+    setDocumentPath(path);
+    setHistoryByDocumentId((current) => ({
+      ...current,
+      [entry.id]: current[entry.id] ?? createWorkflowEditorHistory(entry.document),
+    }));
+    if (sourceLibrary !== library || library.activeDocumentId !== entry.id) {
+      updateLibrary({ ...sourceLibrary, activeDocumentId: entry.id });
+    }
+  };
+  const navigation = useWorkflowEditorDocumentNavigation<
+    WorkflowEditorLibrary<TNodeData, TEdgeData>
+  >({
+    documentPath,
+    selection: normalizedSelection,
+    activate: activatePath,
+  });
+  const viewDocument = useWorkflowEditorLevelDocument(
+    navigation,
+    activeDocument,
+    !!embeddedView || readOnly,
+  );
+  // A crumb or menu item that opened another level is gone afterwards; keyboard focus continues
+  // on the canvas instead of falling back to the page (#257).
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const previousNavigationKeyRef = useRef(navigation.key);
+  useEffect(() => {
+    if (previousNavigationKeyRef.current === navigation.key) return;
+    previousNavigationKeyRef.current = navigation.key;
+    const section = sectionRef.current;
+    const active = section?.ownerDocument.activeElement;
+    if (section && (!active || active === section.ownerDocument.body)) {
+      section
+        .querySelector<HTMLElement>("[data-slot='workflow-builder-surface']")
+        ?.focus({ preventScroll: true });
+    }
+  }, [navigation.key]);
   const bundleTransfer = useWorkflowEditorBundleTransfer({
     library,
     activeEntry,
@@ -1110,12 +1176,13 @@ export function WorkflowEditor<
     document: WorkflowEditorDocument<TNodeData, TEdgeData>,
     options: { root?: boolean } = {},
   ) => {
-    if (!activeEntry || readOnly) {
+    // A read-only composition view never writes back into its document (#257).
+    if (!activeEntry || readOnly || (viewReadOnly && !options.root)) {
       return;
     }
 
     const nextRoot = options.root ? document : toRootDocument(document);
-    const nextView = iterationBodyNode && !options.root ? document : nextRoot;
+    const nextView = embeddedView && !options.root ? document : nextRoot;
     const nextHistory = commitWorkflowEditorHistory(history, nextRoot, {
       selectionBefore: normalizedSelection,
       selectionAfter: historySelection.selectionAfterEdit(
@@ -1318,6 +1385,7 @@ export function WorkflowEditor<
     }
   };
 
+  // Every nested level opens through `navigation` (#257), which remembers the level it leaves.
   const openWorkflowReference = (node: WorkflowEditorNode<TNodeData>) => {
     if (!enableNestedWorkflows || !canOpenNestedWorkflow) {
       return;
@@ -1328,18 +1396,11 @@ export function WorkflowEditor<
       return;
     }
 
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath([...documentPath, { documentId: targetEntry.id }]);
-    setHistoryByDocumentId((current) => ({
-      ...current,
-      [targetEntry.id]:
-        current[targetEntry.id] ?? createWorkflowEditorHistory(targetEntry.document),
-    }));
-    updateLibrary({ ...library, activeDocumentId: targetEntry.id });
+    navigation.open({ documentId: targetEntry.id, referenceNodeId: node.id }, node.id);
   };
 
   const createWorkflowReference = (node: WorkflowEditorNode<TNodeData>) => {
-    if (!activeEntry || readOnly || !enableNestedWorkflows || !canOpenNestedWorkflow) {
+    if (!activeEntry || viewReadOnly || !enableNestedWorkflows || !canOpenNestedWorkflow) {
       return;
     }
 
@@ -1365,23 +1426,29 @@ export function WorkflowEditor<
       { activate: true },
     );
 
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath([...documentPath, { documentId: childEntry.id }]);
-    setHistoryByDocumentId((current) => ({
-      ...current,
-      [activeEntry.id]: nextParentHistory,
-      [childEntry.id]: createWorkflowEditorHistory(childEntry.document),
-    }));
-    updateLibrary(nextLibrary);
+    setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextParentHistory }));
+    navigation.open({ documentId: childEntry.id, referenceNodeId: node.id }, node.id, nextLibrary);
   };
 
-  const openIterationBody = (node: WorkflowEditorNode<TNodeData>) => {
-    if (!activeEntry || !isWorkflowEditorIterationNode(node)) {
+  /** Opens an iteration body (#94) or a composition (#257, read-only) in its own view. */
+  const openEmbeddedView = (node: WorkflowEditorNode<TNodeData>) => {
+    if (!activeEntry || (!node.composition && !isWorkflowEditorIterationNode(node))) {
       return;
     }
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath([...documentPath, { documentId: activeEntry.id, nodeId: node.id }]);
+    navigation.open({ documentId: activeEntry.id, nodeId: node.id }, node.id);
   };
+  const openNestedLevel = (node: WorkflowEditorNode<TNodeData>) => {
+    if (!isWorkflowEditorIterationNode(node) && node.workflowRef?.documentId) {
+      openWorkflowReference(node);
+    } else {
+      openEmbeddedView(node);
+    }
+  };
+  const workflowReferenceUnavailableReason =
+    enableNestedWorkflows && !canOpenNestedWorkflow
+      ? `Nested workflows open at most ${Math.max(1, maxNestedWorkflowDepth)} levels deep. Return to a parent level to open this reference.`
+      : undefined;
+  const iterationBodyNode = embeddedView?.kind === "iteration-body" ? embeddedView.node : undefined;
   const iterationBody = iterationBodyNode
     ? {
         node: iterationBodyNode as WorkflowEditorNode<Record<string, unknown>>,
@@ -1391,7 +1458,7 @@ export function WorkflowEditor<
             ? { typeDeclarations: rootDocument.typeDeclarations }
             : {}),
         }),
-        ...(readOnly
+        ...(viewReadOnly
           ? {}
           : {
               onBoundariesChange: (boundaries: Partial<WorkflowEditorIterationBoundaries>) =>
@@ -1405,48 +1472,15 @@ export function WorkflowEditor<
             }),
       }
     : undefined;
-  // A body whose iteration node was removed (for example by undo) falls back to its document.
-  useEffect(() => {
-    if (iterationBodyKey && !iterationBodyNode) {
-      setDocumentPath((current) => {
-        const next = [...current];
-        while (next.length > 1 && next.at(-1)?.nodeId) next.pop();
-        return next;
-      });
-    }
-  }, [iterationBodyKey, iterationBodyNode]);
 
-  const activateDocumentPath = (path: WorkflowEditorDocumentPathItem[]) => {
-    const entry = workflowEditorEntryForPath(library, path);
-    if (!entry) {
-      return;
-    }
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath(path);
-    setHistoryByDocumentId((current) => ({
-      ...current,
-      [entry.id]: current[entry.id] ?? createWorkflowEditorHistory(entry.document),
-    }));
-    updateLibrary({ ...library, activeDocumentId: entry.id });
-  };
   const documentTabs = useWorkflowEditorDocumentTabs({
     library,
     documentPath,
-    activatePath: activateDocumentPath,
+    activatePath: navigation.goTo,
     updateLibrary: (nextLibrary) => setLibrary(nextLibrary),
   });
 
-  const selectDocumentPathItem = (index: number) => {
-    const nextPath = documentPath.slice(0, index + 1);
-    const nextEntry = workflowEditorEntryForPath(library, nextPath);
-    if (!nextEntry) {
-      return;
-    }
-
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath(nextPath);
-    updateLibrary({ ...library, activeDocumentId: nextEntry.id });
-  };
+  const selectDocumentPathItem = navigation.goToIndex;
 
   const importDocumentFromFile = async (file: File) => {
     if (readOnly) {
@@ -1478,20 +1512,24 @@ export function WorkflowEditor<
   };
 
   const workbenchController = useWorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>({
-    document: activeDocument,
+    document: viewDocument,
     selectedNodeId,
     selectedEdgeId,
     selectedNodeIds: normalizedSelection.nodeIds,
     selectedEdgeIds: normalizedSelection.edgeIds,
     selectedGroupIds: normalizedSelection.groupIds,
-    readOnly,
+    readOnly: viewReadOnly,
     nodeTemplates,
     typeDefinitions,
     portTypeColors: resolvedSettings.editor.portTypeColors,
     documentReferences: documentReferenceOptions,
     onOpenWorkflowReference: canOpenNestedWorkflow ? openWorkflowReference : undefined,
     onCreateWorkflowReference: canOpenNestedWorkflow ? createWorkflowReference : undefined,
-    onOpenIterationBody: openIterationBody,
+    onOpenIterationBody: openEmbeddedView,
+    onOpenComposition: openEmbeddedView,
+    ...(documentPath.length > 1 ? { onOpenParent: navigation.openParent } : {}),
+    onViewportChange: navigation.rememberViewport,
+    ...(workflowReferenceUnavailableReason ? { workflowReferenceUnavailableReason } : {}),
     ...(iterationBody ? { iterationBody } : {}),
     onDocumentChange: updateDocument,
     onSelectionChange,
@@ -1528,6 +1566,7 @@ export function WorkflowEditor<
     catalog: catalogController,
     documentPath,
     documentPathEntries,
+    documentPathCrumbs,
     documentReferenceOptions,
     documentProblems,
     history,
@@ -1572,6 +1611,7 @@ export function WorkflowEditor<
       saveVersion,
       selectDocument,
       selectDocumentPathItem,
+      openNestedLevel,
       setNameDraft,
       setSelectedVersionId,
       setSelection: historySelection.setSelection,
@@ -1589,6 +1629,7 @@ export function WorkflowEditor<
 
   return (
     <section
+      ref={sectionRef}
       className={cn(layout === "unstyled" ? "min-w-0" : "grid gap-3", className)}
       data-testid="workflow-editor"
     >
@@ -2026,7 +2067,9 @@ export function WorkflowEditor<
               disabled={!item.entry || index === documentPathEntries.length - 1}
               onClick={() => selectDocumentPathItem(index)}
             >
-              {item.entry?.name ?? `Missing: ${item.documentId}`}
+              {documentPathCrumbs[index]?.label ??
+                item.entry?.name ??
+                `Missing: ${item.documentId}`}
             </Button>
           ))}
         </WorkbenchToolbar>
@@ -2034,13 +2077,13 @@ export function WorkflowEditor<
 
       <div className="relative grid min-h-0 min-w-0">
         <WorkflowWorkbench
-          document={activeDocument}
+          document={viewDocument}
           selectedNodeId={selectedNodeId}
           selectedEdgeId={selectedEdgeId}
           selectedNodeIds={normalizedSelection.nodeIds}
           selectedEdgeIds={normalizedSelection.edgeIds}
           selectedGroupIds={normalizedSelection.groupIds}
-          readOnly={readOnly}
+          readOnly={viewReadOnly}
           nodeTemplates={nodeTemplates}
           typeDefinitions={typeDefinitions}
           portTypeColors={resolvedSettings.editor.portTypeColors}
@@ -2075,7 +2118,11 @@ export function WorkflowEditor<
           layout={layout}
           onOpenWorkflowReference={canOpenNestedWorkflow ? openWorkflowReference : undefined}
           onCreateWorkflowReference={canOpenNestedWorkflow ? createWorkflowReference : undefined}
-          onOpenIterationBody={openIterationBody}
+          onOpenIterationBody={openEmbeddedView}
+          onOpenComposition={openEmbeddedView}
+          onOpenParent={documentPath.length > 1 ? navigation.openParent : undefined}
+          onViewportChange={navigation.rememberViewport}
+          workflowReferenceUnavailableReason={workflowReferenceUnavailableReason}
           iterationBody={iterationBody}
           execution={execution}
           inspectorFieldRenderers={inspectorFieldRenderers}
@@ -2277,21 +2324,22 @@ export function useWorkflowEditorController<
     () => activeEntry?.document ?? createBlankWorkflowEditorDocument<TNodeData, TEdgeData>(),
     [activeEntry?.document],
   );
-  // An iteration body view (#94) edits the body stored inside the active document.
-  const iterationBodyPath = workflowEditorIterationBodyPath(documentPath);
-  const iterationBodyKey = iterationBodyPath.join("/");
-  const iterationBodyNode = iterationBodyPath.length
-    ? findWorkflowEditorIterationBodyNode(rootDocument, iterationBodyPath)
-    : undefined;
-  const activeDocument = useMemo(
-    () =>
-      (iterationBodyKey
-        ? getWorkflowEditorIterationBodyDocument(rootDocument, iterationBodyKey.split("/"))
-        : undefined) ?? rootDocument,
-    [rootDocument, iterationBodyKey],
-  );
+  // A nested level (#94, #257) shows an iteration body or a composition stored in the document.
+  const {
+    embeddedPath: iterationBodyPath,
+    view: embeddedView,
+    activeDocument,
+  } = useWorkflowEditorEmbeddedView({
+    rootDocument,
+    documentPath,
+    nodeTemplates: nodeTemplates as unknown as readonly WorkflowEditorNodeTemplate<unknown>[],
+    setDocumentPath,
+  });
+  // Only iteration bodies are edited in place; a composition, or anything inside one, is
+  // read-only, because its boundaries define the composed node's ports.
+  const viewReadOnly = readOnly || (embeddedView ? !embeddedView.editable : false);
   const toRootDocument = (document: WorkflowEditorDocument<TNodeData, TEdgeData>) =>
-    iterationBodyNode
+    embeddedView?.editable
       ? setWorkflowEditorIterationBodyDocument(rootDocument, iterationBodyPath, document)
       : document;
   const history =
@@ -2322,11 +2370,47 @@ export function useWorkflowEditorController<
     documentId: item.documentId,
     entry: library.documents.find((candidate) => candidate.id === item.documentId) ?? null,
   }));
+  const documentPathCrumbs = describeWorkflowEditorDocumentPath(library, documentPath, {
+    nodeTemplates: nodeTemplates as unknown as readonly WorkflowEditorNodeTemplate<unknown>[],
+    readOnly,
+  });
 
   const updateLibrary = (nextLibrary: WorkflowEditorLibrary<TNodeData, TEdgeData>) => {
     setSaveState("dirty");
     setLibrary(nextLibrary);
   };
+  /** Makes `path` the current level with `nextSelection`; the one entry point of navigation. */
+  const activatePath = (
+    path: WorkflowEditorDocumentPathItem[],
+    nextSelection: WorkflowEditorSelectionState,
+    sourceLibrary: WorkflowEditorLibrary<TNodeData, TEdgeData> = library,
+  ) => {
+    const entry = workflowEditorEntryForPath(sourceLibrary, path);
+    if (!entry) {
+      return;
+    }
+    setSelection(nextSelection);
+    setDocumentPath(path);
+    setHistoryByDocumentId((current) => ({
+      ...current,
+      [entry.id]: current[entry.id] ?? createWorkflowEditorHistory(entry.document),
+    }));
+    if (sourceLibrary !== library || library.activeDocumentId !== entry.id) {
+      updateLibrary({ ...sourceLibrary, activeDocumentId: entry.id });
+    }
+  };
+  const navigation = useWorkflowEditorDocumentNavigation<
+    WorkflowEditorLibrary<TNodeData, TEdgeData>
+  >({
+    documentPath,
+    selection: normalizedSelection,
+    activate: activatePath,
+  });
+  const viewDocument = useWorkflowEditorLevelDocument(
+    navigation,
+    activeDocument,
+    !!embeddedView || readOnly,
+  );
   const bundleTransfer = useWorkflowEditorBundleTransfer({
     library,
     activeEntry,
@@ -2468,7 +2552,10 @@ export function useWorkflowEditorController<
   useEffect(() => {
     setNameDraft(activeEntry?.name ?? "Untitled Workflow");
     setSelectedVersionId(activeEntry?.versions[0]?.id ?? "");
-    setSelection(emptyWorkflowEditorSelection);
+    // Returning to a level restores the selection it was left with (#257).
+    setSelection(navigation.arrivalSelection() ?? emptyWorkflowEditorSelection);
+    // navigation is recreated every render; the active entry decides when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeEntry?.id]);
 
   useEffect(() => {
@@ -2502,11 +2589,12 @@ export function useWorkflowEditorController<
     document: WorkflowEditorDocument<TNodeData, TEdgeData>,
     options: { root?: boolean } = {},
   ) => {
-    if (!activeEntry || readOnly) {
+    // A read-only composition view never writes back into its document (#257).
+    if (!activeEntry || readOnly || (viewReadOnly && !options.root)) {
       return;
     }
     const nextRoot = options.root ? document : toRootDocument(document);
-    const nextView = iterationBodyNode && !options.root ? document : nextRoot;
+    const nextView = embeddedView && !options.root ? document : nextRoot;
     const nextHistory = commitWorkflowEditorHistory(history, nextRoot, {
       selectionBefore: normalizedSelection,
       selectionAfter: historySelection.selectionAfterEdit(
@@ -2682,27 +2770,25 @@ export function useWorkflowEditorController<
       onError?.(importFailure);
     }
   };
+  // Every nested level opens through `navigation` (#257), which remembers the level it leaves.
   const openWorkflowReference = (node: WorkflowEditorNode<TNodeData>) => {
     if (!enableNestedWorkflows || !canOpenNestedWorkflow) {
       return;
     }
+
     const targetEntry = resolveWorkflowEditorDocumentReference(library, node.workflowRef);
     if (!targetEntry) {
       return;
     }
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath([...documentPath, { documentId: targetEntry.id }]);
-    setHistoryByDocumentId((current) => ({
-      ...current,
-      [targetEntry.id]:
-        current[targetEntry.id] ?? createWorkflowEditorHistory(targetEntry.document),
-    }));
-    updateLibrary({ ...library, activeDocumentId: targetEntry.id });
+
+    navigation.open({ documentId: targetEntry.id, referenceNodeId: node.id }, node.id);
   };
+
   const createWorkflowReference = (node: WorkflowEditorNode<TNodeData>) => {
-    if (!activeEntry || readOnly || !enableNestedWorkflows || !canOpenNestedWorkflow) {
+    if (!activeEntry || viewReadOnly || !enableNestedWorkflows || !canOpenNestedWorkflow) {
       return;
     }
+
     const childEntry = createWorkflowEditorEntry<TNodeData, TEdgeData>({
       name: `${node.label} Workflow`,
     });
@@ -2724,22 +2810,30 @@ export function useWorkflowEditorController<
       childEntry,
       { activate: true },
     );
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath([...documentPath, { documentId: childEntry.id }]);
-    setHistoryByDocumentId((current) => ({
-      ...current,
-      [activeEntry.id]: nextParentHistory,
-      [childEntry.id]: createWorkflowEditorHistory(childEntry.document),
-    }));
-    updateLibrary(nextLibrary);
+
+    setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextParentHistory }));
+    navigation.open({ documentId: childEntry.id, referenceNodeId: node.id }, node.id, nextLibrary);
   };
-  const openIterationBody = (node: WorkflowEditorNode<TNodeData>) => {
-    if (!activeEntry || !isWorkflowEditorIterationNode(node)) {
+
+  /** Opens an iteration body (#94) or a composition (#257, read-only) in its own view. */
+  const openEmbeddedView = (node: WorkflowEditorNode<TNodeData>) => {
+    if (!activeEntry || (!node.composition && !isWorkflowEditorIterationNode(node))) {
       return;
     }
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath([...documentPath, { documentId: activeEntry.id, nodeId: node.id }]);
+    navigation.open({ documentId: activeEntry.id, nodeId: node.id }, node.id);
   };
+  const openNestedLevel = (node: WorkflowEditorNode<TNodeData>) => {
+    if (!isWorkflowEditorIterationNode(node) && node.workflowRef?.documentId) {
+      openWorkflowReference(node);
+    } else {
+      openEmbeddedView(node);
+    }
+  };
+  const workflowReferenceUnavailableReason =
+    enableNestedWorkflows && !canOpenNestedWorkflow
+      ? `Nested workflows open at most ${Math.max(1, maxNestedWorkflowDepth)} levels deep. Return to a parent level to open this reference.`
+      : undefined;
+  const iterationBodyNode = embeddedView?.kind === "iteration-body" ? embeddedView.node : undefined;
   const iterationBody = iterationBodyNode
     ? {
         node: iterationBodyNode as WorkflowEditorNode<Record<string, unknown>>,
@@ -2749,7 +2843,7 @@ export function useWorkflowEditorController<
             ? { typeDeclarations: rootDocument.typeDeclarations }
             : {}),
         }),
-        ...(readOnly
+        ...(viewReadOnly
           ? {}
           : {
               onBoundariesChange: (boundaries: Partial<WorkflowEditorIterationBoundaries>) =>
@@ -2763,62 +2857,34 @@ export function useWorkflowEditorController<
             }),
       }
     : undefined;
-  // A body whose iteration node was removed (for example by undo) falls back to its document.
-  useEffect(() => {
-    if (iterationBodyKey && !iterationBodyNode) {
-      setDocumentPath((current) => {
-        const next = [...current];
-        while (next.length > 1 && next.at(-1)?.nodeId) next.pop();
-        return next;
-      });
-    }
-  }, [iterationBodyKey, iterationBodyNode]);
 
-  const activateDocumentPath = (path: WorkflowEditorDocumentPathItem[]) => {
-    const entry = workflowEditorEntryForPath(library, path);
-    if (!entry) {
-      return;
-    }
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath(path);
-    setHistoryByDocumentId((current) => ({
-      ...current,
-      [entry.id]: current[entry.id] ?? createWorkflowEditorHistory(entry.document),
-    }));
-    updateLibrary({ ...library, activeDocumentId: entry.id });
-  };
   const documentTabs = useWorkflowEditorDocumentTabs({
     library,
     documentPath,
-    activatePath: activateDocumentPath,
+    activatePath: navigation.goTo,
     updateLibrary: (nextLibrary) => setLibrary(nextLibrary),
   });
 
-  const selectDocumentPathItem = (index: number) => {
-    const nextPath = documentPath.slice(0, index + 1);
-    const nextEntry = workflowEditorEntryForPath(library, nextPath);
-    if (!nextEntry) {
-      return;
-    }
-    setSelection(emptyWorkflowEditorSelection);
-    setDocumentPath(nextPath);
-    updateLibrary({ ...library, activeDocumentId: nextEntry.id });
-  };
+  const selectDocumentPathItem = navigation.goToIndex;
   const workbench = useWorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>({
-    document: activeDocument,
+    document: viewDocument,
     selectedNodeId,
     selectedEdgeId,
     selectedNodeIds: normalizedSelection.nodeIds,
     selectedEdgeIds: normalizedSelection.edgeIds,
     selectedGroupIds: normalizedSelection.groupIds,
-    readOnly,
+    readOnly: viewReadOnly,
     nodeTemplates,
     typeDefinitions,
     portTypeColors: resolvedSettings.editor.portTypeColors,
     documentReferences: documentReferenceOptions,
     onOpenWorkflowReference: canOpenNestedWorkflow ? openWorkflowReference : undefined,
     onCreateWorkflowReference: canOpenNestedWorkflow ? createWorkflowReference : undefined,
-    onOpenIterationBody: openIterationBody,
+    onOpenIterationBody: openEmbeddedView,
+    onOpenComposition: openEmbeddedView,
+    ...(documentPath.length > 1 ? { onOpenParent: navigation.openParent } : {}),
+    onViewportChange: navigation.rememberViewport,
+    ...(workflowReferenceUnavailableReason ? { workflowReferenceUnavailableReason } : {}),
     ...(iterationBody ? { iterationBody } : {}),
     onDocumentChange: updateActiveDocument,
     onSelectionChange,
@@ -2855,6 +2921,7 @@ export function useWorkflowEditorController<
     catalog,
     documentPath,
     documentPathEntries,
+    documentPathCrumbs,
     documentReferenceOptions,
     documentProblems,
     history,
@@ -2900,6 +2967,7 @@ export function useWorkflowEditorController<
       saveVersion,
       selectDocument,
       selectDocumentPathItem,
+      openNestedLevel,
       setNameDraft,
       setSelectedVersionId,
       setSelection: historySelection.setSelection,

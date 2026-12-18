@@ -768,6 +768,14 @@ export const defaultWorkflowWorkbenchHotkeys: {
 };
 
 // @public
+export function describeWorkflowEditorDocumentPath(library: {
+    documents: ReadonlyArray<Pick<WorkflowEditorLibraryEntry<unknown, unknown>, "id" | "name" | "document">>;
+}, path: readonly WorkflowEditorDocumentPathItem[], options?: {
+    nodeTemplates?: readonly WorkflowEditorNodeTemplate<unknown>[];
+    readOnly?: boolean;
+}): WorkflowEditorDocumentPathCrumb[];
+
+// @public
 export function detachWorkflowEditorLinkedNode<TNodeData, TEdgeData>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, nodeId: string): WorkflowEditorDocument<TNodeData, TEdgeData>;
 
 // @public (undocumented)
@@ -881,6 +889,11 @@ export function getWorkflowEditorIterationBodyDocument<TNodeData, TEdgeData>(doc
 
 // @public (undocumented)
 export function getWorkflowEditorJsonPrimitiveSourceName<TData>(node: WorkflowEditorNode<TData>): string | undefined;
+
+// @public
+export function getWorkflowEditorNestedTarget<TNodeData>(node: WorkflowEditorNode<TNodeData>, options?: {
+    documentIds?: Iterable<string>;
+}): WorkflowEditorNestedTarget | undefined;
 
 // @public (undocumented)
 export function getWorkflowEditorNodeGroupId<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, nodeId: string): string | undefined;
@@ -1143,6 +1156,11 @@ export function resetWorkflowEditorHistory<TNodeData = Record<string, unknown>, 
 export function resolveWorkflowEditorDocumentReference<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(library: WorkflowEditorLibrary<TNodeData, TEdgeData>, reference: WorkflowEditorWorkflowReference | null | undefined): WorkflowEditorLibraryEntry<TNodeData, TEdgeData> | null;
 
 // @public
+export function resolveWorkflowEditorEmbeddedView<TNodeData, TEdgeData>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, path: readonly string[], options?: {
+    nodeTemplates?: readonly WorkflowEditorNodeTemplate<unknown>[];
+}): WorkflowEditorEmbeddedView<TNodeData, TEdgeData> | undefined;
+
+// @public
 export function resolveWorkflowEditorInputValues(document: WorkflowEditorDocument<unknown, unknown>, values: Readonly<Record<string, unknown>>): Record<string, unknown>;
 
 // @public
@@ -1277,6 +1295,7 @@ export function useWorkflowEditorController<TNodeData extends Record<string, unk
         documentId: string;
         entry: WorkflowEditorLibraryEntry<TNodeData, TEdgeData> | null;
     }[];
+    documentPathCrumbs: WorkflowEditorDocumentPathCrumb[];
     documentReferenceOptions: WorkflowEditorDocumentReferenceOption[] | undefined;
     documentProblems: WorkflowEditorDocumentDiagnostic[];
     history: WorkflowEditorHistoryState<TNodeData, TEdgeData>;
@@ -1310,6 +1329,7 @@ export function useWorkflowEditorController<TNodeData extends Record<string, unk
         saveVersion: () => void;
         selectDocument: (documentId: string) => void;
         selectDocumentPathItem: (index: number) => void;
+        openNestedLevel: (node: WorkflowEditorNode<TNodeData>) => void;
         setNameDraft: react.Dispatch<react.SetStateAction<string>>;
         setSelectedVersionId: react.Dispatch<react.SetStateAction<string>>;
         setSelection: (nextSelection: react.SetStateAction<WorkflowEditorSelectionState>) => void;
@@ -2037,6 +2057,7 @@ export type WorkflowEditorController<TNodeData extends Record<string, unknown> =
         documentId: string;
         entry: WorkflowEditorLibraryEntry<TNodeData, TEdgeData> | null;
     }>;
+    documentPathCrumbs: WorkflowEditorDocumentPathCrumb[];
     documentReferenceOptions?: WorkflowEditorDocumentReferenceOption[];
     history: WorkflowEditorHistoryState<TNodeData, TEdgeData>;
     documentProblems: WorkflowEditorDocumentDiagnostic[];
@@ -2075,6 +2096,7 @@ export type WorkflowEditorController<TNodeData extends Record<string, unknown> =
         saveVersion: () => void;
         selectDocument: (documentId: string) => void;
         selectDocumentPathItem: (index: number) => void;
+        openNestedLevel: (node: WorkflowEditorNode<TNodeData>) => void;
         setNameDraft: (value: string) => void;
         setSelectedVersionId: (versionId: string) => void;
         setSelection: (selection: WorkflowEditorSelectionState) => void;
@@ -2175,6 +2197,14 @@ export type WorkflowEditorDocument<TNodeData = Record<string, unknown>, TEdgeDat
     triggers?: WorkflowEditorTrigger[];
 };
 
+// @public
+export function WorkflowEditorDocumentBreadcrumbs(input: {
+    crumbs: readonly WorkflowEditorDocumentPathCrumb[];
+    parentTitle: string;
+    onOpenParent: () => void;
+    onSelect: (index: number) => void;
+}): react.JSX.Element | null;
+
 // @public (undocumented)
 export type WorkflowEditorDocumentContext<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>> = {
     document: WorkflowEditorDocument<TNodeData, TEdgeData>;
@@ -2260,10 +2290,29 @@ export function WorkflowEditorDocumentPath<TNodeData extends Record<string, unkn
     controller: ChromeController<TNodeData, TEdgeData, TTemplateData>;
 }): react.JSX.Element | null;
 
-// @public (undocumented)
+// @public
+export type WorkflowEditorDocumentPathCrumb = {
+    index: number;
+    kind: "document" | "workflow-reference" | "iteration-body" | "composition";
+    label: string;
+    name: string;
+    via?: {
+        nodeId: string;
+        label: string;
+    };
+    ownership: "document" | "shared-document" | "embedded" | "linked-template";
+    editable: boolean;
+    missing: boolean;
+    referenceCount?: number;
+    badge?: string;
+    description: string;
+};
+
+// @public
 export type WorkflowEditorDocumentPathItem = {
     documentId: string;
     nodeId?: string;
+    referenceNodeId?: string;
 };
 
 // @public (undocumented)
@@ -2297,6 +2346,19 @@ export type WorkflowEditorDuplicateNodeOptions = {
 
 // @public (undocumented)
 export type WorkflowEditorEdge<TData = Record<string, unknown>> = GraphEditorEdge<TData>;
+
+// @public
+export type WorkflowEditorEmbeddedView<TNodeData, TEdgeData> = {
+    kind: "iteration-body" | "composition";
+    node: WorkflowEditorNode<TNodeData>;
+    chain: Array<WorkflowEditorNode<TNodeData>>;
+    document: WorkflowEditorDocument<TNodeData, TEdgeData>;
+    editable: boolean;
+    linked?: {
+        templateId: string;
+        revision: number;
+    };
+};
 
 // @public
 export type WorkflowEditorEngineTriggerInput = {
@@ -2896,6 +2958,24 @@ export type WorkflowEditorLinkedTemplateUpgradePlan = {
 
 // @public
 export const workflowEditorMixedFieldValue: unique symbol;
+
+// @public
+export type WorkflowEditorNestedTarget = {
+    kind: "iteration-body";
+    nodeId: string;
+} | {
+    kind: "composition";
+    nodeId: string;
+    linked?: {
+        templateId: string;
+        revision: number;
+    };
+} | {
+    kind: "workflow-reference";
+    nodeId: string;
+    documentId: string;
+    missing: boolean;
+};
 
 // @public (undocumented)
 export type WorkflowEditorNode<TData = Record<string, unknown>> = Omit<GraphEditorNode<TData, WorkflowEditorPortType>, "inputs" | "outputs"> & {
@@ -3964,6 +4044,8 @@ export type WorkflowWorkbenchInspectorContext<TNodeData extends Record<string, u
     openSelectedNodeWorkflow?: () => void;
     createSelectedNodeWorkflow?: () => void;
     openSelectedIterationBody?: () => void;
+    openSelectedComposition?: () => void;
+    workflowReferenceUnavailableReason?: string;
     iterationBody?: WorkflowWorkbenchIterationBody;
     updateDocument?: (document: WorkflowEditorDocument<TNodeData, TEdgeData>) => void;
     updateSelectedNode: (patch: Partial<WorkflowEditorNode<TNodeData>>) => void;
@@ -4090,6 +4172,9 @@ export type WorkflowWorkbenchProps<TNodeData extends Record<string, unknown> = R
     onViewportChange?: (viewport: WorkflowEditorViewport) => void;
     onOpenWorkflowReference?: (node: WorkflowEditorNode<TNodeData>) => void;
     onOpenIterationBody?: (node: WorkflowEditorNode<TNodeData>) => void;
+    onOpenComposition?: (node: WorkflowEditorNode<TNodeData>) => void;
+    onOpenParent?: () => void;
+    workflowReferenceUnavailableReason?: string;
     iterationBody?: WorkflowWorkbenchIterationBody;
     onCreateWorkflowReference?: (node: WorkflowEditorNode<TNodeData>) => void;
     execution?: WorkflowExecutionSnapshot | null;
@@ -4137,23 +4222,23 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // Warnings were encountered during analysis:
 //
 // dist/core-workflow-outputs-DOTITvqI.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:189:5 - (ae-forgotten-export) The symbol "ChromeController" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleActions" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonActions" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTabActions" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:453:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleImportState" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:454:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleError" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:455:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTab" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:456:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonState" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:457:5 - (ae-forgotten-export) The symbol "WorkflowEditorPendingRestore" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:458:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:495:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:266:5 - (ae-forgotten-export) The symbol "ChromeController" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:383:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleActions" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:383:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonActions" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:383:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTabActions" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:530:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleImportState" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:531:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleError" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:532:5 - (ae-forgotten-export) The symbol "WorkflowEditorDocumentTab" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:533:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonState" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:534:5 - (ae-forgotten-export) The symbol "WorkflowEditorPendingRestore" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:535:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:573:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:182:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-D82ybd12.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-D82ybd12.d.ts:316:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-D82ybd12.d.ts:318:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-D82ybd12.d.ts:370:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-D82ybd12.d.ts:377:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-DwHVB2Ob.d.ts:316:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-DwHVB2Ob.d.ts:320:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-DwHVB2Ob.d.ts:322:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-DwHVB2Ob.d.ts:374:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-DwHVB2Ob.d.ts:381:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

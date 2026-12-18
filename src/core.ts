@@ -208,6 +208,12 @@ export {
   type WorkflowEditorIterationBoundaries,
 } from "./core-iteration-body";
 export {
+  getWorkflowEditorNestedTarget,
+  resolveWorkflowEditorEmbeddedView,
+  type WorkflowEditorEmbeddedView,
+  type WorkflowEditorNestedTarget,
+} from "./core-embedded-views";
+export {
   findWorkflowEditorPortPayloadMismatch,
   formatWorkflowEditorPortPayload,
   isWorkflowEditorPortPayloadLike,

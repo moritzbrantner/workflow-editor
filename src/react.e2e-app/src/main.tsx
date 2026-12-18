@@ -6,6 +6,8 @@ import { createRoot } from "react-dom/client";
 import {
   WorkflowEditor,
   activeWorkflowEditorEntry,
+  composeWorkflowEditorNodes,
+  createWorkflowEditorIterationNode,
   createWorkflowEditorEntry,
   createWorkflowEditorLibrary,
   normalizeWorkflowEditorDocument,
@@ -200,20 +202,120 @@ const conversionNodeTemplates: WorkflowEditorNodeTemplate<Record<string, unknown
   },
 ];
 
-const conversionFixture =
-  new URLSearchParams(globalThis.location?.search ?? "").get("fixture") === "conversion";
+/**
+ * `?fixture=nested` (#257): two levels of workflow references, two instances of one reference,
+ * a missing reference, an iteration body and an embedded composition. "Enrich" and its nested
+ * lookup share one name, so the breadcrumbs must tell them apart.
+ */
+function createNestedFixtureLibrary() {
+  const step = (id: string, label: string, x: number, y: number) => ({
+    id,
+    label,
+    x,
+    y,
+    inputs: [{ id: "in", label: "In", type: text }],
+    outputs: [{ id: "out", label: "Out", type: text }],
+  });
+  const link = (source: string, target: string) => ({
+    id: `${source}-${target}`,
+    sourceNodeId: source,
+    sourcePortId: "out",
+    targetNodeId: target,
+    targetPortId: "in",
+  });
+  const withComposition = composeWorkflowEditorNodes(
+    normalizeWorkflowEditorDocument({
+      nodes: [
+        {
+          id: "intake",
+          label: "Intake",
+          x: 0,
+          y: 150,
+          outputs: [{ id: "out", label: "Out", type: text }],
+        },
+        {
+          ...step("enrich-billing", "Enrich billing", 300, 0),
+          workflowRef: { documentId: "enrich" },
+        },
+        {
+          ...step("enrich-shipping", "Enrich shipping", 300, 150),
+          workflowRef: { documentId: "enrich" },
+        },
+        {
+          ...step("legacy", "Legacy step", 300, 300),
+          workflowRef: { documentId: "archived-step" },
+        },
+        step("trim", "Trim", 620, 0),
+        step("lowercase", "Lowercase", 880, 0),
+      ],
+      edges: [
+        link("intake", "enrich-billing"),
+        link("intake", "enrich-shipping"),
+        link("enrich-billing", "trim"),
+        link("trim", "lowercase"),
+      ],
+    }).document,
+    ["trim", "lowercase"],
+    { id: "normalize", label: "Normalize" },
+  );
+  const orders: WorkflowEditorDocument = {
+    ...withComposition,
+    nodes: [
+      ...withComposition.nodes,
+      createWorkflowEditorIterationNode({
+        id: "retry",
+        label: "Retry until valid",
+        x: 620,
+        y: 220,
+        stateType: text,
+        maxIterations: 5,
+        body: {
+          nodes: [step("validate", "Validate", 0, 0), step("repair", "Repair", 280, 0)],
+          edges: [link("validate", "repair")],
+          inputBoundaries: [],
+          outputBoundaries: [],
+        },
+      }),
+    ],
+  };
+  const enrich = normalizeWorkflowEditorDocument({
+    nodes: [
+      { ...step("lookup", "Lookup address", 0, 0), workflowRef: { documentId: "lookup" } },
+      step("merge", "Merge", 320, 0),
+    ],
+    edges: [link("lookup", "merge")],
+  }).document;
+  const lookup = normalizeWorkflowEditorDocument({
+    nodes: [step("geocode", "Geocode", 0, 0), step("score", "Score", 320, 0)],
+    edges: [link("geocode", "score")],
+  }).document;
+  return createWorkflowEditorLibrary({
+    activeDocumentId: "orders",
+    documents: [
+      createWorkflowEditorEntry({ id: "orders", name: "Order Pipeline", document: orders }),
+      createWorkflowEditorEntry({ id: "enrich", name: "Enrich", document: enrich }),
+      createWorkflowEditorEntry({ id: "lookup", name: "Enrich", document: lookup }),
+    ],
+  });
+}
+
+const fixtureName = new URLSearchParams(globalThis.location?.search ?? "").get("fixture");
+const conversionFixture = fixtureName === "conversion";
 const initialDocument = conversionFixture ? conversionDocument : demoDocument;
 
-const initialLibrary = createWorkflowEditorLibrary({
-  activeDocumentId: "demo-workflow",
-  documents: [
-    createWorkflowEditorEntry({
-      id: "demo-workflow",
-      name: "Demo Workflow",
-      document: initialDocument,
-    }),
-  ],
-});
+const initialLibrary =
+  fixtureName === "nested"
+    ? createNestedFixtureLibrary()
+    : createWorkflowEditorLibrary({
+        activeDocumentId: "demo-workflow",
+        documents: [
+          createWorkflowEditorEntry({
+            id: "demo-workflow",
+            name: "Demo Workflow",
+            document: initialDocument,
+          }),
+        ],
+      });
 
 const demoNodeTemplates: WorkflowEditorNodeTemplate<Record<string, unknown>>[] = [
   {

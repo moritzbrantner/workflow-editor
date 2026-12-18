@@ -5,17 +5,17 @@ advanced or precision settings live in the inspector. Both entry points use the 
 mutations, validation and undo history. A field has one primary editor; the inspector does not
 repeat a frequent node control without a reason.
 
-| Field                                                       | On the node (frequent)                                           | In the inspector (advanced/precision)                       |
-| ----------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
-| Label                                                       | Inline rename (double-click or node menu **Rename**)             | **Label** field, which is also keyboard-reachable           |
-| JSON source value (`json.string`/`number`/`boolean`/`null`) | Value control in the body or the minimized header                | —                                                           |
-| Dynamic ports (object/array/decomposition)                  | Port names, expression editor and add/remove actions on the node | —                                                           |
-| Iteration bound, state type, stop                           | Summary in the package label                                     | Bound, state type and result contract fields                |
-| Position                                                    | Drag, or Shift+Arrow / Alt+Shift+Arrow                           | Exact **X** / **Y**                                         |
-| Description, category, kind, status                         | — (not on the node face)                                         | Description, category, read-only kind, status               |
-| Nested workflow                                             | Node menu **Open workflow**                                      | Workflow document, recursion depth, interface and port sync |
-| Delete                                                      | Node menu and the Delete shortcut                                | —                                                           |
-| Persistence, other schema fields, port payloads             | —                                                                | Their inspector sections                                    |
+| Field                                                       | On the node (frequent)                                                                  | In the inspector (advanced/precision)                       |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Label                                                       | Inline rename (double-click or node menu **Rename**)                                    | **Label** field, which is also keyboard-reachable           |
+| JSON source value (`json.string`/`number`/`boolean`/`null`) | Value control in the body or the minimized header                                       | —                                                           |
+| Dynamic ports (object/array/decomposition)                  | Port names, expression editor and add/remove actions on the node                        | —                                                           |
+| Iteration bound, state type, stop                           | Summary in the package label                                                            | Bound, state type and result contract fields                |
+| Position                                                    | Drag, or Shift+Arrow / Alt+Shift+Arrow                                                  | Exact **X** / **Y**                                         |
+| Description, category, kind, status                         | — (not on the node face)                                                                | Description, category, read-only kind, status               |
+| Nested workflow, body or composition                        | Node menu **Open workflow** / **Open body** / **Open composition**, Enter, double-click | Workflow document, recursion depth, interface and port sync |
+| Delete                                                      | Node menu and the Delete shortcut                                                       | —                                                           |
+| Persistence, other schema fields, port payloads             | —                                                                                       | Their inspector sections                                    |
 
 ### Put a setting on a port row
 
@@ -188,6 +188,55 @@ node's own editors. Description, category and kind are shown in the inspector in
 `fromUiWorkflowBuilderNodes` restores it from the document node. The workbench hides the
 category/kind chip with graph-editor's `showNodeCategory={false}`; kind and category stay on the
 canvas node because node geometry depends on them.
+
+## Navigating nested and composed workflows
+
+A node can lead to one nested level (#257):
+
+| Node               | Opens                                      | Edits there                                                                                     |
+| ------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Workflow reference | the referenced library document            | change that document, so every node that references it (#97)                                    |
+| Iteration node     | its body, embedded in the document (#94)   | change only this node's body                                                                    |
+| Composed node      | its composition, embedded in the document  | none: read-only. Its boundaries define the node's ports; use **Restore composition** to edit it |
+| Linked instance    | its shared template revision's composition | none: the catalog owns it; **Detach to local copy** (#65) makes it editable as a composed node  |
+
+Open the level from the node menu (**Open workflow**, **Open body**, **Open composition**), the
+inspector's matching button, Enter on the canvas or on the selected node's title, or a
+double-click on the node (on touch, the inspector button). A level that cannot open stays listed, disabled
+with its reason: a missing referenced document (the inspector also offers **Create nested
+workflow** to replace it) or the editor's nesting depth limit.
+
+While a nested level is open, the document bar shows **↑** and a breadcrumb per level. **↑** or
+Alt+↑ returns to the parent; any ancestor crumb returns directly to that level. Returning restores
+the level's selection, including the instance it was left through, so the same node is selected
+again. A document keeps its stored viewport; an embedded or read-only level returns to the view it
+last showed this session. The current crumb states the level's ownership ("Shared by 2 nodes",
+"Embedded", "Read-only"), and when names repeat, crumbs add the node they were opened from
+("Enrich (via Lookup address)"), then the level. Navigation is view state: it never changes a
+document, its history, dirty state or compiler output. Unsaved edits stay in the library and its
+autosave as before, and a reload opens the active document according to the library's
+`activeDocumentId` and open tabs.
+
+![A two-level trail, opened from the second of two references to Enrich](review/257-nested-navigation/chromium-two-levels.png)
+
+![A read-only composition with its trail](review/257-nested-navigation/chromium-composition.png)
+
+All entry points share one model:
+
+- `getWorkflowEditorNestedTarget(node)` names the level a node opens;
+  `resolveWorkflowEditorEmbeddedView(document, nodeIds, { nodeTemplates })` projects an embedded
+  body or composition to a document and says whether it is editable.
+- `describeWorkflowEditorDocumentPath(library, path)` builds the crumbs (labels, opening instance,
+  ownership, missing levels). `WorkflowEditorDocumentBreadcrumbs` renders them; custom chrome reads
+  `controller.documentPathCrumbs`.
+- The workbench's one open action per node (`src/react/nested-navigation.ts`) drives the node menu,
+  the inspector, Enter and double-click. The editor's `useWorkflowEditorDocumentNavigation`
+  (`src/editor/document-navigation.ts`) is the only way levels change and remembers each level's
+  selection and viewport. Hosts open a level with `actions.openNestedLevel(node)`.
+
+To add another nested kind, return it from `getWorkflowEditorNestedTarget`, project it in
+`resolveWorkflowEditorEmbeddedView` (or give it its own path item), and describe its ownership in
+`describeWorkflowEditorDocumentPath`; the menu, keyboard, trail and restoration then follow.
 
 ## Canvas gestures
 

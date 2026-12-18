@@ -572,6 +572,18 @@ export function DefaultWorkflowInspector<
             </Button>
           </div>
         ) : null}
+        {context.openSelectedComposition ? (
+          <div className="flex flex-wrap gap-2 px-4 pb-4">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={context.openSelectedComposition}
+            >
+              Open composition
+            </Button>
+          </div>
+        ) : null}
         {context.documentReferences ? (
           <div className="flex flex-wrap gap-2 px-4 pb-4">
             {referencedInterface ? (
@@ -591,15 +603,42 @@ export function DefaultWorkflowInspector<
               />
             ) : null}
             {referencedDocumentId ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={referenceMissing || !context.openSelectedNodeWorkflow}
-                onClick={context.openSelectedNodeWorkflow}
-              >
-                Open workflow
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={referenceMissing || !context.openSelectedNodeWorkflow}
+                  aria-describedby={
+                    context.workflowReferenceUnavailableReason
+                      ? `${node.id}-open-workflow-reason`
+                      : undefined
+                  }
+                  onClick={context.openSelectedNodeWorkflow}
+                >
+                  Open workflow
+                </Button>
+                {/* A missing document can be replaced by a new nested workflow (#257). */}
+                {referenceMissing && context.createSelectedNodeWorkflow && !context.readOnly ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={context.createSelectedNodeWorkflow}
+                  >
+                    Create nested workflow
+                  </Button>
+                ) : null}
+                {context.workflowReferenceUnavailableReason ? (
+                  <p
+                    id={`${node.id}-open-workflow-reason`}
+                    className="basis-full text-xs text-muted-foreground"
+                    data-slot="workflow-reference-unavailable"
+                  >
+                    {context.workflowReferenceUnavailableReason}
+                  </p>
+                ) : null}
+              </>
             ) : (
               <Button
                 type="button"
