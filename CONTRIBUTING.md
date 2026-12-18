@@ -8,10 +8,34 @@ Use the latest stable Bun.
 bun install --frozen-lockfile
 ```
 
-Local development may resolve sibling package source through Vite/Vitest aliases. Owner packages
-without a registry release, such as `@moritzbrantner/graph-editor`, are commit-pinned git
-dependencies (`git+https://github.com/moritzbrantner/<repo>.git#<sha>`) listed in
-`trustedDependencies`; other dependencies use installable semver ranges.
+Local development may resolve sibling package source through Vite/Vitest aliases (see
+`docs/source-development.md`). Owner packages without a registry release are pinned to **built
+dist commits** (#291): `@moenarch/editor-core`, `@moritzbrantner/graph-editor` and
+`@moritzbrantner/ui` pin a commit on their `dist/<package>` branch
+(`github:moritzbrantner/<repo>#<sha>`), as `input-bindings` and `settings` already do. A dist commit
+contains `dist/` and runs no install script, so these packages are not in `trustedDependencies`
+and need no `overrides`; graph-editor's own ui and editor-core pins are dist commits as well, so
+every copy bun installs is built. Other dependencies use installable semver ranges.
+
+### Bumping dist pins
+
+Renovate opens no digest updates for dist-pinned packages: a digest update would follow the
+unbuilt default branch. Bump them by hand:
+
+1. Read the dist branch tips:
+
+   ```sh
+   gh api repos/moritzbrantner/graph-editor/branches/dist/graph-editor --jq .commit.sha
+   gh api repos/moritzbrantner/ui/branches/dist/ui --jq .commit.sha
+   gh api repos/moritzbrantner/editor-core/branches/dist/editor-core --jq .commit.sha
+   ```
+
+2. Pin `@moritzbrantner/ui` and `@moenarch/editor-core` to the commits that graph-editor's dist
+   manifest pins
+   (`gh api "repos/moritzbrantner/graph-editor/contents/package.json?ref=<sha>" --jq .content | base64 -d`).
+   If they differ, bun installs a second, nested copy for graph-editor.
+3. Run `bun install`, check that `bun.lock` has one entry per package (no nested
+   `@moritzbrantner/graph-editor/...` keys), then `bun install --frozen-lockfile` and the checks.
 
 ## Common Commands
 
@@ -52,7 +76,8 @@ WORKFLOW_EDITOR_PLAYWRIGHT_WORKERS=2 bun run test:playwright
 ## Changelog and Releases
 
 The package is not published to npm; consumers pin a commit from `main` as a git dependency, and
-the `prepare` script builds `dist` during that install. Record user-visible package changes in
+the `prepare` script builds `dist` during that install. Its own owner dependencies are dist
+commits, so that install runs no build for them. Record user-visible package changes in
 `CHANGELOG.md` under `Unreleased`.
 
 ## Generated Files

@@ -30,6 +30,21 @@
     {
       "groupName": "lint-format",
       "matchPackageNames": ["oxfmt", "oxlint"]
+    },
+    {
+      "description": "Dist-pinned owner packages (#291): each pin names a built commit on the package's dist branch (dist/<package>; settings uses browser-dist). A digest update would follow the unbuilt default branch, so digest updates are disabled. Bump by pinning the dist branch tip, as described in CONTRIBUTING.md (Bumping dist pins).",
+      "matchDepNames": [
+        "@moenarch/editor-core",
+        "@moritzbrantner/graph-editor",
+        "@moritzbrantner/ui",
+        "@moritzbrantner/input-bindings",
+        "@moritzbrantner/input-bindings-react",
+        "@moritzbrantner/input-bindings-runtime",
+        "@moritzbrantner/input-bindings-web",
+        "@moritzbrantner/settings-browser"
+      ],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
     }
   ],
   "platformAutomerge": true

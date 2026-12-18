@@ -5,20 +5,12 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const rootDir = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
-// The consumer installs the same graph-editor and ui pins as this package.
+// The consumer imports graph-editor and ui directly, so it pins the same built dist commits as
+// this package (#291). Dist commits run no install script: nothing needs to be trusted or
+// overridden, and identical pins give one installed copy of each package.
 const rootDependencies = JSON.parse(
   await readFile(path.join(rootDir, "package.json"), "utf8"),
 ).dependencies;
-// Bun skips `prepare` for transitive git deps, so pin editor-core directly when this package does.
-const editorCoreDependency = rootDependencies["@moenarch/editor-core"];
-// A git-pinned ui builds its `dist` in `prepare`, which bun only runs for trusted dependencies.
-const uiDependency = rootDependencies["@moritzbrantner/ui"];
-const uiIsGitPinned = typeof uiDependency === "string" && uiDependency.startsWith("git+");
-const trustedDependencies = [
-  "@moritzbrantner/graph-editor",
-  ...(editorCoreDependency ? ["@moenarch/editor-core"] : []),
-  ...(uiIsGitPinned ? ["@moritzbrantner/ui"] : []),
-];
 const tempDir = await mkdtemp(path.join(tmpdir(), "workflow-editor-consumer-"));
 const keepTemp = process.env.WORKFLOW_EDITOR_KEEP_SMOKE_TEMP === "1";
 const consumerDir = path.join(tempDir, "consumer");
@@ -47,7 +39,6 @@ try {
         dependencies: {
           "@tailwindcss/vite": "^4.3.0",
           "@vitejs/plugin-react": "latest",
-          ...(editorCoreDependency ? { "@moenarch/editor-core": editorCoreDependency } : {}),
           "@moritzbrantner/graph-editor": rootDependencies["@moritzbrantner/graph-editor"],
           "@moritzbrantner/ui": rootDependencies["@moritzbrantner/ui"],
           "@moritzbrantner/workflow-editor": `file:${tarballPath}`,
@@ -59,9 +50,6 @@ try {
           vite: "^8.0.14",
         },
         devDependencies: {},
-        trustedDependencies,
-        // Keep graph-editor's transitive ui on the same pin as the direct dependency.
-        ...(uiIsGitPinned ? { overrides: { "@moritzbrantner/ui": uiDependency } } : {}),
       },
       null,
       2,
@@ -188,7 +176,7 @@ export default defineConfig({
   process.stdout.write("Packed consumer smoke test passed.\n");
 } catch (error) {
   process.stderr.write(
-    `Packed consumer smoke test failed. If the failure is an install error for @moritzbrantner/graph-editor, check that the graph-editor and editor-core ranges in package.json resolve from the registry.\n`,
+    `Packed consumer smoke test failed. If the failure is an install error for @moritzbrantner/graph-editor, check that the graph-editor, ui and editor-core pins in package.json name existing dist commits.\n`,
   );
   throw error;
 } finally {
