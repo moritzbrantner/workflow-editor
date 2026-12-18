@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type MutableRefObject,
@@ -10,7 +11,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { CircleSlashIcon, PlusIcon } from "lucide-react";
+import { CircleSlashIcon, PlusIcon, RepeatIcon } from "lucide-react";
 
 import {
   createWorkflowEditorDocumentContext,
@@ -21,6 +22,12 @@ import {
 } from "../core";
 import type { WorkflowEditorDocumentContext } from "../core-context";
 import { createWorkflowEditorTypeResolver } from "../core-type-resolver";
+import {
+  isWorkflowConnectionConvertibleRejection,
+  type WorkflowConnectionBridgeChoice,
+  type WorkflowConnectionBridgeRequest,
+  type WorkflowWorkbenchConnectionBridges,
+} from "./connection-bridge-model";
 import {
   formatWorkflowPortTypeLabel,
   isExplainedWorkflowConnectionRejection,
@@ -48,6 +55,8 @@ type WorkflowWorkbenchPortConnectionMenuOption = {
   portLabel: string;
   portTypeLabel?: string;
   error?: string;
+  /** The validator's reason when the target is refused. */
+  reason?: string;
 };
 
 /** Owns the port context menu: closes it with its port, on outside press and on Escape. */
@@ -154,15 +163,27 @@ export function WorkflowPortConnectionMenu<
   document,
   menu,
   typeDefinitions,
+  connectionBridges,
   onClose,
   onConnect,
+  onConvert,
   onCreateNode,
 }: {
   document: WorkflowEditorDocument<TNodeData, TEdgeData>;
   menu: WorkflowWorkbenchPortConnectionMenuState;
   typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
+  /**
+   * Offers the registered conversions under a target refused for its type, payload mode or media
+   * type (#256); the same choices a refused drag offers.
+   */
+  connectionBridges?: WorkflowWorkbenchConnectionBridges;
   onClose: () => void;
   onConnect: (connection: WorkflowWorkbenchConnectionCoordinates) => void;
+  /** Inserts the chosen conversion between the port and the refused target. */
+  onConvert?: (
+    request: WorkflowConnectionBridgeRequest,
+    choice: WorkflowConnectionBridgeChoice,
+  ) => void;
   /** Opens the node search for this port; the chosen node connects to it (#255). */
   onCreateNode?: () => void;
 }) {
@@ -273,42 +294,70 @@ export function WorkflowPortConnectionMenu<
         </div>
       ) : (
         options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="menuitem"
-            aria-label={`${option.nodeLabel} ${option.portLabel}`}
-            aria-disabled={Boolean(option.error)}
-            title={option.error}
-            // A blocked target highlights on a neutral surface, so its diagnostic keeps its contrast
-            // and is never read as an action; the icon and message carry the state, not color (#250).
-            className="grid min-w-0 gap-0.5 rounded-sm px-1.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/60 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-muted aria-disabled:hover:text-popover-foreground aria-disabled:focus:bg-muted aria-disabled:focus:text-popover-foreground"
-            onClick={() => {
-              if (option.error) {
-                return;
-              }
-              onConnect(option.connection);
-              onClose();
-            }}
-          >
-            <span className="truncate font-medium">
-              {option.nodeLabel} {option.portLabel}
-            </span>
-            {option.error ? (
-              <span
-                data-slot="workflow-port-connection-diagnostic"
-                className="flex min-w-0 items-start gap-1 text-xs text-destructive"
-              >
-                <CircleSlashIcon aria-hidden="true" className="mt-px size-3 shrink-0" />
-                <span className="min-w-0">{option.error}</span>
+          <Fragment key={option.id}>
+            <button
+              type="button"
+              role="menuitem"
+              aria-label={`${option.nodeLabel} ${option.portLabel}`}
+              aria-disabled={Boolean(option.error)}
+              title={option.error}
+              // A blocked target highlights on a neutral surface, so its diagnostic keeps its contrast
+              // and is never read as an action; the icon and message carry the state, not color (#250).
+              className="grid min-w-0 gap-0.5 rounded-sm px-1.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/60 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-muted aria-disabled:hover:text-popover-foreground aria-disabled:focus:bg-muted aria-disabled:focus:text-popover-foreground"
+              onClick={() => {
+                if (option.error) {
+                  return;
+                }
+                onConnect(option.connection);
+                onClose();
+              }}
+            >
+              <span className="truncate font-medium">
+                {option.nodeLabel} {option.portLabel}
               </span>
-            ) : null}
-            {option.portTypeLabel ? (
-              <span className="truncate text-[11px] text-muted-foreground">
-                {option.portTypeLabel}
-              </span>
-            ) : null}
-          </button>
+              {option.error ? (
+                <span
+                  data-slot="workflow-port-connection-diagnostic"
+                  className="flex min-w-0 items-start gap-1 text-xs text-destructive"
+                >
+                  <CircleSlashIcon aria-hidden="true" className="mt-px size-3 shrink-0" />
+                  <span className="min-w-0">{option.error}</span>
+                </span>
+              ) : null}
+              {option.portTypeLabel ? (
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {option.portTypeLabel}
+                </span>
+              ) : null}
+            </button>
+            {onConvert &&
+            connectionBridges &&
+            isWorkflowConnectionConvertibleRejection(option.reason)
+              ? connectionBridges.find({ connection: option.connection }).map((choice) => (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    role="menuitem"
+                    data-slot="workflow-port-conversion"
+                    aria-label={`Convert with ${choice.label}: ${option.nodeLabel} ${option.portLabel}`}
+                    className="ml-3 grid min-w-0 gap-0.5 rounded-sm border-l px-1.5 py-1 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+                    onClick={() => {
+                      onConvert({ connection: option.connection }, choice);
+                      onClose();
+                    }}
+                  >
+                    <span className="flex min-w-0 items-start gap-1">
+                      <RepeatIcon aria-hidden="true" className="mt-1 size-3 shrink-0" />
+                      <span className="min-w-0">Convert with {choice.label}</span>
+                    </span>
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      {choice.inputType ?? choice.inputLabel} →{" "}
+                      {choice.outputType ?? choice.outputLabel}
+                    </span>
+                  </button>
+                ))
+              : null}
+          </Fragment>
         ))
       )}
       {onCreateNode ? (
@@ -388,7 +437,12 @@ function getWorkflowPortConnectionMenuOptions<
       }
 
       options.push({
-        ...(validity.valid ? {} : { error: validity.message ?? "Incompatible port types" }),
+        ...(validity.valid
+          ? {}
+          : {
+              error: validity.message ?? "Incompatible port types",
+              ...(validity.reason ? { reason: validity.reason } : {}),
+            }),
         connection,
         id: getWorkflowWorkbenchConnectionKey(connection),
         nodeLabel: node.label,

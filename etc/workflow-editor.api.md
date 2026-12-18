@@ -850,6 +850,18 @@ export function fromUiWorkflowBuilderEdges<TData = Record<string, unknown>>(uiEd
 // @public (undocumented)
 export function fromUiWorkflowBuilderNodes<TData = Record<string, unknown>>(uiNodes: GraphCanvasNodeData[], previousNodes: Array<WorkflowEditorNode<TData>>): Array<WorkflowEditorNode<TData>>;
 
+// @public
+export function getWorkflowConnectionBridgeDropVerdict(match: WorkflowConnectionBridgeMatch, label: string): WorkflowConnectionBridgeDropVerdict;
+
+// @public
+export function getWorkflowEdgeBridgeRequest(edge: {
+    id: string;
+    sourceNodeId: string;
+    sourcePortId: string;
+    targetNodeId: string;
+    targetPortId: string;
+}): WorkflowConnectionBridgeRequest;
+
 // @public (undocumented)
 export function getWorkflowEditorArrayConstructorInputs<TNodeData = Record<string, unknown>>(node: WorkflowEditorNode<TNodeData>): WorkflowEditorPort[];
 
@@ -1382,8 +1394,8 @@ export function withWorkflowEditorWireTies<TDocument extends {
 // @public
 export type WorkflowConnectionBridgeChoice = {
     id: string;
-    templateId: string;
-    templateLabel: string;
+    subject: WorkflowConnectionBridgeSubject;
+    label: string;
     inputPortId: string;
     inputLabel: string;
     inputType?: string;
@@ -1401,9 +1413,44 @@ export function WorkflowConnectionBridgeChoices(input: {
 }): react.JSX.Element;
 
 // @public
+export type WorkflowConnectionBridgeDropVerdict = {
+    valid: boolean;
+    label: string;
+    preview?: {
+        inputPortId: string;
+        outputPortId: string;
+    };
+};
+
+// @public
+export type WorkflowConnectionBridgeMatch = {
+    choices: WorkflowConnectionBridgeChoice[];
+    rejection?: WorkflowEditorConnectionValidity;
+};
+
+// @public
+export type WorkflowConnectionBridgePlacement = {
+    position?: WorkflowEditorPoint;
+    nodePositions?: ReadonlyArray<{
+        id: string;
+        x: number;
+        y: number;
+    }>;
+};
+
+// @public
 export type WorkflowConnectionBridgeRequest = {
     connection: WorkflowEditorConnectionInput;
     replacingEdgeId?: string;
+};
+
+// @public
+export type WorkflowConnectionBridgeSubject = {
+    type: "template";
+    templateId: string;
+} | {
+    type: "node";
+    nodeId: string;
 };
 
 // @public
@@ -3778,7 +3825,8 @@ export type WorkflowWorkbenchChromeRenderer<TNodeData extends Record<string, unk
 // @public
 export type WorkflowWorkbenchConnectionBridges = {
     find(request: WorkflowConnectionBridgeRequest): WorkflowConnectionBridgeChoice[];
-    apply(request: WorkflowConnectionBridgeRequest, choice: WorkflowConnectionBridgeChoice): boolean;
+    match(request: WorkflowConnectionBridgeRequest, subject: WorkflowConnectionBridgeSubject): WorkflowConnectionBridgeMatch;
+    apply(request: WorkflowConnectionBridgeRequest, choice: WorkflowConnectionBridgeChoice, placement?: WorkflowConnectionBridgePlacement): boolean;
 };
 
 // @public (undocumented)
@@ -4101,11 +4149,11 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // dist/editor.d.ts:458:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:495:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:182:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BZXEf_Hf.d.ts:248:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BZXEf_Hf.d.ts:252:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BZXEf_Hf.d.ts:254:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BZXEf_Hf.d.ts:306:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BZXEf_Hf.d.ts:313:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D82ybd12.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D82ybd12.d.ts:316:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D82ybd12.d.ts:318:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D82ybd12.d.ts:370:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-D82ybd12.d.ts:377:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

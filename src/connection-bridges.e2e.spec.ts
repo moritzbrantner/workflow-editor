@@ -1,7 +1,7 @@
 // #256: insert a catalog node into an existing connection, and offer explicit registered
 // conversions when a connection is refused for its types. Both use one bridge model whose legs are
 // checked by the canvas's own connection validator; every insertion is one undoable edit.
-// Fixture: `?fixture=conversion` in the Playwright app (Label -> Display, Count, Report).
+// Fixture: `?fixture=conversion` in the Playwright app (Label -> Display, Tidy, Count, Report).
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -58,7 +58,7 @@ function describeEdges(snapshot: Snapshot) {
 async function gotoFixture(page: Page, testInfo: TestInfo) {
   const key = `bridges-${testInfo.titlePath.join("-").replace(/[^a-z0-9]+/gi, "-")}`;
   await page.goto(`/?fixture=conversion&storageKey=${key}&clearStorageKey=1`);
-  await expect(page.getByTestId("node-count")).toHaveText("4");
+  await expect(page.getByTestId("node-count")).toHaveText("5");
   await expect(page.getByTestId("edge-count")).toHaveText("1");
 }
 
@@ -172,7 +172,7 @@ test.describe("inserting a node into a connection", () => {
       await joinRight.click();
     }
 
-    await expect(page.getByTestId("node-count")).toHaveText("5");
+    await expect(page.getByTestId("node-count")).toHaveText("6");
     const inserted = (await readDocument(page)).nodes.find((node) => node.label === "Join text")!;
     expect(describeEdges(await readDocument(page))).toEqual([
       `${inserted.id}.text->display.in`,
@@ -192,10 +192,10 @@ test.describe("inserting a node into a connection", () => {
 
     // One history entry: undo restores the original edge and nothing else.
     await page.getByRole("button", { name: "Undo", exact: true }).first().click();
-    await expect(page.getByTestId("node-count")).toHaveText("4");
+    await expect(page.getByTestId("node-count")).toHaveText("5");
     expect(describeEdges(await readDocument(page))).toEqual(["label.out->display.in"]);
     await page.getByRole("button", { name: "Redo", exact: true }).first().click();
-    await expect(page.getByTestId("node-count")).toHaveText("5");
+    await expect(page.getByTestId("node-count")).toHaveText("6");
     expect(describeEdges(await readDocument(page))).toHaveLength(2);
   });
 });
@@ -230,7 +230,7 @@ test.describe("explicit conversions for a refused connection", () => {
 
     await choices.first().click();
     await expect(offer).toHaveCount(0);
-    await expect(page.getByTestId("node-count")).toHaveText("5");
+    await expect(page.getByTestId("node-count")).toHaveText("6");
     const converter = (await readDocument(page)).nodes.find(
       (node) => node.label === "Format number",
     )!;
@@ -242,7 +242,7 @@ test.describe("explicit conversions for a refused connection", () => {
     await captureReview(page, testInfo, "conversion-inserted.png");
 
     await page.getByRole("button", { name: "Undo", exact: true }).first().click();
-    await expect(page.getByTestId("node-count")).toHaveText("4");
+    await expect(page.getByTestId("node-count")).toHaveText("5");
     expect(describeEdges(await readDocument(page))).toEqual(["label.out->display.in"]);
   });
 
@@ -272,7 +272,351 @@ test.describe("explicit conversions for a refused connection", () => {
       "No registered conversion can connect number to string here.",
     );
     await expect(conversionOffer(page)).toHaveCount(0);
-    await expect(page.getByTestId("node-count")).toHaveText("4");
+    await expect(page.getByTestId("node-count")).toHaveText("5");
     await expect(page.getByTestId("edge-count")).toHaveText("1");
+  });
+});
+
+type Point = { x: number; y: number };
+
+/**
+ * A point on the fixture's Label → Display connection, `fraction` of the way between its sockets,
+ * in client pixels. Both nodes sit at y 0, so the wire is a straight horizontal line. (SVG boxes
+ * are not used: on the phone fixture Chrome reports them unscrolled inside the scrolled page.)
+ */
+async function edgePoint(page: Page, fraction = 0.5): Promise<Point> {
+  const from = await portDotCenter(page, "label", "output", "out");
+  const to = await portDotCenter(page, "display", "input", "in");
+  return { x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction };
+}
+
+function nodeTitle(page: Page, id: string) {
+  return page
+    .locator(
+      `[data-slot="workflow-builder-node"][data-node-id="${id}"]:visible [data-slot="workflow-node-select"]`,
+    )
+    .first();
+}
+
+async function center(locator: ReturnType<Page["locator"]>): Promise<Point> {
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+const edgeDropPreview = (page: Page) =>
+  page.locator('[data-slot="workflow-builder-edge-drop-preview"]');
+const edgeDropHint = (page: Page) => page.locator('[data-slot="workflow-builder-edge-drop-hint"]');
+const portChoice = (page: Page) =>
+  page.locator('[data-slot="workflow-connection-conversion-offer"][data-anchored="true"]');
+
+/** Drags a node by its title so the pointer ends at `to`, pausing there before the release. */
+async function dragNodeTo(page: Page, id: string, to: Point, beforeRelease?: () => Promise<void>) {
+  const from = await center(nodeTitle(page, id));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 6 });
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await beforeRelease?.();
+  await page.mouse.up();
+}
+
+/** Drags a palette template (HTML drag and drop) and drops it at `to`. */
+async function dragTemplateTo(page: Page, label: string, to: Point) {
+  const template = page
+    .locator('[data-slot="workflow-template"]')
+    .filter({ hasText: label })
+    .first();
+  await template.scrollIntoViewIfNeeded();
+  const from = await center(template);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 12, from.y + 4, { steps: 2 });
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.move(to.x + 1, to.y, { steps: 1 });
+}
+
+test.describe("dropping a node onto a connection", () => {
+  test.skip(({ isMobile }) => isMobile, "Desktop pointer and HTML drag and drop");
+
+  test("previews and inserts a dragged node into the edge under the pointer, undoably", async ({
+    page,
+  }, testInfo) => {
+    await gotoFixture(page, testInfo);
+    const target = await edgePoint(page, 0.45);
+
+    await dragNodeTo(page, "tidy", target, async () => {
+      // Live preview: the edge is highlighted with ghost legs to the dragged node's ports.
+      await expect(edgeDropPreview(page)).toHaveAttribute("data-valid", "true");
+      await expect(
+        edgeDropPreview(page).locator('[data-slot="workflow-builder-edge-drop-leg"]'),
+      ).toHaveCount(2);
+      await expect(edgeDropHint(page)).toContainText("Insert Tidy: Text → Text");
+      await captureReview(page, testInfo, "drop-node-preview.png");
+    });
+
+    await expect(edgeDropPreview(page)).toHaveCount(0);
+    expect(describeEdges(await readDocument(page))).toEqual([
+      "label.out->tidy.text",
+      "tidy.text->display.in",
+    ]);
+    await expect(page.getByTestId("node-count")).toHaveText("5");
+    await expect(page.getByTestId("selection-json")).toContainText('"id":"tidy"');
+    // The node stays where it was released (on the former edge), not where it started.
+    const tidy = (await readDocument(page)).nodes.find((node) => node.id === "tidy")!;
+    expect(tidy.y).toBeLessThan(140);
+
+    // The split is one history entry: one undo restores the edge with the node unconnected.
+    await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    expect(describeEdges(await readDocument(page))).toEqual(["label.out->display.in"]);
+  });
+
+  test("a refused node previews the reason and moves without touching the edge", async ({
+    page,
+  }, testInfo) => {
+    await gotoFixture(page, testInfo);
+    // Report has an input but no output: it cannot sit inside a connection.
+    const target = await edgePoint(page, 0.5);
+    await dragNodeTo(page, "report", target, async () => {
+      await expect(edgeDropPreview(page)).toHaveAttribute("data-valid", "false");
+      await expect(edgeDropHint(page)).toContainText("Can't insert Report");
+    });
+    expect(describeEdges(await readDocument(page))).toEqual(["label.out->display.in"]);
+    const report = (await readDocument(page)).nodes.find((node) => node.id === "report")!;
+    expect(report.y).toBeLessThan(260);
+  });
+
+  test("a palette template dropped on an edge is inserted where it lands", async ({
+    page,
+  }, testInfo) => {
+    await gotoFixture(page, testInfo);
+    const target = await edgePoint(page, 0.55);
+    await dragTemplateTo(page, "Trim text", target);
+    await expect(edgeDropPreview(page)).toHaveAttribute("data-valid", "true");
+    await expect(edgeDropHint(page)).toContainText("Insert Trim text: Text → Text");
+    await page.mouse.up();
+
+    await expect(page.getByTestId("node-count")).toHaveText("6");
+    const inserted = (await readDocument(page)).nodes.find((node) => node.label === "Trim text")!;
+    expect(describeEdges(await readDocument(page))).toEqual([
+      `label.out->${inserted.id}.text`,
+      `${inserted.id}.text->display.in`,
+    ]);
+    await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await expect(page.getByTestId("node-count")).toHaveText("5");
+    expect(describeEdges(await readDocument(page))).toEqual(["label.out->display.in"]);
+  });
+
+  test("several port pairs open an explicit choice at the drop point", async ({
+    page,
+  }, testInfo) => {
+    await gotoFixture(page, testInfo);
+    const target = await edgePoint(page, 0.55);
+    await dragTemplateTo(page, "Join text", target);
+    await expect(edgeDropHint(page)).toContainText("choose from 2 port pairs");
+    await page.mouse.up();
+
+    // Nothing is added until the user picks the ports.
+    const choice = portChoice(page);
+    await expect(choice).toBeVisible();
+    await expect(page.getByTestId("node-count")).toHaveText("5");
+    const choices = choice.getByRole("list", { name: "Port pairs that fit this connection" });
+    await expect(choices.getByRole("button")).toHaveText([/Join text.*Left/, /Join text.*Right/]);
+    await expect(choices.getByRole("button").first()).toBeFocused();
+    await captureReview(page, testInfo, "drop-port-choice.png");
+
+    // Escape cancels the drop without adding anything.
+    await page.keyboard.press("Escape");
+    await expect(choice).toHaveCount(0);
+    await expect(page.getByTestId("node-count")).toHaveText("5");
+
+    await dragTemplateTo(page, "Join text", target);
+    await page.mouse.up();
+    await portChoice(page)
+      .getByRole("button", { name: "Insert Join text Right (string) to Text (string)" })
+      .click();
+    await expect(page.getByTestId("node-count")).toHaveText("6");
+    const inserted = (await readDocument(page)).nodes.find((node) => node.label === "Join text")!;
+    expect(describeEdges(await readDocument(page))).toEqual([
+      `${inserted.id}.text->display.in`,
+      `label.out->${inserted.id}.right`,
+    ]);
+  });
+});
+
+test.describe("connection and port menus", () => {
+  test.skip(({ isMobile }) => isMobile, "Desktop pointer and keyboard entry");
+
+  test("the edge menu opens the node search for that connection", async ({ page }, testInfo) => {
+    await gotoFixture(page, testInfo);
+    const at = await edgePoint(page, 0.5);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+
+    const menu = page.locator('[data-slot="workflow-builder-edge-menu"]');
+    await expect(menu).toBeVisible();
+    await menu.getByRole("menuitem", { name: "Insert node…" }).click();
+
+    const search = page.locator('[data-slot="workflow-node-search"]');
+    await expect(search).toHaveAttribute("data-node-search-mode", "insert");
+    await expect(search).toContainText("Inserts into Label.Out → Display.In");
+    // One entry per legal port pair; templates refused for their types are disabled.
+    await expect(search.locator('[role="option"]:not([aria-disabled="true"])')).toHaveText([
+      /Trim text/,
+      /Join text.*Left → Text/,
+      /Join text.*Right → Text/,
+    ]);
+    await expect(search.locator('[role="option"][aria-disabled="true"]')).toHaveText([
+      /Format number/,
+      /Parse number/,
+    ]);
+    await captureReview(page, testInfo, "edge-menu-search.png");
+
+    // The search takes focus once the edge menu has closed.
+    await expect(search.getByRole("combobox")).toBeFocused();
+    await page.keyboard.type("right");
+    await page.keyboard.press("Enter");
+    await expect(search).toHaveCount(0);
+    await expect(page.getByTestId("node-count")).toHaveText("6");
+    const inserted = (await readDocument(page)).nodes.find((node) => node.label === "Join text")!;
+    expect(describeEdges(await readDocument(page))).toEqual([
+      `${inserted.id}.text->display.in`,
+      `label.out->${inserted.id}.right`,
+    ]);
+    await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    expect(describeEdges(await readDocument(page))).toEqual(["label.out->display.in"]);
+
+    // Keyboard: Shift+F10 on the focused connection opens the same menu; Delete connection.
+    await page
+      .locator('[data-slot="workflow-builder-edge-hit"][data-edge-id="label-display"]')
+      .focus();
+    await page.keyboard.press("Shift+F10");
+    await expect(menu).toBeVisible();
+    await menu.getByRole("menuitem", { name: "Delete connection" }).click();
+    await expect(page.getByTestId("edge-count")).toHaveText("0");
+  });
+
+  test("the port menu offers registered conversions for a refused target", async ({
+    page,
+  }, testInfo) => {
+    await gotoFixture(page, testInfo);
+    const port = page
+      .locator(
+        '[data-slot="workflow-builder-node"][data-node-id="count"] [data-slot="workflow-node-port"][data-port-direction="output"][data-port-id="out"]',
+      )
+      .first();
+    await port.click({ button: "right" });
+
+    const menu = page.locator('[data-slot="workflow-port-connection-menu"]');
+    await expect(menu).toBeVisible();
+    // Report's text input is refused for its type and stays disabled, with the converter offered.
+    await expect(menu.getByRole("menuitem", { name: "Report In", exact: true })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    const convert = menu.getByRole("menuitem", {
+      name: "Convert with Format number: Report In",
+    });
+    await expect(convert).toBeVisible();
+    // An occupied input is never offered a conversion.
+    await expect(
+      menu.getByRole("menuitem", { name: "Convert with Format number: Display In" }),
+    ).toHaveCount(0);
+    await captureReview(page, testInfo, "port-menu-conversion.png");
+
+    await convert.click();
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByTestId("node-count")).toHaveText("6");
+    const converter = (await readDocument(page)).nodes.find(
+      (node) => node.label === "Format number",
+    )!;
+    expect(describeEdges(await readDocument(page))).toEqual([
+      `count.out->${converter.id}.value`,
+      `${converter.id}.text->report.in`,
+      "label.out->display.in",
+    ]);
+    await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await expect(page.getByTestId("node-count")).toHaveText("5");
+  });
+});
+
+test.describe("touch", () => {
+  test.skip(({ isMobile }) => !isMobile, "Touch gestures on a phone");
+
+  async function touchSession(page: Page) {
+    const session = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", point?: Point) =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: point ? [{ x: point.x, y: point.y }] : [],
+      });
+    return { session, touch };
+  }
+
+  /**
+   * Taps a visible element at its centre. The phone fixture page is taller than the layout
+   * viewport, so locator.tap() hit-checks layout coordinates against a panned visual viewport.
+   */
+  async function tapCenter(page: Page, locator: ReturnType<Page["locator"]>) {
+    await expect(locator).toBeVisible();
+    const point = await center(locator);
+    await page.touchscreen.tap(point.x, point.y);
+  }
+
+  /** The phone fixture stacks its palette over the canvas: minimize it and bring the canvas up. */
+  async function gotoTouchCanvas(page: Page, testInfo: TestInfo) {
+    await gotoFixture(page, testInfo);
+    await page.getByRole("button", { name: "Minimize node palette" }).tap();
+    await page.locator("[data-slot='workflow-builder-surface']").first().scrollIntoViewIfNeeded();
+  }
+
+  test("a node dragged by touch onto a connection is inserted", async ({ page }, testInfo) => {
+    await gotoTouchCanvas(page, testInfo);
+    const title = nodeTitle(page, "tidy");
+    await title.scrollIntoViewIfNeeded();
+    const from = await center(title);
+    const to = await edgePoint(page, 0.2);
+    const { session, touch } = await touchSession(page);
+    await touch("touchStart", from);
+    for (let step = 1; step <= 10; step += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- touch moves are dispatched in order.
+      await touch("touchMove", {
+        x: from.x + ((to.x - from.x) * step) / 10,
+        y: from.y + ((to.y - from.y) * step) / 10,
+      });
+    }
+    await expect(edgeDropPreview(page)).toHaveAttribute("data-valid", "true");
+    await page.waitForTimeout(150);
+    await touch("touchEnd");
+    await session.detach();
+
+    expect(describeEdges(await readDocument(page))).toEqual([
+      "label.out->tidy.text",
+      "tidy.text->display.in",
+    ]);
+    await captureReview(page, testInfo, "touch-drop-node.png");
+  });
+
+  test("a long-press on a connection opens its menu and node search", async ({
+    page,
+  }, testInfo) => {
+    await gotoTouchCanvas(page, testInfo);
+    const at = await edgePoint(page, 0.1);
+    const { session, touch } = await touchSession(page);
+    await touch("touchStart", at);
+    await page.waitForTimeout(700);
+    await touch("touchEnd");
+    await session.detach();
+
+    const menu = page.locator('[data-slot="workflow-builder-edge-menu"]');
+    await expect(menu).toBeVisible();
+    await tapCenter(page, menu.getByRole("menuitem", { name: "Insert node…" }));
+    const search = page.locator('[data-slot="workflow-node-search"]');
+    await expect(search).toHaveAttribute("data-node-search-mode", "insert");
+    await tapCenter(page, search.getByRole("option").filter({ hasText: "Trim text" }));
+    await expect(page.getByTestId("node-count")).toHaveText("6");
+    const inserted = (await readDocument(page)).nodes.find((node) => node.label === "Trim text")!;
+    expect(describeEdges(await readDocument(page))).toEqual([
+      `label.out->${inserted.id}.text`,
+      `${inserted.id}.text->display.in`,
+    ]);
   });
 });

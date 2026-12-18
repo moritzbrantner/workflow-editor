@@ -101,8 +101,9 @@ const text = { kind: "string" } as const;
 const count = { kind: "number" } as const;
 
 /**
- * `?fixture=conversion` (#256): a text connection to split and a number source whose direct
- * connection to a text input is refused, with a catalog that holds one converter (Format number),
+ * `?fixture=conversion` (#256): a text connection to split, an unconnected text node to drag onto
+ * it, and a number source whose direct connection to a text input is refused, with a catalog that
+ * holds one converter (Format number),
  * a text template with several inputs (Join text) and one in the wrong direction (Parse number).
  */
 const conversionDocument: WorkflowEditorDocument = normalizeWorkflowEditorDocument({
@@ -138,6 +139,16 @@ const conversionDocument: WorkflowEditorDocument = normalizeWorkflowEditorDocume
       x: 640,
       y: 260,
       inputs: [{ id: "in", label: "In", type: text }],
+    },
+    // An unconnected text node to drag onto a connection.
+    {
+      id: "tidy",
+      label: "Tidy",
+      kind: "test.tidy",
+      x: 60,
+      y: 140,
+      inputs: [{ id: "text", label: "Text", type: text }],
+      outputs: [{ id: "text", label: "Text", type: text }],
     },
   ],
   edges: [

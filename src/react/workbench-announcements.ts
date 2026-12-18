@@ -146,13 +146,20 @@ export function describeWorkflowWorkbenchDocumentChange(
   return parts.length > 0 ? `${parts.join(". ")}.` : null;
 }
 
-/** Describes a rejected connection attempt for an ARIA live region. */
-export function describeWorkflowWorkbenchConnectionRejection(
+/** The validator's reason for a refused connection, as a clause without a final period. */
+export function describeWorkflowWorkbenchConnectionRejectionReason(
   validity: WorkflowEditorConnectionValidity,
 ): string {
   const reason =
     validity.message?.trim() ||
     (validity.reason ? rejectionFallbacks[validity.reason] : undefined) ||
     "the ports are incompatible";
-  return `Connection rejected: ${reason.replace(/\.$/, "")}.`;
+  return reason.replace(/\.$/, "");
+}
+
+/** Describes a rejected connection attempt for an ARIA live region. */
+export function describeWorkflowWorkbenchConnectionRejection(
+  validity: WorkflowEditorConnectionValidity,
+): string {
+  return `Connection rejected: ${describeWorkflowWorkbenchConnectionRejectionReason(validity)}.`;
 }

@@ -125,6 +125,54 @@ describe("node search candidates", () => {
     ]);
   });
 
+  test("from a connection, offers one entry per legal port pair of the shared bridge model", () => {
+    const connection = {
+      connection: {
+        sourceNodeId: "source",
+        sourcePortId: "out",
+        targetNodeId: "sink",
+        targetPortId: "in",
+      },
+      replacingEdgeId: "source-sink",
+    };
+    const candidates = getWorkflowNodeSearchCandidates({
+      document: {
+        ...document,
+        edges: [{ id: "source-sink", ...connection.connection }],
+      },
+      templates: [
+        ...templates,
+        {
+          id: "join",
+          label: "Join",
+          inputs: [
+            { id: "left", label: "Left", type: stringType },
+            { id: "right", label: "Right", type: stringType },
+          ],
+          outputs: [{ id: "out", label: "Out", type: stringType }],
+        },
+      ],
+      connection,
+      position: { x: 300, y: 40 },
+    });
+    expect(
+      candidates.map((candidate) => [
+        candidate.template.id,
+        candidate.bridge
+          ? `${candidate.bridge.inputPortId}->${candidate.bridge.outputPortId}`
+          : null,
+        candidate.disabledReason ? "disabled" : null,
+      ]),
+    ).toEqual([
+      // Pair connects only through its string input; Join is listed once per input.
+      ["pair", "name->out", null],
+      ["join", "left->out", null],
+      ["join", "right->out", null],
+    ]);
+    // Templates without both an input and an output cannot sit inside a connection.
+    expect(filterWorkflowNodeSearchCandidates(candidates, "right")).toHaveLength(1);
+  });
+
   test("filters with the palette search text and ranks label prefixes first", () => {
     const candidates = getWorkflowNodeSearchCandidates({
       document,

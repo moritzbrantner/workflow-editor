@@ -45,6 +45,8 @@ The node search creates a palette template where you are working (#255). It open
 - the **Add node** toolbar command (also in the mobile Actions sheet), at the canvas centre;
 - **Create connected node…** in a port's connection menu (right-click, the context-menu key or
   Shift+F10 on a port);
+- **Insert node…** in a connection's menu, which inserts the chosen node into that connection (see
+  below);
 - a wire dragged from an output and released over the empty canvas (mouse, pen or touch), at the
   release point. The wire's preview clears and the search connects the chosen node to that output.
   A release on a node body, on a port that refuses the wire, or a dragged existing connection end
@@ -92,19 +94,63 @@ inputs are never offered conversions.
 
 ![A refused number-to-text connection offering Format number](review/256-connection-bridges/chromium-conversion-offer.png)
 
-Both entry points use one model. `findWorkflowEditorConnectionBridgePorts` lists the legal port
+The same insertion works directly on the canvas:
+
+- **Drag a node onto a connection.** Drag an existing node (mouse, pen or touch) or a palette
+  template over a connection. The connection under the pointer previews the drop. When exactly one
+  input and output pair fits, dashed wires lead to the node's ports and the hint names them
+  ("Insert Tidy: Text → Text"). A refused node shows the validator's reason ("Can't insert
+  Report: …"). Releasing a fitting node splits the connection in one undoable edit. A dragged node
+  stays where it was released, and its move is committed with the split. A template is centred on
+  the drop point. When several pairs fit, the hint says so, and the drop opens the pairs as a list
+  at the drop point. Nothing is inserted until you choose. Escape, **Dismiss** or a press outside
+  leaves the edge alone: a dragged node stays where you released it, and a template is not added.
+  A refused drop is an ordinary move or palette drop.
+- **The connection menu.** Right-click a connection, long-press it on touch, or press the
+  context-menu key or Shift+F10 on a focused connection. **Insert node…** opens the node search
+  at that point, listing every template once per legal port pair, with templates refused for their
+  types disabled and explained. The chosen template is centred there and inserted in one undoable
+  edit. **Delete connection** removes it.
+- **The port menu.** A target refused for its type, payload mode or media type stays disabled with
+  its diagnostic, and each registered conversion that bridges it is listed below it as
+  **Convert with …**. Choosing one inserts the converter and connects both sides in one undoable
+  edit. Occupied inputs and cycles are never offered conversions.
+
+![Dragging Tidy onto a connection previews the insertion](review/256-connection-bridges/chromium-drop-node-preview.png)
+
+![A template with two fitting inputs asks at the drop point](review/256-connection-bridges/chromium-drop-port-choice.png)
+
+![Insert node… from the connection menu opens the node search for that connection](review/256-connection-bridges/chromium-edge-menu-search.png)
+
+![The port menu offers Format number for a refused text input](review/256-connection-bridges/chromium-port-menu-conversion.png)
+
+All entry points use one model. `findWorkflowEditorConnectionBridgePorts` lists the legal port
 pairs for any node, new or existing. `findWorkflowEditorConnectionBridges` lists them for templates.
 `bridgeWorkflowEditorConnection` commits one pair. Each leg is checked with
 `validateWorkflowEditorConnection`, the validator that dragged connections use. The second leg is
-checked after the first is applied, so propagated types count.
+checked after the first is applied, so propagated types count. The workbench's bridge service
+(`context.connectionBridges`, in `src/react/connection-bridge-model.ts`) wraps it:
+
+- `find(request)` lists the catalog templates for a connection, one choice per port pair.
+- `match(request, subject)` lists the pairs of one template or existing node
+  (`{ type: "template", templateId }` or `{ type: "node", nodeId }`), or the validator's refusal.
+  The canvas drop verdict comes from it through `getWorkflowConnectionBridgeDropVerdict`.
+- `apply(request, choice, placement)` commits one choice as one undoable edit.
+  `placement.position` centres a new node, and `placement.nodePositions` commits moved nodes with
+  the split.
 
 To offer a new conversion, add a template whose ports declare it. For example, a `Format number`
 template has a `number` input and a `string` output. No conversion is built in. Only valid
 templates that the palette shows are considered. Custom inspectors can render
-`WorkflowConnectionInsertionSection` with `context.connectionBridges`.
+`WorkflowConnectionInsertionSection` with `context.connectionBridges`. A new entry point builds a
+`WorkflowConnectionBridgeRequest` (`getWorkflowEdgeBridgeRequest(edge)` for an existing edge) and
+calls the same service, so it gets the same choices and the same edit.
 
-Dragging a node onto a connection needs a node-over-edge seam and an edge action menu from
-`GraphCanvas` (graph-editor#200). When those exist, they will call the same functions.
+GraphCanvas owns the gestures: hit-testing a dragged node or payload against connections, the drop
+preview, the connection menu with its long-press, and focus return (graph-editor#200). The
+workbench only answers `getNodeDropOnEdge`, `onNodeDropOnEdge` and `getEdgeMenuItems`. Browsers
+reveal a palette drag's payload only at the drop, so the workbench remembers the dragged template
+from the drag start for the preview.
 
 ### Bundling connections with wire ties
 
