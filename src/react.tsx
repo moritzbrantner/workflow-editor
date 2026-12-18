@@ -56,6 +56,15 @@ export type {
   WorkflowWorkbenchInspectorFieldRendererProps,
   WorkflowWorkbenchInspectorFieldRenderers,
 } from "./react/inspector-field-sections";
+export type {
+  WorkflowConnectionBridgeChoice,
+  WorkflowConnectionBridgeRequest,
+  WorkflowWorkbenchConnectionBridges,
+} from "./react/connection-bridge-model";
+export {
+  WorkflowConnectionBridgeChoices,
+  WorkflowConnectionInsertionSection,
+} from "./react/connection-bridge-choices";
 export { WorkflowWorkbenchInspector } from "./react/workbench-inspector";
 export { WorkflowWorkbenchOverlayPanel } from "./react/workbench-overlay-panel";
 export { WorkflowWorkbenchPalette } from "./react/workbench-palette";

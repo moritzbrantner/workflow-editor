@@ -91,6 +91,9 @@ export function areWorkflowEditorTemplateRevisionsCompatible(a: Pick<WorkflowEdi
 export function assertWorkflowEditorDocument<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(value: unknown, options?: WorkflowEditorDocumentValidationOptions): asserts value is WorkflowEditorDocument<TNodeData, TEdgeData>;
 
 // @public
+export function bridgeWorkflowEditorConnection<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, connection: WorkflowEditorConnectionInput, bridge: WorkflowEditorConnectionBridge<TNodeData>, options?: WorkflowEditorConnectionBridgeOptions): WorkflowEditorConnectionBridgeResult<TNodeData, TEdgeData> | null;
+
+// @public
 export function buildWorkflowEditorBundle<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(library: WorkflowEditorLibrary<TNodeData, TEdgeData>, rootDocumentId: string, options?: {
     exportedAt?: string;
 }): WorkflowEditorBundleResult<WorkflowEditorBundle<TNodeData, TEdgeData>>;
@@ -785,6 +788,14 @@ export function encodeWorkflowEditorSharePayload(payload: unknown): Promise<stri
 // @public
 export function extractWorkflowEditorTypeDeclarations(declarations: string | undefined, typeSources: readonly string[]): string;
 
+// @public
+export function findWorkflowEditorConnectionBridgePorts<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, connection: WorkflowEditorConnectionInput, node: WorkflowEditorNode<TNodeData>, options?: WorkflowEditorConnectionBridgeOptions): WorkflowEditorConnectionBridgePortMatch;
+
+// @public
+export function findWorkflowEditorConnectionBridges<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>, TTemplateData = Record<string, unknown>>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, connection: WorkflowEditorConnectionInput, templates: ReadonlyArray<WorkflowEditorNodeTemplate<TTemplateData>>, options: WorkflowEditorConnectionBridgeOptions & {
+    createNode: (template: WorkflowEditorNodeTemplate<TTemplateData>, document: WorkflowEditorDocument<TNodeData, TEdgeData>) => WorkflowEditorNode<TNodeData>;
+}): Array<WorkflowEditorConnectionBridgeCandidate<TTemplateData>>;
+
 // @public (undocumented)
 export function findWorkflowEditorEdge<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>>(document: WorkflowEditorDocument<TNodeData, TEdgeData>, edgeId: string): WorkflowEditorEdge<TEdgeData> | undefined;
 
@@ -1348,6 +1359,39 @@ export function validateWorkflowEditorOutputDraft(document: WorkflowEditorDocume
 // @public (undocumented)
 export function validateWorkflowEditorTriggers(triggers: readonly WorkflowEditorTrigger[] | undefined, context?: WorkflowEditorTriggerValidationContext): WorkflowEditorTriggerDiagnostic[];
 
+// @public
+export type WorkflowConnectionBridgeChoice = {
+    id: string;
+    templateId: string;
+    templateLabel: string;
+    inputPortId: string;
+    inputLabel: string;
+    inputType?: string;
+    outputPortId: string;
+    outputLabel: string;
+    outputType?: string;
+};
+
+// @public
+export function WorkflowConnectionBridgeChoices(input: {
+    choices: readonly WorkflowConnectionBridgeChoice[];
+    disabled?: boolean;
+    label: string;
+    onChoose: (choice: WorkflowConnectionBridgeChoice) => void;
+}): react.JSX.Element;
+
+// @public
+export type WorkflowConnectionBridgeRequest = {
+    connection: WorkflowEditorConnectionInput;
+    replacingEdgeId?: string;
+};
+
+// @public
+export function WorkflowConnectionInsertionSection<TEdgeData>(input: {
+    connectionBridges: WorkflowWorkbenchConnectionBridges;
+    edge: WorkflowEditorEdge<TEdgeData>;
+}): react.JSX.Element;
+
 // @public (undocumented)
 export function WorkflowEditor<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData, TAppSettings extends Record<string, unknown> = Record<string, unknown>>(input: WorkflowEditorProps<TNodeData, TEdgeData, TTemplateData, TAppSettings>): react.JSX.Element;
 
@@ -1767,6 +1811,40 @@ export type WorkflowEditorCompositionBoundary = {
     wrapperPortId: string;
     nodeId: string;
     portId: string;
+};
+
+// @public
+export type WorkflowEditorConnectionBridge<TNodeData = Record<string, unknown>> = WorkflowEditorConnectionBridgePorts & {
+    node: WorkflowEditorNode<TNodeData>;
+};
+
+// @public
+export type WorkflowEditorConnectionBridgeCandidate<TTemplateData = Record<string, unknown>> = WorkflowEditorConnectionBridgePorts & {
+    template: WorkflowEditorNodeTemplate<TTemplateData>;
+};
+
+// @public
+export type WorkflowEditorConnectionBridgeOptions = WorkflowEditorTypeValidationOptions & {
+    replacingEdgeId?: string;
+};
+
+// @public
+export type WorkflowEditorConnectionBridgePortMatch = {
+    ports: WorkflowEditorConnectionBridgePorts[];
+    rejection?: WorkflowEditorConnectionValidity;
+};
+
+// @public
+export type WorkflowEditorConnectionBridgePorts = {
+    inputPortId: string;
+    outputPortId: string;
+};
+
+// @public
+export type WorkflowEditorConnectionBridgeResult<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>> = {
+    document: WorkflowEditorDocument<TNodeData, TEdgeData>;
+    nodeId: string;
+    edgeIds: [string, string];
 };
 
 // @public (undocumented)
@@ -3668,6 +3746,12 @@ export type WorkflowWorkbenchChrome<TNodeData extends Record<string, unknown> = 
 // @public (undocumented)
 export type WorkflowWorkbenchChromeRenderer<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData> = (controller: WorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>) => ReactNode;
 
+// @public
+export type WorkflowWorkbenchConnectionBridges = {
+    find(request: WorkflowConnectionBridgeRequest): WorkflowConnectionBridgeChoice[];
+    apply(request: WorkflowConnectionBridgeRequest, choice: WorkflowConnectionBridgeChoice): boolean;
+};
+
 // @public (undocumented)
 export type WorkflowWorkbenchController<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData> = {
     graph: GraphWorkbenchController<TNodeData, TEdgeData, WorkflowEditorPortType>;
@@ -3808,6 +3892,7 @@ export type WorkflowWorkbenchInspectorContext<TNodeData extends Record<string, u
     typeDefinitions?: readonly WorkflowEditorTypeDefinition[];
     inspectorFields?: (node: WorkflowEditorNode<TNodeData>) => readonly WorkflowEditorInspectorFieldDefinition[];
     inspectorFieldRenderers?: WorkflowWorkbenchInspectorFieldRenderers;
+    connectionBridges?: WorkflowWorkbenchConnectionBridges;
 };
 
 // @public (undocumented)
@@ -3964,7 +4049,7 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 
 // Warnings were encountered during analysis:
 //
-// dist/core-workflow-outputs-CRAdFyO9.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
+// dist/core-workflow-outputs-B22lAxfR.d.ts:29:5 - (ae-forgotten-export) The symbol "WorkflowEditorNodeTemplateDiagnosticCode" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:189:5 - (ae-forgotten-export) The symbol "ChromeController" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorBundleActions" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:312:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonActions" needs to be exported by the entry point index.d.ts
@@ -3977,11 +4062,11 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // dist/editor.d.ts:458:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:495:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:182:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BP6DJ-rV.d.ts:214:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BP6DJ-rV.d.ts:218:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BP6DJ-rV.d.ts:220:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BP6DJ-rV.d.ts:251:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BP6DJ-rV.d.ts:258:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Dq_j8HgY.d.ts:248:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Dq_j8HgY.d.ts:252:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Dq_j8HgY.d.ts:254:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Dq_j8HgY.d.ts:290:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Dq_j8HgY.d.ts:297:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

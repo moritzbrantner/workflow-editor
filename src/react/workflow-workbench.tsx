@@ -75,6 +75,10 @@ import {
   type WorkflowWorkbenchPaletteCategoryGroup,
   type WorkflowWorkbenchPaletteItem,
 } from "./palette-model";
+import {
+  useWorkflowConnectionConversionOffer,
+  WorkflowConnectionConversionOffer,
+} from "./connection-bridge-choices";
 import { useWorkflowPortConnectionMenu, WorkflowPortConnectionMenu } from "./port-connection-menu";
 import { WorkflowSelectionOverlay } from "./selection-overlay";
 import {
@@ -362,6 +366,7 @@ export function WorkflowWorkbench<
     commitViewportChange,
     commitWorkflowEditorConnection,
     composeSelection,
+    connectionBridges,
     copySelection,
     createSelectedNodeWorkflow,
     deleteNode,
@@ -519,20 +524,33 @@ export function WorkflowWorkbench<
     },
     [document, typeDefinitions],
   );
+  const { conversionOffer, offerConversion, chooseConversion, dismissConversion } =
+    useWorkflowConnectionConversionOffer({
+      connectionBridges,
+      document,
+      setAnnouncement,
+      typeDefinitions,
+    });
+  const offerConversionRef = useRef(offerConversion);
+  offerConversionRef.current = offerConversion;
   // The workbench announcer is the one live region for refused connections, with the workflow's
-  // own reason (the canvas only knows its closed set of generic reasons).
+  // own reason (the canvas only knows its closed set of generic reasons). A type refusal that a
+  // registered template can convert also opens an explicit conversion offer (#256).
   const announceWorkflowConnectionRejection = useCallback(
     (rejection: GraphCanvasConnectionRejection) => {
-      const validity = validateWorkflowEditorConnection(
-        document,
-        toWorkflowWorkbenchConnectionInput(rejection.connection),
-        { typeDefinitions },
-      );
-      setAnnouncement(
-        describeWorkflowWorkbenchConnectionRejection(
+      const connection = toWorkflowWorkbenchConnectionInput(rejection.connection);
+      const validity = validateWorkflowEditorConnection(document, connection, { typeDefinitions });
+      offerConversionRef.current({
+        connection,
+        input: rejection.input,
+        message: describeWorkflowWorkbenchConnectionRejection(
           validity.valid ? { valid: false, message: rejection.message } : validity,
         ),
-      );
+        reason: validity.valid ? undefined : validity.reason,
+        ...(rejection.operation === "rewire" && rejection.edgeId
+          ? { replacingEdgeId: rejection.edgeId }
+          : {}),
+      });
     },
     [document, typeDefinitions],
   );
@@ -565,6 +583,7 @@ export function WorkflowWorkbench<
     updateSelectedEdge,
     updateSelectedNode,
     updateSelectedNodeWorkflowReference,
+    ...(readOnly ? {} : { connectionBridges }),
     inspectorFields: (node: WorkflowEditorNode<TNodeData>) =>
       inspectorFieldsForNode(nodeTemplates, node, (portId) =>
         Boolean(documentContext.getIncomingEdgeToPort(node.id, portId)),
@@ -1554,6 +1573,7 @@ export function WorkflowWorkbench<
                   }}
                   onConnectionStart={() => {
                     connectionInProgressRef.current = true;
+                    dismissConversion();
                   }}
                   onConnectionCancel={() => {
                     connectionInProgressRef.current = false;
@@ -1572,6 +1592,13 @@ export function WorkflowWorkbench<
                     openSelectedNodeWorkflow();
                   }}
                 />
+                {conversionOffer && !readOnly ? (
+                  <WorkflowConnectionConversionOffer
+                    offer={conversionOffer}
+                    onChoose={chooseConversion}
+                    onDismiss={dismissConversion}
+                  />
+                ) : null}
                 {portConnectionMenu ? (
                   <WorkflowPortConnectionMenu
                     document={document}

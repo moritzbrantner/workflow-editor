@@ -228,6 +228,17 @@ export {
   type WorkflowEditorNodeTemplateRegistryEntry,
 } from "./core-template-registry";
 export {
+  bridgeWorkflowEditorConnection,
+  findWorkflowEditorConnectionBridgePorts,
+  findWorkflowEditorConnectionBridges,
+  type WorkflowEditorConnectionBridge,
+  type WorkflowEditorConnectionBridgeCandidate,
+  type WorkflowEditorConnectionBridgeOptions,
+  type WorkflowEditorConnectionBridgePortMatch,
+  type WorkflowEditorConnectionBridgePorts,
+  type WorkflowEditorConnectionBridgeResult,
+} from "./core-connection-bridges";
+export {
   createWorkflowEditorTriggerDeployment,
   isWorkflowEditorCronExpression,
   normalizeWorkflowEditorTriggers,
