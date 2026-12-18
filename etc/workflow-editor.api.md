@@ -1336,6 +1336,7 @@ export function useWorkflowEditorController<TNodeData extends Record<string, unk
         undo: () => void;
         updateActiveDocument: (document: WorkflowEditorDocument<TNodeData, TEdgeData>, options?: {
             root?: boolean;
+            transient?: boolean;
         }) => void;
         switchTab: (tabId: string) => void;
         closeTab: (tabId: string) => void;
@@ -2417,6 +2418,7 @@ export type WorkflowEditorGroup<TData = Record<string, unknown>> = GraphEditorGr
 export type WorkflowEditorHistoryCommitOptions = WorkflowEditorHistoryOptions & {
     selectionBefore?: WorkflowEditorSelectionState;
     selectionAfter?: WorkflowEditorSelectionState;
+    transient?: boolean;
 };
 
 // @public (undocumented)
@@ -2443,6 +2445,7 @@ export type WorkflowEditorHistoryState<TNodeData = Record<string, unknown>, TEdg
     pastSelections?: Array<WorkflowEditorHistorySelection | null>;
     futureSelections?: Array<WorkflowEditorHistorySelection | null>;
     selection?: WorkflowEditorSelectionState;
+    gestureStart?: WorkflowEditorDocument<TNodeData, TEdgeData>;
 };
 
 // @public
@@ -4000,6 +4003,11 @@ export type WorkflowWorkbenchController<TNodeData extends Record<string, unknown
 // @public (undocumented)
 export type WorkflowWorkbenchControllerProps<TNodeData extends Record<string, unknown> = Record<string, unknown>, TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData> = WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>;
 
+// @public
+export type WorkflowWorkbenchDocumentChange = {
+    transient: true;
+};
+
 // @public (undocumented)
 export type WorkflowWorkbenchExecutionContext<TNodeData extends Record<string, unknown> = Record<string, unknown>> = {
     execution: WorkflowExecutionSnapshot;
@@ -4166,7 +4174,7 @@ export type WorkflowWorkbenchProps<TNodeData extends Record<string, unknown> = R
     };
     showGraphStats?: boolean;
     showShortcutHint?: boolean;
-    onDocumentChange?: (document: WorkflowEditorDocument<TNodeData, TEdgeData>) => void;
+    onDocumentChange?: (document: WorkflowEditorDocument<TNodeData, TEdgeData>, change?: WorkflowWorkbenchDocumentChange) => void;
     onSelectionChange?: (selection: WorkflowWorkbenchSelection<TNodeData, TEdgeData>) => void;
     onSelectionStateChange?: (selection: WorkflowEditorSelectionState) => void;
     onViewportChange?: (viewport: WorkflowEditorViewport) => void;
@@ -4232,13 +4240,13 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // dist/editor.d.ts:533:5 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonState" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:534:5 - (ae-forgotten-export) The symbol "WorkflowEditorPendingRestore" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:535:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
-// dist/editor.d.ts:573:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
+// dist/editor.d.ts:574:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:182:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-DwHVB2Ob.d.ts:316:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-DwHVB2Ob.d.ts:320:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-DwHVB2Ob.d.ts:322:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-DwHVB2Ob.d.ts:374:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-DwHVB2Ob.d.ts:381:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Bqp8OTo4.d.ts:316:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Bqp8OTo4.d.ts:320:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Bqp8OTo4.d.ts:322:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Bqp8OTo4.d.ts:374:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-Bqp8OTo4.d.ts:381:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

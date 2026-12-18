@@ -98,6 +98,30 @@ export function createWorkflowWorkbenchDocumentOperation<
   };
 }
 
+/**
+ * Whether nodes GraphCanvas reports only move the nodes it shows, as a drag frame or a keyboard
+ * nudge does (#300), rather than removing, adding or otherwise changing one.
+ */
+export function isWorkflowWorkbenchNodeMove(
+  shown: readonly Record<string, unknown>[],
+  reported: readonly Record<string, unknown>[],
+) {
+  if (shown.length !== reported.length) {
+    return false;
+  }
+  const shownById = new Map(shown.map((node) => [node.id, node]));
+  return reported.every((node) => {
+    const shownNode = shownById.get(node.id);
+    if (!shownNode) {
+      return false;
+    }
+    const keys = new Set([...Object.keys(shownNode), ...Object.keys(node)]);
+    return [...keys].every(
+      (key) => key === "x" || key === "y" || Object.is(shownNode[key], node[key]),
+    );
+  });
+}
+
 export function areWorkflowWorkbenchDocumentsEqual(
   first: WorkflowEditorDocument,
   second: WorkflowEditorDocument,

@@ -130,7 +130,11 @@ import type { GraphEditorOperation } from "@moritzbrantner/graph-editor/operatio
 - `createWorkflowEditorHistory(...)`, `commitWorkflowEditorHistory(...)`,
   `undoWorkflowEditorHistory(...)`, and `redoWorkflowEditorHistory(...)` for
   headless transaction history. Pass `selectionBefore` / `selectionAfter` when committing and
-  undo/redo set `history.selection` to the selection to restore with the document.
+  undo/redo set `history.selection` to the selection to restore with the document. A host that
+  owns history passes the workbench's `onDocumentChange(document, change)` second argument on as
+  the commit options: `{ transient: true }` marks a frame of a gesture such as a node drag, and
+  the next commit without it records the whole gesture as one edit. Other continuous gestures use
+  the same flag.
 - `encodeWorkflowEditorSharePayload(...)` and `decodeWorkflowEditorSharePayload(...)`
   for dependency-free share tokens.
 

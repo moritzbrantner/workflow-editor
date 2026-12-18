@@ -88,6 +88,7 @@ export type {
   WorkflowWorkbenchController,
   WorkflowWorkbenchControllerProps,
   WorkflowWorkbenchExecutionContext,
+  WorkflowWorkbenchDocumentChange,
   WorkflowWorkbenchHistoryControls,
   WorkflowWorkbenchInspectorContext,
   WorkflowWorkbenchIterationBody,

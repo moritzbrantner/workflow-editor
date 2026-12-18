@@ -34,6 +34,12 @@ export type WorkflowEditorHistoryState<
    * they show.
    */
   selection?: WorkflowEditorSelectionState;
+  /**
+   * While `present` shows transient frames of a gesture in progress, such as a node drag (#300):
+   * the document before its first frame. The next commit without `transient` ends the gesture as
+   * one edit from this document.
+   */
+  gestureStart?: WorkflowEditorDocument<TNodeData, TEdgeData>;
 };
 
 /** The selection when an edit was made (undo restores it) and right after it (redo restores it). */
@@ -50,6 +56,13 @@ export type WorkflowEditorHistoryOptions = {
 export type WorkflowEditorHistoryCommitOptions = WorkflowEditorHistoryOptions & {
   selectionBefore?: WorkflowEditorSelectionState;
   selectionAfter?: WorkflowEditorSelectionState;
+  /**
+   * Shows the document as a transient frame of a gesture in progress, such as a node drag, without
+   * adding an edit (#300). The next commit without it ends the gesture: one edit from the document
+   * before the gesture's first frame, or none when the gesture ends where it began. Redo stays
+   * available until the gesture ends with an edit.
+   */
+  transient?: boolean;
 };
 
 export function createWorkflowEditorHistory<
@@ -74,8 +87,20 @@ export function commitWorkflowEditorHistory<
   options: WorkflowEditorHistoryCommitOptions = {},
 ): WorkflowEditorHistoryState<TNodeData, TEdgeData> {
   const nextDocument = normalizeWorkflowEditorDocument(document, historyValidation).document;
-  if (documentsEqual(history.present, nextDocument)) {
-    return history;
+  if (options.transient) {
+    return documentsEqual(history.present, nextDocument)
+      ? history
+      : {
+          ...history,
+          present: nextDocument,
+          gestureStart: history.gestureStart ?? history.present,
+        };
+  }
+  const { gestureStart, ...settled } = history;
+  const start = gestureStart ?? history.present;
+  if (documentsEqual(start, nextDocument)) {
+    // A gesture that ends where it began is no edit.
+    return gestureStart ? { ...settled, present: gestureStart } : history;
   }
 
   const limit = Math.max(1, Math.trunc(options.limit ?? defaultWorkflowEditorHistoryLimit));
@@ -84,7 +109,7 @@ export function commitWorkflowEditorHistory<
   const entry = before && after ? { before, after } : null;
   return withPresentSelection(
     {
-      past: [...history.past, history.present].slice(-limit),
+      past: [...history.past, start].slice(-limit),
       present: nextDocument,
       future: [],
       pastSelections: [...pastSelectionsOf(history), entry].slice(-limit),

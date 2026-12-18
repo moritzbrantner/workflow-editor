@@ -353,6 +353,7 @@ export {
   type WorkflowWorkbenchPanelState,
   type WorkflowWorkbenchToolbarOverflow,
   type WorkflowWorkbenchPaletteItem,
+  type WorkflowWorkbenchDocumentChange,
   type WorkflowWorkbenchHistoryControls,
   type WorkflowWorkbenchProps,
   type WorkflowWorkbenchSelection,

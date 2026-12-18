@@ -122,6 +122,7 @@ import {
   hasWorkflowWorkbenchSelection,
   inspectorFieldsForNode,
   isWorkflowEditorComposedNode,
+  isWorkflowWorkbenchNodeMove,
   keepDesignPresentation,
   normalizeWorkflowEditorViewport,
   toUiConnectionInvalidReason,
@@ -142,7 +143,7 @@ import type {
   WorkflowWorkbenchInspectorContext,
   WorkflowWorkbenchProps,
 } from "./workbench-types";
-import { WorkflowBuilder } from "./workflow-builder";
+import { WorkflowBuilder, type WorkflowBuilderNodeData } from "./workflow-builder";
 import {
   fromUiWorkflowBuilderEdges,
   fromUiWorkflowBuilderNodes,
@@ -206,10 +207,8 @@ export function WorkflowWorkbench<
   const draggedTemplateRef = useRef<WorkflowWorkbenchPaletteItem<TTemplateData> | null>(null);
   const connectionInProgressRef = useRef(false);
   const uiCreatedConnectionCommitKeyRef = useRef<string | null>(null);
-  const pendingNodeSnapRef = useRef<{
-    document: WorkflowEditorDocument<TNodeData, TEdgeData>;
-    nodeIds: Set<string>;
-  } | null>(null);
+  // Nodes a drag snapped to a compatible port; its end connects them (#300).
+  const pendingNodeSnapRef = useRef<ReadonlySet<string> | null>(null);
   const runtime = useWorkflowWorkbenchRuntime({
     sourceDocument,
     linkedTemplates: nodeTemplates as unknown as readonly WorkflowEditorNodeTemplate<TNodeData>[],
@@ -815,11 +814,13 @@ export function WorkflowWorkbench<
         focus: true,
         anchor: drop.clientPoint,
         placement,
-        ...(moved !== document ? { onDismiss: () => commitDocument(moved) } : {}),
+        // The drag stays open until then (#300): a choice records the move with the split, and
+        // dismissing records the move alone.
+        onDismiss: () => commitDocument(moved, { drag: "end" }),
       });
     }
-    // The drop is taken: GraphCanvas skips onNodesChangeEnd, and the pointer-up snap would replay
-    // the pre-drop document over the split.
+    // The drop is taken: GraphCanvas skips onNodesChangeEnd, so the drag's port snap never
+    // connects the node elsewhere.
     pendingNodeSnapRef.current = null;
     draggedTemplateRef.current = null;
     return true;
@@ -870,44 +871,73 @@ export function WorkflowWorkbench<
     ];
   };
 
-  const completePendingNodeSnap = () => {
-    const pendingSnap = pendingNodeSnapRef.current;
-
-    if (!pendingSnap) {
-      return;
+  /**
+   * The latest document with the nodes GraphCanvas reports, built on the changes this event
+   * already made (#302): GraphCanvas reports from the rendered graph, which still holds what an
+   * earlier change removed. A single moved node snaps its position to a compatible port, and is
+   * remembered so the drag's end can connect it.
+   */
+  const withCanvasNodes = (changedNodes: readonly WorkflowBuilderNodeData[]) => {
+    const current = getLatestDocument();
+    const currentNodeById = new Map(current.nodes.map((node) => [node.id, node]));
+    const nodes = changedNodes.filter(
+      (node) => currentNodeById.has(node.id) || !documentContext.nodeById.has(node.id),
+    );
+    const nodeIds = new Set(nodes.map((node) => node.id));
+    const movedNodeIds = nodes
+      .filter((node) => {
+        const currentNode = currentNodeById.get(node.id);
+        return currentNode && (currentNode.x !== node.x || currentNode.y !== node.y);
+      })
+      .map((node) => node.id);
+    // A tie whose whole bundle moves together (a group or multi-node drag or nudge) moves with
+    // it (#168).
+    const nextDocument = normalizeWorkflowEditorDocument(
+      followWorkflowEditorWireTiesToNodes(current, {
+        ...current,
+        nodes: keepDesignPresentation(
+          fromUiWorkflowBuilderNodes([...nodes], current.nodes),
+          documentContext.nodeById,
+        ),
+        edges: current.edges.filter(
+          (edge) => nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
+        ),
+      }),
+    ).document;
+    // Snapping each member separately distorts a group or multi-selection.
+    if (movedNodeIds.length > 1) {
+      pendingNodeSnapRef.current = null;
     }
-
-    pendingNodeSnapRef.current = null;
-    let nextDocument = pendingSnap.document;
-    let changed = false;
-
-    for (const nodeId of pendingSnap.nodeIds) {
-      const snappedDocument = snapWorkflowEditorNodeToCompatiblePort(nextDocument, nodeId, {
+    if (movedNodeIds.length !== 1) {
+      return { document: nextDocument, moved: movedNodeIds.length > 0 };
+    }
+    const movedNodeId = movedNodeIds[0]!;
+    pendingNodeSnapRef.current = new Set([...(pendingNodeSnapRef.current ?? []), movedNodeId]);
+    return {
+      document: snapWorkflowEditorNodePositionToCompatiblePort(nextDocument, movedNodeId, {
         typeDefinitions,
-      });
-
-      if (snappedDocument !== nextDocument) {
-        changed = true;
-      }
-
-      nextDocument = snappedDocument;
-    }
-
-    if (changed) {
-      commitDocument(nextDocument);
-    }
+      }),
+      moved: true,
+    };
   };
 
-  useEffect(() => {
-    const completeSnap = () => completePendingNodeSnap();
-
-    window.addEventListener("pointerup", completeSnap);
-    window.addEventListener("mouseup", completeSnap);
-    return () => {
-      window.removeEventListener("pointerup", completeSnap);
-      window.removeEventListener("mouseup", completeSnap);
-    };
-  });
+  /**
+   * The end of a node drag or nudge: its final positions, connected to a port its single node
+   * snapped to, are one undo step with the frames before them (#300). A release that never moved
+   * a node records nothing.
+   */
+  const commitCanvasNodesEnd = (changedNodes: readonly WorkflowBuilderNodeData[]) => {
+    const { document: movedDocument, moved } = withCanvasNodes(changedNodes);
+    const snapNodeIds = pendingNodeSnapRef.current ?? [];
+    pendingNodeSnapRef.current = null;
+    commitDocument(
+      [...snapNodeIds].reduce(
+        (next, nodeId) => snapWorkflowEditorNodeToCompatiblePort(next, nodeId, { typeDefinitions }),
+        moved ? movedDocument : getLatestDocument(),
+      ),
+      { drag: "end" },
+    );
+  };
 
   useEffect(() => {
     if (!renamingNodeId) {
@@ -1450,10 +1480,9 @@ export function WorkflowWorkbench<
                   nodeSearch.trackPointer(event);
                 }}
                 onPointerUpCapture={clearPendingConnectionAfterTargetClick}
-                onPointerUp={() => {
-                  completePendingNodeSnap();
-                }}
-                onPointerCancel={() => {
+                // A cancelled pointer ends the drag as an ordinary move, without connecting: this
+                // runs before GraphCanvas reports the drag's end.
+                onPointerCancelCapture={() => {
                   pendingNodeSnapRef.current = null;
                 }}
                 onContextMenuCapture={(event) => {
@@ -1735,62 +1764,17 @@ export function WorkflowWorkbench<
                   toolbarLabel="Workflow"
                   onNodesChange={(changedNodes) => {
                     if (!readOnly) {
-                      // Build on the changes this event already made (#302): GraphCanvas reports
-                      // from the rendered graph, which still holds what an earlier change removed.
-                      const current = getLatestDocument();
-                      const currentNodeIds = new Set(current.nodes.map((node) => node.id));
-                      const nodes = changedNodes.filter(
-                        (node) =>
-                          currentNodeIds.has(node.id) || !documentContext.nodeById.has(node.id),
+                      // Drag frames and nudges only move nodes: one undo step at their end
+                      // (#300). Removing or changing a node is its own step.
+                      commitDocument(
+                        withCanvasNodes(changedNodes).document,
+                        isWorkflowWorkbenchNodeMove(uiNodes, changedNodes) ? { drag: "move" } : {},
                       );
-                      const nodeIds = new Set(nodes.map((node) => node.id));
-                      const movedNodeIds = nodes
-                        .filter((node) => {
-                          const currentNode = documentContext.nodeById.get(node.id);
-                          return (
-                            currentNode && (currentNode.x !== node.x || currentNode.y !== node.y)
-                          );
-                        })
-                        .map((node) => node.id);
-                      // A tie whose whole bundle moves together (a group or multi-node drag or
-                      // nudge) moves with it (#168).
-                      const nextDocument = normalizeWorkflowEditorDocument(
-                        followWorkflowEditorWireTiesToNodes(current, {
-                          ...current,
-                          nodes: keepDesignPresentation(
-                            fromUiWorkflowBuilderNodes(nodes, current.nodes),
-                            documentContext.nodeById,
-                          ),
-                          edges: current.edges.filter(
-                            (edge) =>
-                              nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
-                          ),
-                        }),
-                      ).document;
-                      // Snapping each member separately distorts a group or multi-selection.
-                      if (movedNodeIds.length !== 1) {
-                        pendingNodeSnapRef.current = null;
-                        commitDocument(nextDocument);
-                        return;
-                      }
-                      const snappedDocument = snapWorkflowEditorNodePositionToCompatiblePort(
-                        nextDocument,
-                        movedNodeIds[0]!,
-                        { typeDefinitions },
-                      );
-                      const pendingSnap = pendingNodeSnapRef.current ?? {
-                        document: snappedDocument,
-                        nodeIds: new Set<string>(),
-                      };
-                      pendingSnap.document = snappedDocument;
-
-                      for (const nodeId of movedNodeIds) {
-                        pendingSnap.nodeIds.add(nodeId);
-                      }
-
-                      pendingNodeSnapRef.current = pendingSnap;
-
-                      commitDocument(snappedDocument);
+                    }
+                  }}
+                  onNodesChangeEnd={(changedNodes) => {
+                    if (!readOnly) {
+                      commitCanvasNodesEnd(changedNodes);
                     }
                   }}
                   getNodeDragGroupIds={(nodeId) => {
