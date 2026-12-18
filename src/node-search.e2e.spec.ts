@@ -63,6 +63,13 @@ async function emptyCanvasPoint(page: Page, prefer: "right" | "left" = "right") 
   return point!;
 }
 
+/** Screen position of the graph origin: the canvas viewport layer's top-left corner. */
+async function graphOrigin(page: Page) {
+  const box = await page.locator("[data-slot='workflow-builder-viewport']").first().boundingBox();
+  expect(box).not.toBeNull();
+  return { x: box!.x, y: box!.y };
+}
+
 async function nodeCenter(page: Page, nodeId: string) {
   const box = await page
     .locator(`[data-slot='workflow-builder-node'][data-node-id='${nodeId}']`)
@@ -144,6 +151,7 @@ test.describe("node search at the cursor", () => {
       .toBeGreaterThan(1.1);
 
     const point = await emptyCanvasPoint(page);
+    const originAtClick = await graphOrigin(page);
     await page.mouse.click(point.x, point.y, { button: "right" });
     const search = page.getByRole("combobox", { name: "Add node" });
     await expect(search).toBeFocused();
@@ -160,7 +168,12 @@ test.describe("node search at the cursor", () => {
     const created = (await readDocument(page)).nodes.find((node) => node.label === "Decision")!;
     expect(created).toBeTruthy();
     await expect(page.getByTestId("selection-json")).toContainText(`"id":"${created.id}"`);
+    // The canvas chrome may reflow once the new node is selected (the inspector narrows the canvas
+    // and its toolbar can wrap), so compare in graph space: the node sits where the cursor was.
     const center = await nodeCenter(page, created.id);
+    const origin = await graphOrigin(page);
+    center.x -= origin.x - originAtClick.x;
+    center.y -= origin.y - originAtClick.y;
     expect(Math.abs(center.x - point.x)).toBeLessThanOrEqual(2);
     expect(Math.abs(center.y - point.y)).toBeLessThanOrEqual(2);
 
