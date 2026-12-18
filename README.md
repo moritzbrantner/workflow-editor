@@ -134,7 +134,8 @@ import type { GraphEditorOperation } from "@moritzbrantner/graph-editor/operatio
   owns history passes the workbench's `onDocumentChange(document, change)` second argument on as
   the commit options: `{ transient: true }` marks a frame of a gesture such as a node drag, and
   the next commit without it records the whole gesture as one edit. Other continuous gestures use
-  the same flag.
+  the same flag. A commit that changes only the viewport (pan, zoom, fit, find focus) updates
+  `history.present` without adding an edit, and undo/redo keep the current viewport.
 - `encodeWorkflowEditorSharePayload(...)` and `decodeWorkflowEditorSharePayload(...)`
   for dependency-free share tokens.
 
