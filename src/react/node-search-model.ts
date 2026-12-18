@@ -28,6 +28,12 @@ export type WorkflowNodeSearchOrigin = {
   direction: "input" | "output";
   nodeId: string;
   portId: string;
+  /**
+   * Horizontal distance, in graph units, between the search position and the created node's
+   * connecting side. Defaults to {@link workflowNodeSearchPortGap}, for a search opened at the
+   * port itself; a wire released on the canvas uses `0`, so the node starts where the wire ended.
+   */
+  gap?: number;
 };
 
 /** One template the node search offers, with the port it would connect when it has an origin. */
@@ -239,10 +245,9 @@ function createWorkflowNodeSearchNode<TNodeData extends Record<string, unknown>,
   // Beside the origin: right of an output, left of an input, vertically centred on the cursor.
   const created = createWorkflowWorkbenchTemplateNode(document.nodes, template, position);
   const size = getWorkflowEditorRenderedNodeSize(created.node);
+  const gap = origin.gap ?? workflowNodeSearchPortGap;
   created.node.x = Math.round(
-    origin.direction === "output"
-      ? position.x + workflowNodeSearchPortGap
-      : position.x - workflowNodeSearchPortGap - size.width,
+    origin.direction === "output" ? position.x + gap : position.x - gap - size.width,
   );
   created.node.y = Math.round(position.y - size.height / 2);
   return created;

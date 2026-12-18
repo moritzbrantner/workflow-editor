@@ -21,6 +21,7 @@ import {
   getGraphWorkbenchCommandFromKeyboardEvent,
   isGraphWorkbenchEditableTarget,
   type GraphCanvasConnection,
+  type GraphCanvasConnectionDrop,
   type GraphCanvasConnectionRejection,
   type GraphWorkbenchAction,
   type GraphWorkbenchController,
@@ -97,6 +98,7 @@ import {
   isWorkflowWorkbenchEmptyCanvasTarget,
 } from "./workbench-dom";
 import { useWorkflowNodeSearch, WorkflowNodeSearchMenu } from "./node-search-menu";
+import type { WorkflowNodeSearchOrigin } from "./node-search-model";
 import { createWorkflowWorkbenchDocumentActions } from "./workbench-document-actions";
 import {
   clampWorkflowEditorZoom,
@@ -472,18 +474,20 @@ export function WorkflowWorkbench<
     readOnly,
     zoom: document.viewport?.zoom ?? 1,
   });
-  // The port's connector edge, vertically centred: a node created from it sits beside the port.
-  const openConnectedNodeSearch = (menu: NonNullable<typeof portConnectionMenu>) => {
-    const portElement = [
+  const findPortElement = ({ direction, nodeId, portId }: WorkflowNodeSearchOrigin) =>
+    [
       ...(containerRef.current?.querySelectorAll<HTMLElement>(
-        `[data-slot='workflow-node-port'][data-port-direction='${menu.direction}'][data-port-id]`,
+        `[data-slot='workflow-node-port'][data-port-direction='${direction}'][data-port-id]`,
       ) ?? []),
     ].find(
       (element) =>
-        element.dataset.portId === menu.portId &&
+        element.dataset.portId === portId &&
         element.closest<HTMLElement>("[data-slot='workflow-builder-node']")?.dataset.nodeId ===
-          menu.nodeId,
+          nodeId,
     );
+  // The port's connector edge, vertically centred: a node created from it sits beside the port.
+  const openConnectedNodeSearch = (menu: NonNullable<typeof portConnectionMenu>) => {
+    const portElement = findPortElement(menu);
     const rect = portElement?.getBoundingClientRect();
     setPortConnectionMenu(null);
     nodeSearch.openAt(
@@ -494,6 +498,28 @@ export function WorkflowWorkbench<
         returnFocus: portElement,
       },
     );
+  };
+  // A new wire released over the empty canvas opens the same search at the release point, filtered
+  // to the dragged port (#255). Rewires and releases on a node body keep GraphCanvas's handling.
+  const openNodeSearchFromConnectionDrop = (drop: GraphCanvasConnectionDrop) => {
+    if (drop.operation !== "create" || drop.target !== "canvas") {
+      return false;
+    }
+    const origin: WorkflowNodeSearchOrigin = {
+      direction: drop.endpoint.direction,
+      nodeId: drop.endpoint.nodeId,
+      portId: drop.endpoint.portId,
+    };
+    const opened = nodeSearch.openAt(drop.clientPoint.x, drop.clientPoint.y, {
+      origin: { ...origin, gap: 0 },
+      returnFocus: findPortElement(origin),
+    });
+    if (opened) {
+      // Taking the drop skips onConnectionCancel, so end the connection here.
+      connectionInProgressRef.current = false;
+      setPortConnectionMenu(null);
+    }
+    return opened;
   };
   const {
     cancelCanvasPointerInteraction,
@@ -1578,6 +1604,7 @@ export function WorkflowWorkbench<
                   onConnectionCancel={() => {
                     connectionInProgressRef.current = false;
                   }}
+                  onConnectionDrop={openNodeSearchFromConnectionDrop}
                   isConnectionValid={isWorkflowConnectionValid}
                   onConnectionReject={announceWorkflowConnectionRejection}
                   showConnectionRejectionStatus={false}

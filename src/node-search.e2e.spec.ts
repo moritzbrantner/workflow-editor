@@ -72,6 +72,57 @@ async function nodeCenter(page: Page, nodeId: string) {
   return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
 }
 
+type Point = { x: number; y: number };
+
+async function outputDotCenter(page: Page, nodeId: string, portId: string) {
+  const dot = page
+    .locator(
+      `[data-slot='workflow-builder-node'][data-node-id='${nodeId}'] [data-slot='workflow-node-port'][data-port-direction='output'][data-port-id='${portId}'] [data-slot='workflow-node-port-dot']`,
+    )
+    .first();
+  await expect(dot).toBeVisible();
+  const box = (await dot.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Drags a wire from `from` and releases it at `to`, by mouse, or by touch through CDP (Playwright
+ * has no touch drag).
+ */
+async function dragWire(page: Page, from: Point, to: Point, pointer: "mouse" | "touch" = "mouse") {
+  const steps = Array.from({ length: 8 }, (_, index) => ({
+    x: from.x + ((to.x - from.x) * (index + 1)) / 8,
+    y: from.y + ((to.y - from.y) * (index + 1)) / 8,
+  }));
+  if (pointer === "mouse") {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (const step of steps) {
+      // oxlint-disable-next-line no-await-in-loop -- pointer moves are dispatched in order.
+      await page.mouse.move(step.x, step.y);
+    }
+    await page.mouse.up();
+    return;
+  }
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", point?: Point) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: point ? [{ x: point.x, y: point.y }] : [],
+    });
+  await touch("touchStart", from);
+  for (const step of steps) {
+    // oxlint-disable-next-line no-await-in-loop -- touch moves are dispatched in order.
+    await touch("touchMove", step);
+  }
+  // Rest before lifting, as a finger placing a wire does: Chrome reads an instant lift after fast
+  // moves as a fling and swallows the next tap.
+  await page.waitForTimeout(150);
+  await touch("touchMove", to);
+  await touch("touchEnd");
+  await session.detach();
+}
+
 test.describe("node search at the cursor", () => {
   test.skip(({ isMobile }) => isMobile, "Desktop pointer and keyboard entry");
 
@@ -267,6 +318,107 @@ test.describe("node search at the cursor", () => {
     const undone = await readDocument(page);
     expect(undone.edges.some((edge) => edge.sourceNodeId === created.id)).toBe(false);
   });
+
+  test("a wire released on the empty canvas opens the port's search there and connects the choice", async ({
+    page,
+  }, testInfo) => {
+    await gotoFixture(page, testInfo);
+    const before = await readDocument(page);
+    const from = await outputDotCenter(page, "transform", "out");
+    const point = await emptyCanvasPoint(page, "left");
+    const dialog = page.getByRole("dialog", { name: "Add node connected to Transform Out" });
+    const preview = page.locator("[data-slot='workflow-builder-connection-preview']");
+
+    // Escape cancels: no node, no connection, no lingering preview.
+    await dragWire(page, from, point);
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("combobox", { name: /Add node connected to/ })).toBeFocused();
+    await expect(preview).toHaveCount(0);
+    const dialogBox = (await dialog.boundingBox())!;
+    expect(Math.abs(dialogBox.x - point.x)).toBeLessThanOrEqual(2);
+    // Only templates with an input; String has none.
+    await expect(dialog.getByRole("option", { name: /^String/ })).toHaveCount(0);
+    await expect(dialog.getByRole("option", { name: /Webhook/ })).toBeVisible();
+    await captureReview(page, "wire-drop-search.png");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect(await readDocument(page)).toMatchObject({ nodes: before.nodes, edges: before.edges });
+
+    // A press outside cancels too.
+    await dragWire(page, from, point);
+    await expect(dialog).toBeVisible();
+    const outside = await emptyCanvasPoint(page);
+    await page.mouse.click(outside.x, outside.y);
+    await expect(dialog).toHaveCount(0);
+    expect(await readDocument(page)).toMatchObject({ nodes: before.nodes, edges: before.edges });
+
+    // Choosing creates the node where the wire ended and connects it, as one undoable edit.
+    await dragWire(page, from, point);
+    await page.keyboard.type("web");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("node-count")).toHaveText("4");
+    const after = await readDocument(page);
+    const created = after.nodes.find((node) => node.label === "Webhook")!;
+    expect(after.edges).toContainEqual(
+      expect.objectContaining({
+        sourceNodeId: "transform",
+        sourcePortId: "out",
+        targetNodeId: created.id,
+        targetPortId: "in",
+      }),
+    );
+    const createdBox = (await page
+      .locator(`[data-slot='workflow-builder-node'][data-node-id='${created.id}']`)
+      .first()
+      .boundingBox())!;
+    expect(Math.abs(createdBox.x - point.x)).toBeLessThanOrEqual(2);
+    expect(createdBox.y).toBeLessThan(point.y);
+    expect(createdBox.y + createdBox.height).toBeGreaterThan(point.y);
+
+    await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await expect(page.getByTestId("node-count")).toHaveText("3");
+    expect((await readDocument(page)).edges).toEqual(before.edges);
+  });
+});
+
+test("a wire released on the Pages canvas by touch opens the port's search and connects the choice", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-chrome", "Mobile Pages touch wire drag");
+
+  await page.addInitScript(() => window.localStorage.clear());
+  await page.goto(process.env.WORKFLOW_EDITOR_PAGES_URL ?? "http://127.0.0.1:4175/");
+  const nodes = page.locator("[data-slot='workflow-builder-node']");
+  const edges = page.locator("[data-slot='workflow-builder-edge']");
+  await expect(nodes.first()).toBeVisible();
+  const nodeCount = await nodes.count();
+  const edgeCount = await edges.count();
+  const from = await outputDotCenter(page, "sales-source", "rows");
+  const point = await emptyCanvasPoint(page, "left");
+  const dialog = page.getByRole("dialog", { name: "Add node connected to Sales CSV Rows" });
+
+  await dragWire(page, from, point, "touch");
+  await expect(dialog).toBeVisible();
+  // The menu fits the phone viewport.
+  const viewport = page.viewportSize()!;
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  await captureReview(page, "mobile-wire-drop-search.png");
+
+  // A tap outside cancels without a change.
+  await page.touchscreen.tap(box.x + box.width / 2, Math.max(4, box.y - 24));
+  await expect(dialog).toHaveCount(0);
+  await expect(nodes).toHaveCount(nodeCount);
+  await expect(edges).toHaveCount(edgeCount);
+
+  await dragWire(page, from, point, "touch");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("[role='option']:not([aria-disabled='true'])").first().tap();
+  await expect(dialog).toHaveCount(0);
+  await expect(nodes).toHaveCount(nodeCount + 1);
+  await expect(edges).toHaveCount(edgeCount + 1);
 });
 
 test("adds a node by touch from the Pages toolbar and search", async ({ page }, testInfo) => {
