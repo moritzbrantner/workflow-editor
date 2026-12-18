@@ -1,9 +1,9 @@
 // Acceptance for #298 in the Pages editor: groups, find, node menus and semantic zoom come from
 // graph-editor's GraphCanvas (graph-editor #162, #161, #160, #214). Collapse and expand use the
 // frame and card toggle, the card drags its members as one undo step, crossing connections end on
-// the card's boundary rows, and the workflow keeps only rename and the group menu. Every journey
-// runs by mouse on desktop and by touch on a phone. Fixture: the seeded Sales Data Pipeline, with
-// Sales CSV and Normalize amounts grouped (three connections cross the group's boundary).
+// the card's boundary rows, and rename and the group menu use GraphCanvas's group seam (#306).
+// Every journey runs by mouse on desktop and by touch on a phone. Fixture: the seeded Sales Data
+// Pipeline, with Sales CSV and Normalize amounts grouped (three connections cross the boundary).
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 const workbench = process.env.WORKFLOW_EDITOR_WORKBENCH_URL ?? "http://127.0.0.1:4175/";
@@ -172,8 +172,8 @@ test("collapses, drags, renames, expands and ungroups a group on GraphCanvas", a
   await expect.poll(() => positions(page, members)).toEqual(before);
   await expect.poll(async () => (await group(page))?.minimized).toBe(true);
 
-  // Rename from the workflow's group menu beside the card.
-  await press(page.getByRole("button", { name: "Group 1 group actions", exact: true }), testInfo);
+  // Rename from the group menu on the card (GraphCanvas group seam, graph-editor #221).
+  await press(page.getByRole("button", { name: "Open Group 1 group menu", exact: true }), testInfo);
   await press(page.getByRole("menuitem", { name: "Rename", exact: true }), testInfo);
   const name = page.getByRole("textbox", { name: "Group 1 group name", exact: true });
   await expect(name).toBeFocused();
@@ -188,7 +188,7 @@ test("collapses, drags, renames, expands and ungroups a group on GraphCanvas", a
   await expect.poll(async () => (await group(page))?.minimized).toBeUndefined();
   await page.screenshot({ path: testInfo.outputPath(`expanded-${testInfo.project.name}.png`) });
 
-  await press(page.getByRole("button", { name: "Ingest group actions", exact: true }), testInfo);
+  await press(page.getByRole("button", { name: "Open Ingest group menu", exact: true }), testInfo);
   await press(page.getByRole("menuitem", { name: "Ungroup", exact: true }), testInfo);
   await expect.poll(async () => (await readDocument(page)).groups ?? []).toEqual([]);
   await expect(frame(page)).toHaveCount(0);

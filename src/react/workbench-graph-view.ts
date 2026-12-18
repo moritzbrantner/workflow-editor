@@ -23,7 +23,7 @@ import type {
 } from "@moritzbrantner/graph-editor/react";
 
 import {
-  followWorkflowEditorWireTiesToNodes,
+  followWorkflowEditorAttachmentsToNodes,
   formatWorkflowEditorObjectConstructorExpression,
   type WorkflowEditorDocument,
   type WorkflowEditorPortType,
@@ -111,8 +111,8 @@ export function foldWorkflowEditorSelectionIntoCollapsedGroups<TNodeData, TEdgeD
 /**
  * Aligns or distributes the selection (graph-editor #217) on the geometry the canvas draws: the
  * workflow's node widths and body heights, a collapsed group by its card and an expanded group by
- * its frame. Only node positions change; wire ties whose whole bundle moved follow. Returns the
- * same document when nothing would move.
+ * its frame. Only node positions change; wire ties whose whole bundle moved and attached notes
+ * (#306) follow. Returns the same document when nothing would move.
  */
 export function alignWorkflowEditorSelection<TNodeData, TEdgeData>(
   document: WorkflowEditorDocument<TNodeData, TEdgeData>,
@@ -151,7 +151,7 @@ export function alignWorkflowEditorSelection<TNodeData, TEdgeData>(
     return document;
   }
   const positionById = new Map(aligned.nodes.map((node) => [node.id, node] as const));
-  return followWorkflowEditorWireTiesToNodes(document, {
+  return followWorkflowEditorAttachmentsToNodes(document, {
     ...document,
     nodes: document.nodes.map((node) => {
       const position = positionById.get(node.id);

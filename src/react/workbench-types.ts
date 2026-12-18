@@ -5,6 +5,7 @@ import type {
 } from "@moritzbrantner/graph-editor/react";
 
 import type {
+  WorkflowEditorAnnotationChange,
   WorkflowEditorDocument,
   WorkflowEditorEdge,
   WorkflowEditorGroup,
@@ -157,6 +158,22 @@ export type WorkflowWorkbenchController<
     tieSelection: () => void;
     /** Removes the selected Connections from their ties; Connections stay. */
     untieSelection: () => void;
+  };
+  /**
+   * Canvas notes (#306): plain-text presentation metadata in `document.annotations`, drawn and
+   * edited on the canvas by graph-editor. Never part of validation or the compiled workflow.
+   * Disabled in iteration body views; edits are off when read-only.
+   */
+  annotations: {
+    enabled: boolean;
+    editable: boolean;
+    /** Adds a note beside the selected node or group, else in view, and opens its editor. */
+    addNote: () => void;
+    /** Applies one note change as one undo step, such as a host's own note controls. */
+    changeAnnotations: (change: WorkflowEditorAnnotationChange) => void;
+    /** The note whose text editor is open, or null. */
+    editingAnnotationId: string | null;
+    setEditingAnnotationId: (annotationId: string | null) => void;
   };
   palette: {
     groups: Array<WorkflowWorkbenchPaletteCategoryGroup<TTemplateData>>;

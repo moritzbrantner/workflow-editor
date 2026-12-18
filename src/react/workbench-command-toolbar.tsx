@@ -25,6 +25,7 @@ import {
   EditorToolbarGroup,
   cn,
 } from "@moritzbrantner/ui";
+import { GraphWorkbenchAlignMenu } from "@moritzbrantner/graph-editor/react";
 
 import { hasWorkflowWorkbenchSelection } from "./workbench-model";
 import type { WorkflowWorkbenchController } from "./workbench-types";
@@ -74,6 +75,7 @@ export function WorkflowWorkbenchCommandToolbar<
     toolbar: { showGraphStats },
   } = controller;
   const hasSelection = hasWorkflowWorkbenchSelection(selection);
+  const alignableCount = selection.nodeIds.length + (selection.groupIds?.length ?? 0);
   const hostActions = renderToolbarActions?.(inspectorContext);
 
   return (
@@ -158,6 +160,12 @@ export function WorkflowWorkbenchCommandToolbar<
             disabled={readOnly || document.nodes.length === 0}
             onClick={actions.arrangeAll}
           />
+          {/* Align and distribute (graph-editor #217, #222): graph-editor's menu over the
+              controller's align commands, contextual while two or more nodes or groups are
+              selected; read-only workbenches show none. */}
+          {alignableCount >= 2 ? (
+            <GraphWorkbenchAlignMenu controller={controller.graph} variant="toolbar" />
+          ) : null}
         </EditorToolbarGroup>
         <EditorToolbarGroup aria-label="Structure">
           <EditorToolbarButton

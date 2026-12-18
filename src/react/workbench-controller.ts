@@ -64,6 +64,7 @@ import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-mo
 import { getWorkflowWorkbenchNestedAction } from "./nested-navigation";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
 import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
+import { useWorkflowWorkbenchAnnotations } from "./workbench-annotations";
 import { useWorkflowWorkbenchGraphView } from "./workbench-graph-view";
 import type {
   WorkflowEditorPoint,
@@ -484,6 +485,14 @@ export function useWorkflowWorkbenchController<
         zoom: clampWorkflowEditorZoom(zoom),
       }),
   });
+  // Canvas notes (#306): the same note commands and steps as the rendered workbench.
+  const annotations = useWorkflowWorkbenchAnnotations({
+    runtime,
+    document,
+    enabled: !iterationBody,
+    readOnly,
+    viewportControlRef: graphView.view.viewportControlRef,
+  });
   const undo = () => {
     const nextRuntime = undoGraphEditorRuntime(graphRuntime);
     setGraphRuntime(nextRuntime);
@@ -503,7 +512,7 @@ export function useWorkflowWorkbenchController<
     setSelection(nextRuntime.selection, nextDocument);
   };
   const runCommand = (commandId: GraphWorkbenchCommandId | string) => {
-    if (graphView.runCommand(commandId)) return;
+    if (graphView.runCommand(commandId) || annotations.runCommand(commandId)) return;
     switch (commandId) {
       case "undo":
         undo();
@@ -622,6 +631,7 @@ export function useWorkflowWorkbenchController<
     { id: "export-json", label: "Export JSON", run: () => {} },
     { id: "import-json", label: "Import JSON", disabled: readOnly, run: () => {} },
     ...wireTies.commands,
+    ...annotations.commands,
     ...graphView.commands,
   ] satisfies GraphWorkbenchAction[];
 
@@ -660,6 +670,7 @@ export function useWorkflowWorkbenchController<
       wireTieMode: wireTies.wireTieMode,
       setWireTieMode: wireTies.setWireTieMode,
       ...graphView.view,
+      ...annotations.view,
     },
     actions: {
       addTemplateNode: (template, position) =>
@@ -694,6 +705,7 @@ export function useWorkflowWorkbenchController<
       tieSelection: wireTies.tieSelection,
       untieSelection: wireTies.untieSelection,
       ...graphView.actions,
+      ...annotations.actions,
       importJson: async (file?: File) => {
         if (!file || readOnly) {
           return;
@@ -734,6 +746,7 @@ export function useWorkflowWorkbenchController<
           : undefined,
     },
     wireTies: wireTies.controller,
+    annotations: annotations.controller,
     palette: {
       groups,
       items: nodeTemplates,

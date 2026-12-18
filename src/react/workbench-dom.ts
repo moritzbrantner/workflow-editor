@@ -1,5 +1,6 @@
 import {
   getGraphWorkbenchCommandFromKeyboardEvent,
+  isGraphCanvasAnnotationKeyboardEvent,
   isGraphCanvasWireTieKeyboardEvent,
   isGraphWorkbenchEditableTarget,
 } from "@moritzbrantner/graph-editor/react";
@@ -24,8 +25,8 @@ export function isEditableEventTarget(target: EventTarget | null) {
 
 /**
  * The workbench command a key press runs: graph-editor's command shortcuts plus Mod+G grouping,
- * Escape and Delete. A press in a field or on a focused wire tie (#168), which handles its own
- * arrows and Delete, runs none.
+ * Escape and Delete. A press in a field, on a focused wire tie (#168) or on a focused note (#306),
+ * which handle their own arrows and Delete, runs none.
  */
 export function getWorkflowWorkbenchKeyboardCommand(
   event: Pick<KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey" | "target">,
@@ -33,7 +34,8 @@ export function getWorkflowWorkbenchKeyboardCommand(
   if (
     isGraphWorkbenchEditableTarget(event.target) ||
     isEditableEventTarget(event.target) ||
-    isGraphCanvasWireTieKeyboardEvent(event)
+    isGraphCanvasWireTieKeyboardEvent(event) ||
+    isGraphCanvasAnnotationKeyboardEvent(event)
   ) {
     return null;
   }
@@ -73,10 +75,15 @@ export function getWorkflowEditorPointFromClient(
 }
 
 const workflowWorkbenchCanvasContentSelector =
-  "[data-slot='workflow-builder-node'], [data-slot='workflow-node-port'], [data-slot='workflow-builder-edge'], [data-slot='workflow-builder-edge-hit'], [data-slot='workflow-builder-edge-handle'], [data-slot='workflow-builder-group'], [data-slot='workflow-builder-minimap'], [data-slot='workflow-builder-toolbar'], [data-slot='workflow-builder-wire-tie'], button, input, textarea, select, a, [role='menu']";
+  "[data-slot='workflow-builder-node'], [data-slot='workflow-node-port'], [data-slot='workflow-builder-edge'], [data-slot='workflow-builder-edge-hit'], [data-slot='workflow-builder-edge-handle'], [data-slot='workflow-builder-group'], [data-slot='workflow-builder-minimap'], [data-slot='workflow-builder-toolbar'], [data-slot='workflow-builder-wire-tie'], [data-slot='workflow-builder-annotation'], button, input, textarea, select, a, [role='menu']";
+
+/** A target inside a canvas note (#306), which owns its own double-click (opening its editor). */
+export function isWorkflowWorkbenchAnnotationTarget(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest("[data-slot='workflow-builder-annotation']");
+}
 
 /**
- * A pointer target on the empty canvas: inside the graph surface but on no node, port, edge,
+ * A pointer target on the empty canvas: inside the graph surface but on no node, port, edge, note,
  * group, canvas chrome, control or overlay. Context menus and double-clicks there open the node
  * search at the cursor (#255).
  */

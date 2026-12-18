@@ -245,7 +245,10 @@ export type WorkflowEditorDocumentDiagnosticCode =
   | "invalid-wire-tie"
   | "duplicate-wire-tie-id"
   | "duplicate-wire-tie-edge"
-  | "missing-wire-tie-edge";
+  | "missing-wire-tie-edge"
+  | "invalid-annotation"
+  | "duplicate-annotation-id"
+  | "missing-annotation-target";
 
 export type WorkflowEditorDiagnosticSeverity = "error" | "warning";
 
@@ -259,6 +262,8 @@ export type WorkflowEditorDocumentDiagnostic = {
   edgeId?: string;
   sourceNodeId?: string;
   targetNodeId?: string;
+  /** The note a note diagnostic is about (#306). */
+  annotationId?: string;
 };
 
 /**

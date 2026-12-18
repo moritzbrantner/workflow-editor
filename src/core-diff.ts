@@ -1,3 +1,5 @@
+import { getGraphEditorAnnotationTitle } from "@moritzbrantner/graph-editor/core";
+
 import type { WorkflowEditorDocument } from "./core-types";
 
 /**
@@ -12,7 +14,8 @@ export type WorkflowEditorDiffEntity =
   | "port"
   | "document"
   | "viewport"
-  | "wire-tie";
+  | "wire-tie"
+  | "annotation";
 
 export type WorkflowEditorDiffChange = "added" | "removed" | "changed" | "moved";
 
@@ -299,7 +302,7 @@ export function diffWorkflowEditorDocuments(
     before,
     after,
     "document",
-    new Set(["nodes", "edges", "groups", "viewport", "wireTies"]),
+    new Set(["nodes", "edges", "groups", "viewport", "wireTies", "annotations"]),
   );
   if (documentFields.length > 0) {
     entries.push({
@@ -340,10 +343,36 @@ export function diffWorkflowEditorDocuments(
     }
   }
 
+  // Notes are presentation (#306): never counted as semantic additions, removals or changes. Added,
+  // removed, re-worded or re-attached notes are always listed; a note that only moved or was
+  // resized is listed as `moved` when positions are included.
+  const beforeNotes = byId(before.annotations);
+  const afterNotes = byId(after.annotations);
+  for (const id of sortedIds(beforeNotes, afterNotes)) {
+    const a = beforeNotes.get(id);
+    const b = afterNotes.get(id);
+    if (a && b && equal(a, b)) continue;
+    const path = `annotations[id=${id}]`;
+    const geometry = new Set(["x", "y", "width", "height"]);
+    const geometryOnly = Boolean(a && b && entityFields(a, b, path, geometry).length === 0);
+    if (geometryOnly && positions !== "include") continue;
+    entries.push({
+      entity: "annotation",
+      change: !a ? "added" : !b ? "removed" : geometryOnly ? "moved" : "changed",
+      id,
+      path,
+      label: getGraphEditorAnnotationTitle((b ?? a)!) || id,
+      fields: a && b ? entityFields(a, b, path, new Set()) : [],
+    });
+  }
+
   const count = (change: WorkflowEditorDiffChange) =>
     entries.filter(
       (entry) =>
-        entry.change === change && entry.entity !== "viewport" && entry.entity !== "wire-tie",
+        entry.change === change &&
+        entry.entity !== "viewport" &&
+        entry.entity !== "wire-tie" &&
+        entry.entity !== "annotation",
     ).length;
   const nodeIds = new Set<string>();
   const edgeIds = new Set<string>();
