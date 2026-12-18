@@ -184,8 +184,9 @@ test.describe("desktop canvas gestures", () => {
     await page.mouse.move(end.x, end.y, { steps: 4 });
     await page.mouse.up();
     await expect.poll(() => readViewport(page)).toEqual(panTo(end));
-    // The pan is stored in the document and is no click: the selection stays.
-    expect(await readDocumentViewport(page)).toEqual(await readViewport(page));
+    // The pan is stored in the document and is no click: the selection stays. The document
+    // follows the rendered viewport asynchronously, so wait for it rather than read it once (#297).
+    await expect.poll(() => readDocumentViewport(page)).toEqual(panTo(end));
     expect(await readSelectedNodeIds(page)).toEqual(["input"]);
 
     // After the release, moving the mouse back no longer pans.
