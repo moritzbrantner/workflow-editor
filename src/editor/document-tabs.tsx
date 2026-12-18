@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 
-import { ArrowUpIcon } from "lucide-react";
-
-import { Button } from "@moritzbrantner/ui";
-
-import { findWorkflowEditorIterationBodyNode } from "../core-iteration-body";
+import { resolveWorkflowEditorEmbeddedView } from "../core-embedded-views";
+import { isWorkflowEditorIterationNode } from "../core-iteration";
 import type { WorkflowEditorLibrary, WorkflowEditorLibraryEntry } from "../persistence";
+import { WorkflowEditorDocumentBreadcrumbs } from "./document-breadcrumbs";
+import {
+  workflowEditorDocumentPathKey,
+  workflowEditorEmbeddedPath,
+  type WorkflowEditorDocumentPathCrumb,
+  type WorkflowEditorDocumentPathItem as WorkflowEditorNavigationPathItem,
+} from "./document-navigation";
 
-/** One item of the chain a tab was opened through; `nodeId` marks an iteration body (#94). */
-type PathItem = { documentId: string; nodeId?: string };
+/**
+ * One item of the chain a tab was opened through; `nodeId` marks an embedded view (an iteration
+ * body #94 or a composition #257), `referenceNodeId` the reference node a document was opened from.
+ */
+type PathItem = WorkflowEditorNavigationPathItem;
 
 /**
  * One open tab. `path` is the chain it was opened through (root first). A document tab's `id` is
@@ -21,18 +28,9 @@ export type WorkflowEditorDocumentTab = {
   path: PathItem[];
 };
 
-/** The iteration node ids a path ends with: the body it shows, or `[]` for a whole document. */
-export function workflowEditorIterationBodyPath(path: readonly PathItem[]): string[] {
-  const nodeIds: string[] = [];
-  for (let index = path.length - 1; index >= 0 && path[index]!.nodeId; index -= 1) {
-    nodeIds.unshift(path[index]!.nodeId!);
-  }
-  return nodeIds;
-}
-
 function tabIdForPath(path: readonly PathItem[]) {
   const documentId = path.at(-1)?.documentId ?? "";
-  const body = workflowEditorIterationBodyPath(path);
+  const body = workflowEditorEmbeddedPath(path);
   return body.length ? `${documentId}#${body.join("/")}` : documentId;
 }
 
@@ -42,7 +40,10 @@ type TitleLibrary = {
   >;
 };
 
-/** "<workflow>" for a document, "<workflow> › <iteration> body" for an iteration body (#94). */
+/**
+ * "<workflow>" for a document, "<workflow> › <iteration> body" for an iteration body (#94) and
+ * "<workflow> › <composed node>" for a composition (#257).
+ */
 export function workflowEditorDocumentPathTitle(
   library: TitleLibrary,
   path: readonly PathItem[],
@@ -50,21 +51,19 @@ export function workflowEditorDocumentPathTitle(
   const documentId = path.at(-1)?.documentId;
   const entry = library.documents.find((candidate) => candidate.id === documentId);
   const name = entry?.name ?? documentId ?? "";
-  const body = workflowEditorIterationBodyPath(path);
+  const body = workflowEditorEmbeddedPath(path);
   if (!entry || body.length === 0) return name;
-  const labels = body.map(
-    (_, index) =>
-      findWorkflowEditorIterationBodyNode(entry.document, body.slice(0, index + 1))?.label ??
-      body[index]!,
-  );
-  return `${[name, ...labels].join(" › ")} body`;
+  const view = resolveWorkflowEditorEmbeddedView(entry.document, body);
+  const labels = body.map((nodeId, index) => view?.chain[index]?.label ?? nodeId);
+  const last = view?.node;
+  return `${[name, ...labels].join(" › ")}${last && !isWorkflowEditorIterationNode(last) ? "" : " body"}`;
 }
 
 function resolves(library: TitleLibrary, path: readonly PathItem[]) {
   const entry = library.documents.find((candidate) => candidate.id === path.at(-1)?.documentId);
-  const body = workflowEditorIterationBodyPath(path);
+  const body = workflowEditorEmbeddedPath(path);
   return (
-    !!entry && (body.length === 0 || !!findWorkflowEditorIterationBodyNode(entry.document, body))
+    !!entry && (body.length === 0 || !!resolveWorkflowEditorEmbeddedView(entry.document, body))
   );
 }
 
@@ -113,9 +112,7 @@ export function useWorkflowEditorDocumentTabs<TNodeData, TEdgeData>({
   });
 
   // The active document always has a tab that remembers the chain it was reached through.
-  const pathKey = documentPath
-    .map((item) => `${item.documentId}#${item.nodeId ?? ""}`)
-    .join("\u001f");
+  const pathKey = workflowEditorDocumentPathKey(documentPath);
   useEffect(() => {
     if (!activeId) return;
     const documentId = documentPath.at(-1)!.documentId;
@@ -215,13 +212,15 @@ type TabsController = {
   documentPath: PathItem[];
   saveState: string;
   tabs: WorkflowEditorDocumentTab[];
-  actions: WorkflowEditorDocumentTabActions;
+  documentPathCrumbs: WorkflowEditorDocumentPathCrumb[];
+  actions: WorkflowEditorDocumentTabActions & { selectDocumentPathItem: (index: number) => void };
 };
 
 /**
  * The document tab row. It replaces the document select and breadcrumb row (owner decision
- * 2026-10-18): open documents are tabs, "↑ Parent" returns to the opening document, and the
- * "Workflow document" select opens any library document in a tab.
+ * 2026-10-18): open documents are tabs, and the "Workflow document" select opens any library
+ * document in a tab. While a nested level is open, the hierarchy trail (#257) follows the tabs:
+ * "↑" returns to the parent and each ancestor crumb returns directly to that level.
  */
 export function WorkflowEditorDocumentTabs({
   controller,
@@ -285,17 +284,12 @@ export function WorkflowEditorDocumentTabs({
         })}
       </div>
       {parentPath.length ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={controller.actions.openParentDocument}
-        >
-          {/* Named by its visible text (axe label-content-name-mismatch): "Open parent workflow: <title>". */}
-          <ArrowUpIcon aria-hidden="true" />
-          <span className="sr-only">Open parent workflow: </span>
-          {workflowEditorDocumentPathTitle(controller.library, parentPath) || "Parent"}
-        </Button>
+        <WorkflowEditorDocumentBreadcrumbs
+          crumbs={controller.documentPathCrumbs}
+          parentTitle={workflowEditorDocumentPathTitle(controller.library, parentPath) || "Parent"}
+          onOpenParent={controller.actions.openParentDocument}
+          onSelect={controller.actions.selectDocumentPathItem}
+        />
       ) : null}
       {showOpenSelect ? (
         <select

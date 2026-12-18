@@ -380,7 +380,9 @@ export function WorkflowEditorDocumentPath<
           disabled={!item.entry || index === controller.documentPathEntries.length - 1}
           onClick={() => controller.actions.selectDocumentPathItem(index)}
         >
-          {item.entry?.name ?? `Missing: ${item.documentId}`}
+          {controller.documentPathCrumbs?.[index]?.label ??
+            item.entry?.name ??
+            `Missing: ${item.documentId}`}
         </Button>
       ))}
     </WorkbenchToolbar>

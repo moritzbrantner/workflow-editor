@@ -61,6 +61,7 @@ import {
   writeWorkflowEditorMemoryClipboard,
 } from "./workbench-model";
 import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
+import { getWorkflowWorkbenchNestedAction } from "./nested-navigation";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
 import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
 import type {
@@ -102,6 +103,8 @@ export function useWorkflowWorkbenchController<
   onOpenWorkflowReference,
   onCreateWorkflowReference,
   onOpenIterationBody,
+  onOpenComposition,
+  workflowReferenceUnavailableReason,
   iterationBody,
   renderNodeTemplate,
   renderInspector,
@@ -544,6 +547,16 @@ export function useWorkflowWorkbenchController<
         return;
     }
   };
+  // The same nested "open" action as the rendered workbench (#257).
+  const selectedNestedAction = selectedNode
+    ? getWorkflowWorkbenchNestedAction(selectedNode, {
+        ...(documentReferences ? { documentReferences } : {}),
+        ...(onOpenWorkflowReference ? { onOpenWorkflowReference } : {}),
+        ...(onOpenIterationBody ? { onOpenIterationBody } : {}),
+        ...(onOpenComposition ? { onOpenComposition } : {}),
+        ...(workflowReferenceUnavailableReason ? { workflowReferenceUnavailableReason } : {}),
+      })
+    : undefined;
   const inspectorContext = {
     document,
     documentReferences,
@@ -561,6 +574,12 @@ export function useWorkflowWorkbenchController<
       : undefined,
     ...(selectedNode && onOpenIterationBody && isWorkflowEditorIterationNode(selectedNode)
       ? { openSelectedIterationBody: () => onOpenIterationBody(selectedNode) }
+      : {}),
+    ...(selectedNestedAction?.id === "open-composition" && selectedNestedAction.open
+      ? { openSelectedComposition: selectedNestedAction.open }
+      : {}),
+    ...(selectedNestedAction?.id === "open-workflow" && selectedNestedAction.reason
+      ? { workflowReferenceUnavailableReason: selectedNestedAction.reason }
       : {}),
     ...(iterationBody ? { iterationBody } : {}),
     updateDocument,

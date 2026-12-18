@@ -83,6 +83,10 @@ export type WorkflowWorkbenchInspectorContext<
   createSelectedNodeWorkflow?: () => void;
   /** Opens the selected iteration node's body in its own view (#94). */
   openSelectedIterationBody?: () => void;
+  /** Opens the selected composed node's composition in a read-only view (#257). */
+  openSelectedComposition?: () => void;
+  /** Why the selected node's workflow reference cannot be opened, when it cannot (#257). */
+  workflowReferenceUnavailableReason?: string;
   /** Set when the canvas shows an iteration body rather than a whole document (#94). */
   iterationBody?: WorkflowWorkbenchIterationBody;
   updateDocument?: (document: WorkflowEditorDocument<TNodeData, TEdgeData>) => void;
@@ -317,6 +321,15 @@ export type WorkflowWorkbenchProps<
   onOpenWorkflowReference?: (node: WorkflowEditorNode<TNodeData>) => void;
   /** Opens an iteration node's body in its own view (#94). */
   onOpenIterationBody?: (node: WorkflowEditorNode<TNodeData>) => void;
+  /** Opens a composed node's composition in its own, read-only view (#257). */
+  onOpenComposition?: (node: WorkflowEditorNode<TNodeData>) => void;
+  /**
+   * Returns to the parent level of a nested view (#257). The canvas binds it to Alt+ArrowUp; Enter
+   * on a selected node opens the level it leads to.
+   */
+  onOpenParent?: () => void;
+  /** Why workflow references cannot be opened right now, shown beside disabled open actions. */
+  workflowReferenceUnavailableReason?: string;
   /** Set when `document` is an iteration body; its boundaries appear in document settings. */
   iterationBody?: WorkflowWorkbenchIterationBody;
   onCreateWorkflowReference?: (node: WorkflowEditorNode<TNodeData>) => void;

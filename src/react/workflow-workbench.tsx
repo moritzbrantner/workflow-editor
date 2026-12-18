@@ -129,6 +129,11 @@ import {
   workflowEditorMaxZoom,
   workflowEditorMinZoom,
 } from "./workbench-model";
+import {
+  getWorkflowWorkbenchNestedAction,
+  isWorkflowWorkbenchNavigationTarget,
+  isWorkflowWorkbenchOpenTarget,
+} from "./nested-navigation";
 import { useWorkflowWorkbenchOverlayState } from "./workbench-overlay-state";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
 import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
@@ -184,6 +189,9 @@ export function WorkflowWorkbench<
   onOpenWorkflowReference,
   onCreateWorkflowReference,
   onOpenIterationBody,
+  onOpenComposition,
+  onOpenParent,
+  workflowReferenceUnavailableReason,
   iterationBody,
   execution,
   formatExecutionLabel,
@@ -608,6 +616,28 @@ export function WorkflowWorkbench<
     );
   };
 
+  // One "open" action per node for the menu, the inspector, Enter and double-click (#257).
+  const nestedOpeners = {
+    ...(documentReferences ? { documentReferences } : {}),
+    ...(onOpenWorkflowReference ? { onOpenWorkflowReference } : {}),
+    ...(onOpenIterationBody ? { onOpenIterationBody } : {}),
+    ...(onOpenComposition ? { onOpenComposition } : {}),
+    ...(workflowReferenceUnavailableReason ? { workflowReferenceUnavailableReason } : {}),
+  };
+  const selectedNestedAction = selectedNode
+    ? getWorkflowWorkbenchNestedAction(selectedNode, nestedOpeners)
+    : undefined;
+  /** Opens the nested level of the single selected node; `false` when there is none to open. */
+  const openSelectedNestedLevel = () => {
+    if (!selectedNestedAction || selection.nodeIds.length !== 1) return false;
+    if (selectedNestedAction.open) {
+      selectedNestedAction.open();
+    } else if (selectedNestedAction.reason) {
+      setAnnouncement(selectedNestedAction.reason);
+    }
+    return true;
+  };
+
   const inspectorContext = {
     document,
     ...(execution ? { execution } : {}),
@@ -622,6 +652,12 @@ export function WorkflowWorkbench<
       documentReferences && onOpenWorkflowReference ? openSelectedNodeWorkflow : undefined,
     ...(selectedNode && onOpenIterationBody && isWorkflowEditorIterationNode(selectedNode)
       ? { openSelectedIterationBody: () => onOpenIterationBody(selectedNode) }
+      : {}),
+    ...(selectedNestedAction?.id === "open-composition" && selectedNestedAction.open
+      ? { openSelectedComposition: selectedNestedAction.open }
+      : {}),
+    ...(selectedNestedAction?.id === "open-workflow" && selectedNestedAction.reason
+      ? { workflowReferenceUnavailableReason: selectedNestedAction.reason }
       : {}),
     ...(iterationBody ? { iterationBody } : {}),
     selectedEdge,
@@ -890,6 +926,34 @@ export function WorkflowWorkbench<
         // A focused wire tie owns its arrows and Delete (#168): the selection is not deleted.
         isGraphCanvasWireTieKeyboardEvent(event)
       ) {
+        return;
+      }
+
+      // Hierarchy navigation (#257): Alt+ArrowUp returns to the parent level, Enter on the canvas
+      // or a selected node's title opens the level that node leads to.
+      const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+      if (
+        event.key === "ArrowUp" &&
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        onOpenParent &&
+        isWorkflowWorkbenchNavigationTarget(event.target, layoutRef.current)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        onOpenParent();
+        return;
+      }
+      if (
+        event.key === "Enter" &&
+        plain &&
+        isWorkflowWorkbenchOpenTarget(event.target, layoutRef.current, selectedNode?.id) &&
+        openSelectedNestedLevel()
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
 
@@ -1544,37 +1608,32 @@ export function WorkflowWorkbench<
                     ? {}
                     : {
                         getNodeMenuItems: (node: { id: string }) => [
-                          // Nested workflow navigation is contextual, in the node menu (#47).
+                          // Nested levels open from the node menu (#47, #94, #257): a workflow
+                          // reference, an iteration body or a composition. A level that cannot
+                          // open stays listed, disabled, with its state.
                           ...(() => {
                             const workflowNode = documentContext.nodeById.get(node.id);
-                            const target = workflowNode?.workflowRef?.documentId;
-                            return workflowNode &&
-                              target &&
-                              onOpenWorkflowReference &&
-                              documentReferences?.some((reference) => reference.id === target)
-                              ? [
-                                  {
-                                    id: "open-workflow",
-                                    label: "Open workflow",
-                                    onSelect: () => onOpenWorkflowReference(workflowNode),
-                                  },
-                                ]
-                              : [];
-                          })(),
-                          // An iteration body opens in its own view (#94).
-                          ...(() => {
-                            const workflowNode = documentContext.nodeById.get(node.id);
-                            return workflowNode &&
-                              onOpenIterationBody &&
-                              isWorkflowEditorIterationNode(workflowNode)
-                              ? [
-                                  {
-                                    id: "open-iteration-body",
-                                    label: "Open body",
-                                    onSelect: () => onOpenIterationBody(workflowNode),
-                                  },
-                                ]
-                              : [];
+                            const action = workflowNode
+                              ? getWorkflowWorkbenchNestedAction(workflowNode, nestedOpeners)
+                              : undefined;
+                            if (!action) return [];
+                            const open = action.open;
+                            return [
+                              {
+                                id: action.id,
+                                label: action.status ? (
+                                  <span className="grid" title={action.reason}>
+                                    <span>{action.label}</span>
+                                    <span className="text-xs text-muted-foreground">
+                                      {action.status}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  action.label
+                                ),
+                                ...(open ? { onSelect: () => open() } : { disabled: true }),
+                              },
+                            ];
                           })(),
                           ...(readOnly
                             ? []
@@ -1784,7 +1843,8 @@ export function WorkflowWorkbench<
                     }
                   }}
                   onDoubleClick={() => {
-                    openSelectedNodeWorkflow();
+                    // Double-click (or double-tap) a node to open the level it leads to (#257).
+                    openSelectedNestedLevel();
                   }}
                 />
                 {conversionOffer && !readOnly ? (
