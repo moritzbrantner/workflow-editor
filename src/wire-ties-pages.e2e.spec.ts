@@ -2,7 +2,8 @@
 // gestures, routing and reveal (graph-editor#83); this proves the workflow integration on the
 // published workbench: draw, drag, inspect, disconnect/reconnect, undo/redo, compile equivalence,
 // export/import and reload, by pointer, keyboard and touch.
-import { readFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
@@ -139,10 +140,16 @@ async function compiledContract(page: Page) {
   return text;
 }
 
+/** Attaches a screenshot; with WORKFLOW_EDITOR_REVIEW_CAPTURES=1 also writes it for review. */
 async function attach(page: Page, testInfo: TestInfo, name: string) {
   const path = testInfo.outputPath(name);
   await page.screenshot({ path });
   await testInfo.attach(name, { path, contentType: "image/png" });
+  if (process.env.WORKFLOW_EDITOR_REVIEW_CAPTURES === "1") {
+    const reviewDir = join(process.cwd(), "docs/review/168-wire-ties");
+    await mkdir(reviewDir, { recursive: true });
+    await copyFile(path, join(reviewDir, name));
+  }
 }
 
 const tie = (page: Page) => page.locator("[data-slot='workflow-builder-wire-tie']");
