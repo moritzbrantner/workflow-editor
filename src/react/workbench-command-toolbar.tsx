@@ -208,8 +208,9 @@ export function WorkflowWorkbenchCommandToolbar<
           ) : null}
         </EditorToolbarGroup>
         {controller.wireTies.enabled ? (
-          // Wire ties (#168): the tool draws a stroke across Connections on the canvas; the
-          // commands tie or untie the selected Connections. Layout only, never semantics.
+          // Wire ties (#168): the tool draws a stroke across Connections on the canvas. Tie and
+          // Untie are contextual, shown while selected Connections allow them, so the routine
+          // toolbar stays one row. Layout only, never semantics.
           <EditorToolbarGroup aria-label="Wire ties">
             <EditorToolbarButton
               label="Tie tool"
@@ -218,18 +219,20 @@ export function WorkflowWorkbenchCommandToolbar<
               disabled={readOnly}
               onClick={() => controller.wireTies.setMode(!controller.wireTies.mode)}
             />
-            <EditorToolbarButton
-              label="Tie connections"
-              icon={<CableIcon aria-hidden="true" />}
-              disabled={!controller.wireTies.canTieSelection}
-              onClick={controller.wireTies.tieSelection}
-            />
-            <EditorToolbarButton
-              label="Untie connections"
-              icon={<UnlinkIcon aria-hidden="true" />}
-              disabled={!controller.wireTies.canUntieSelection}
-              onClick={controller.wireTies.untieSelection}
-            />
+            {controller.wireTies.canTieSelection ? (
+              <EditorToolbarButton
+                label="Tie connections"
+                icon={<CableIcon aria-hidden="true" />}
+                onClick={controller.wireTies.tieSelection}
+              />
+            ) : null}
+            {controller.wireTies.canUntieSelection ? (
+              <EditorToolbarButton
+                label="Untie connections"
+                icon={<UnlinkIcon aria-hidden="true" />}
+                onClick={controller.wireTies.untieSelection}
+              />
+            ) : null}
           </EditorToolbarGroup>
         ) : null}
         <EditorToolbarGroup aria-label="Delete">

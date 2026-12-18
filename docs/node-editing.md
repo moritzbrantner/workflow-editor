@@ -116,11 +116,12 @@ same with or without ties. graph-editor's `GraphCanvas` owns the gestures, routi
 into one `graph.wire-tie` operation, so it is one undo step.
 
 - **Create:** the **Tie tool** toolbar toggle (also for touch), or Alt+drag, draws a stroke; the
-  connections it crosses become one tie. **Tie connections** ties the selected connections (or
-  adds them to the one tie already holding some).
+  connections it crosses become one tie. **Tie connections**, shown in the toolbar while
+  connections are selected, ties them (or adds them to the one tie already holding some).
 - **Move:** drag the tie, or focus it and use the arrow keys (Alt for 1px). Arranging nodes or
   moving a whole bundle moves its tie with it.
-- **Remove:** the tie's remove control, Delete on a focused tie, or **Untie connections**.
+- **Remove:** the tie's remove control, Delete on a focused tie, or **Untie connections** (shown
+  while a selected connection is tied).
 - **Inspect:** hovering, focusing or selecting a tied connection reveals its whole route with
   "From"/"To" labels. The edge inspector lists both typed endpoints (**From**/**To**, as
   `Node · Port: Type`) and its **Wire tie**.
