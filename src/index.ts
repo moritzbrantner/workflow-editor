@@ -317,6 +317,7 @@ export {
   WorkflowWorkbenchSelectionOverlay,
   WorkflowWorkbenchToolbar,
   defaultWorkflowWorkbenchHotkeys,
+  workflowEditorCanvasSurfaceGestures,
   fromUiWorkflowBuilderEdges,
   fromUiWorkflowBuilderNodes,
   toUiWorkflowBuilderEdges,

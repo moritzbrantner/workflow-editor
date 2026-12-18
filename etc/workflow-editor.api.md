@@ -8,6 +8,7 @@ import { applyGraphEditorOperation } from '@moritzbrantner/graph-editor/runtime'
 import { CSSProperties } from 'react';
 import { GraphCanvasEdge } from '@moritzbrantner/graph-editor/react';
 import { GraphCanvasNodeData } from '@moritzbrantner/graph-editor/react';
+import { GraphCanvasSurfaceGestures } from '@moritzbrantner/graph-editor/react';
 import { GraphCanvasViewport } from '@moritzbrantner/graph-editor/react';
 import { GraphEditorConnectionInput } from '@moritzbrantner/graph-editor/core';
 import { GraphEditorConnectionValidity } from '@moritzbrantner/graph-editor/core';
@@ -1550,6 +1551,9 @@ export type WorkflowEditorBundleResult<T> = {
 
 // @public (undocumented)
 export const workflowEditorBundleVersion = 1;
+
+// @public
+export const workflowEditorCanvasSurfaceGestures: Readonly<Required<GraphCanvasSurfaceGestures>>;
 
 // @public (undocumented)
 export type WorkflowEditorCatalogController<TNodeData extends Record<string, unknown> = Record<string, unknown>, _TEdgeData extends Record<string, unknown> = Record<string, unknown>, TTemplateData = TNodeData, TAppSettings extends Record<string, unknown> = Record<string, unknown>> = {
@@ -4047,6 +4051,7 @@ export type WorkflowWorkbenchProps<TNodeData extends Record<string, unknown> = R
     renderNodeTemplate?: (template: WorkflowWorkbenchPaletteItem<TTemplateData>) => ReactNode;
     renderInspector?: (context: WorkflowWorkbenchInspectorContext<TNodeData, TEdgeData>) => ReactNode;
     renderToolbarActions?: (context: WorkflowWorkbenchInspectorContext<TNodeData, TEdgeData>) => ReactNode;
+    surfaceGestures?: GraphCanvasSurfaceGestures;
 };
 
 // @public (undocumented)
@@ -4096,11 +4101,11 @@ export function writeWorkflowEditorFieldPath<T extends Record<string, unknown>>(
 // dist/editor.d.ts:458:5 - (ae-forgotten-export) The symbol "WorkflowEditorStorageRecovery" needs to be exported by the entry point index.d.ts
 // dist/editor.d.ts:495:9 - (ae-forgotten-export) The symbol "WorkflowEditorComparisonSide" needs to be exported by the entry point index.d.ts
 // dist/index.d.ts:182:5 - (ae-forgotten-export) The symbol "CompiledWorkflow" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQz023LW.d.ts:248:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQz023LW.d.ts:252:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQz023LW.d.ts:254:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQz023LW.d.ts:306:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
-// dist/workbench-types-BQz023LW.d.ts:313:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BZXEf_Hf.d.ts:248:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchTriggerActivation" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BZXEf_Hf.d.ts:252:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchInputProfiles" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BZXEf_Hf.d.ts:254:5 - (ae-forgotten-export) The symbol "WorkflowWorkbenchSharedTemplates" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BZXEf_Hf.d.ts:306:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchPaletteCategoryGroup" needs to be exported by the entry point index.d.ts
+// dist/workbench-types-BZXEf_Hf.d.ts:313:9 - (ae-forgotten-export) The symbol "WorkflowWorkbenchOverlayPosition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

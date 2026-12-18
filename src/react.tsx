@@ -87,6 +87,7 @@ export type {
   WorkflowWorkbenchSelection,
 } from "./react/workbench-types";
 export { defaultWorkflowWorkbenchHotkeys } from "./react/workbench-model";
+export { workflowEditorCanvasSurfaceGestures } from "./react/canvas-surface-gestures";
 export { useWorkflowWorkbenchController } from "./react/workbench-controller";
 export {
   WorkflowSelectionOverlay,

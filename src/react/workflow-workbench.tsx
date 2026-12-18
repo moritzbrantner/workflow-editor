@@ -88,7 +88,7 @@ import {
   describeWorkflowWorkbenchConnectionRejection,
   describeWorkflowWorkbenchDocumentChange,
 } from "./workbench-announcements";
-import { useWorkflowWorkbenchCanvasInteractions } from "./workbench-canvas-interactions";
+import { resolveWorkflowEditorCanvasSurfaceGestures } from "./canvas-surface-gestures";
 import {
   WorkflowWorkbenchInspectorPane,
   WorkflowWorkbenchPaletteOverlay,
@@ -178,6 +178,7 @@ export function WorkflowWorkbench<
   renderNodeTemplate,
   renderInspector,
   renderToolbarActions,
+  surfaceGestures,
 }: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const connectionInProgressRef = useRef(false);
@@ -532,19 +533,12 @@ export function WorkflowWorkbench<
     }
     return opened;
   };
-  const {
-    cancelCanvasPointerInteraction,
-    completeCanvasPointerInteraction,
-    preserveGraphCanvasModifierSelection,
-    startCanvasPointerInteraction,
-    updateCanvasPointerInteraction,
-  } = useWorkflowWorkbenchCanvasInteractions({
-    commitViewportChange,
-    containerRef,
-    emitSelectionState,
-    viewport: document.viewport,
-    wireTieMode: wireTies.wireTieMode,
-  });
+  // GraphCanvas owns pan, zoom, marquee, empty-click clearing and capture (#254); the workbench
+  // only picks the inputs.
+  const canvasSurfaceGestures = useMemo(
+    () => resolveWorkflowEditorCanvasSurfaceGestures(surfaceGestures),
+    [surfaceGestures],
+  );
   // GraphCanvas evaluates this once per candidate port during a drag, keyboard connection or
   // rewire, and again when the hovered node changes; keep its identity tied to the inputs.
   const isWorkflowConnectionValid = useCallback(
@@ -1236,7 +1230,6 @@ export function WorkflowWorkbench<
               <div
                 ref={containerRef}
                 className="relative min-h-0 min-w-0"
-                onClickCapture={preserveGraphCanvasModifierSelection}
                 onPointerDownCapture={(event) => {
                   if (
                     overlays.inspector.collapsed &&
@@ -1244,22 +1237,15 @@ export function WorkflowWorkbench<
                     event.target.closest("[data-slot='workflow-builder-node']")
                   )
                     setHoldInspector(true);
-                  startCanvasPointerInteraction(event);
                 }}
                 onPointerMoveCapture={(event) => {
                   nodeSearch.trackPointer(event);
-                  updateCanvasPointerInteraction(event);
                 }}
-                onPointerUpCapture={(event) => {
-                  if (!completeCanvasPointerInteraction(event)) {
-                    clearPendingConnectionAfterTargetClick(event);
-                  }
-                }}
+                onPointerUpCapture={clearPendingConnectionAfterTargetClick}
                 onPointerUp={() => {
                   completePendingNodeSnap();
                 }}
-                onPointerCancel={(event) => {
-                  cancelCanvasPointerInteraction(event);
+                onPointerCancel={() => {
                   pendingNodeSnapRef.current = null;
                 }}
                 onContextMenuCapture={(event) => {
@@ -1332,7 +1318,7 @@ export function WorkflowWorkbench<
                   showMiniMap
                   showPortColumnHeaders={false}
                   showNodeCategory={false}
-                  enableWheelZoom={false}
+                  surfaceGestures={canvasSurfaceGestures}
                   measurePorts="dom"
                   surfaceHeight="auto"
                   // JSON value editors render natively inside the node (graph-editor composition seams).

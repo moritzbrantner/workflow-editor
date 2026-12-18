@@ -286,6 +286,23 @@ test.describe("wire ties on the Pages workbench", () => {
     await expect(tie(page)).toHaveAttribute("data-x", String(moved.wireTies![0]!.x));
   });
 
+  test("Alt+drag draws a tie stroke instead of a pan (#254)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "chromium", "Desktop pointer acceptance");
+    await openCorpus(page);
+    const before = (await storedDocument(page))!;
+
+    // GraphCanvas's surface gestures map Alt+drag to the tie stroke; no workbench handler pans.
+    const stroke = await strokeAcrossCrossing(page);
+    await page.keyboard.down("Alt");
+    await mouseDrag(page, stroke.from, stroke.to);
+    await page.keyboard.up("Alt");
+    await expect(tie(page)).toHaveCount(1);
+    await expect
+      .poll(async () => (await storedDocument(page))?.wireTies?.[0]?.edgeIds ?? [])
+      .toEqual(expect.arrayContaining([audioEdge, captionsEdge]));
+    expect((await storedDocument(page))!.viewport).toEqual(before.viewport);
+  });
+
   test("ties, moves and removes by keyboard as single undoable steps", async ({
     page,
   }, testInfo) => {

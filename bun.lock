@@ -6,7 +6,7 @@
       "name": "@moritzbrantner/workflow-editor",
       "dependencies": {
         "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#905ac18acf5d23421d56b4a041f8b94b9fc13d9a",
-        "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#4fb3bff76e0890058e816b7880e418b601da0446",
+        "@moritzbrantner/graph-editor": "git+https://github.com/moritzbrantner/graph-editor.git#3160c08d9b71ae254fd8dc48f9fc43c4f9879b18",
         "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#eed205a2d605512bb18d07fec3636ba411b9480a",
         "lucide-react": "^1.17.0",
         "typescript": "6.0.3",
@@ -227,7 +227,7 @@
 
     "@moenarch/editor-core": ["@moenarch/editor-core@github:moritzbrantner/editor-core#905ac18", { "peerDependencies": { "react": "^19.0.0" }, "optionalPeers": ["react"], "hasInstallScript": true }, "moritzbrantner-editor-core-905ac18", "sha512-UKAoO1M+mwGW0dk4sfMnVNArCKL19VW2V1TubGHwT1ll8Fz05nIR4UiU+aKfQYL2zeKlSNBtUF/1WUV/3v7iYw=="],
 
-    "@moritzbrantner/graph-editor": ["@moritzbrantner/graph-editor@github:moritzbrantner/graph-editor#4fb3bff", { "dependencies": { "@dagrejs/dagre": "^3.0.0", "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#905ac18acf5d23421d56b4a041f8b94b9fc13d9a", "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#ba5b5b81e997fa7e43250c27291a62ff0fd31211", "lucide-react": "^1.21.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }, "hasInstallScript": true }, "moritzbrantner-graph-editor-4fb3bff", "sha512-wOfyfyAPCpsDGL8EwV5ClVpJol3MJldxhTgAnpNnkwwJUofLi5b7ygqLoyt1bKAr/EM2EuYhtsvpUbLOQZbjaA=="],
+    "@moritzbrantner/graph-editor": ["@moritzbrantner/graph-editor@github:moritzbrantner/graph-editor#3160c08", { "dependencies": { "@dagrejs/dagre": "^3.0.0", "@moenarch/editor-core": "git+https://github.com/moritzbrantner/editor-core.git#905ac18acf5d23421d56b4a041f8b94b9fc13d9a", "@moritzbrantner/ui": "git+https://github.com/moritzbrantner/ui.git#ba5b5b81e997fa7e43250c27291a62ff0fd31211", "lucide-react": "^1.21.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }, "hasInstallScript": true }, "moritzbrantner-graph-editor-3160c08", "sha512-5/7wQ0fJ3ZGMabaTOoarB8lCOOiJ1hEdmqoU212Xrbg3KaNxjHe66S6v4m5c3IMTNbhQPYM3FTbKbrTtSh+7ag=="],
 
     "@moritzbrantner/input-bindings": ["@moritzbrantner/input-bindings@github:moritzbrantner/input-bindings#8f7c54b", {}, "moritzbrantner-input-bindings-8f7c54b", "sha512-lLaYvDC02lsQWWXoHqFWVDduHNQji+Y+P16RTgydh/f90g3rdn/cTv/zXCocKA51bzLm2ucmC3f5zfw8vAGNdA=="],
 

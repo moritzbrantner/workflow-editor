@@ -35,15 +35,6 @@ export function getWorkflowEditorPointFromClient(
   };
 }
 
-export function getWorkflowEditorWheelDelta(event: WheelEvent) {
-  const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 600 : 1;
-
-  return {
-    x: event.deltaX * multiplier,
-    y: event.deltaY * multiplier,
-  };
-}
-
 const workflowWorkbenchCanvasContentSelector =
   "[data-slot='workflow-builder-node'], [data-slot='workflow-node-port'], [data-slot='workflow-builder-edge'], [data-slot='workflow-builder-edge-hit'], [data-slot='workflow-builder-edge-handle'], [data-slot='workflow-builder-group'], [data-slot='workflow-builder-minimap'], [data-slot='workflow-builder-toolbar'], [data-slot='workflow-builder-wire-tie'], button, input, textarea, select, a, [role='menu']";
 

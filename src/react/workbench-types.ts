@@ -1,5 +1,8 @@
 import type { ReactNode, RefObject } from "react";
-import type { GraphWorkbenchController } from "@moritzbrantner/graph-editor/react";
+import type {
+  GraphCanvasSurfaceGestures,
+  GraphWorkbenchController,
+} from "@moritzbrantner/graph-editor/react";
 
 import type {
   WorkflowEditorDocument,
@@ -339,6 +342,13 @@ export type WorkflowWorkbenchProps<
   renderToolbarActions?: (
     context: WorkflowWorkbenchInspectorContext<TNodeData, TEdgeData>,
   ) => ReactNode;
+  /**
+   * Which wheel and empty-canvas drag inputs pan, zoom, draw a marquee or a tie stroke (#254).
+   * GraphCanvas runs the gestures; a field left out keeps `workflowEditorCanvasSurfaceGestures`.
+   * Derive it from a shared input profile with graph-editor's
+   * `getGraphCanvasSurfaceGesturesFromBindings`. Touch and keyboard input are not remapped.
+   */
+  surfaceGestures?: GraphCanvasSurfaceGestures;
 };
 
 /** Undo/redo controls supplied by a host that owns the document history. */
