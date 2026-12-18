@@ -27,7 +27,29 @@ Bind a number, boolean or select field to one existing input or output in the te
 
 Use `integer: true` for counts. Each row accepts one field. The template registry checks port references and duplicates. Enter or blur commits a number, Escape cancels it, and checkboxes and choices commit immediately. These edits use the same schema and undo history as the inspector. A connected input shows the socket and keeps its default until disconnected. Use the inspector for precision edits and advanced fields.
 
-![Editing the qualification threshold on Score lead](review/docked-library/inline-score.png)
+The host decides which fields are primary: only fields with `inlinePort` appear on the node, and
+the editor has no built-in list. Keep it to the one or two values people change while building a
+graph; everything else goes in an inspector `section` such as "Advanced". Number fields can add:
+
+- `unit`: shown beside the value on the node and in the inspector, for example `"pts"` or `"ms"`.
+- `step`: the arrow-key increment. Alt+Arrow moves a tenth of it, Shift+Arrow ten times.
+- `slider: true` (with `min` and `max`): the inspector adds a slider for coarse changes beside
+  the exact value. Both edit the same value, and a typed value is never rounded to the step.
+
+The field covers the row's port label and type, so its hint names them ("Score output
+(number)"), and the socket keeps the type colour. A stored value the field refuses, such as an
+imported 150 for a 0–100 threshold, stays as it is and is flagged on the node and in the
+inspector until a valid edit replaces it. A press or drag on the control edits it and selects the
+node; it never drags the node. Collapsing a node hides its fields and keeps their values.
+
+```ts
+{ path: "threshold", label: "Qualified at", kind: "number", min: 0, max: 100, unit: "pts",
+  inlinePort: { direction: "output", id: "score" } },
+{ path: "weights.engagement", label: "Engagement weight", kind: "number", min: 0, max: 1,
+  step: 0.05, slider: true, section: "Advanced" },
+```
+
+![Score lead's threshold and Qualification rule's Strict on the nodes, Score lead's advanced settings in the inspector](review/259-primary-parameters/chromium-node-and-inspector.png)
 
 ### Collapsing and connecting nodes
 

@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 // incomplete, invalid and out-of-range drafts out of the inspector values, and every Apply puts
 // exactly the accepted value into the document history — never a spurious 0 or NaN.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = process.env.WORKFLOW_EDITOR_WORKBENCH_URL ?? "http://127.0.0.1:4175/";
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 async function storedThreshold(page: Page) {

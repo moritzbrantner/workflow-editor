@@ -46,6 +46,8 @@ const template: WorkflowEditorNodeTemplate = {
 | `visibleWhen`                                                | `{ path, equals }`: the field is shown only while another value matches.                                                        |
 | `min`, `max`, `minLength`, `maxLength`, `pattern`, `options` | Validation hints. Violations are shown next to the field and never silently coerced.                                            |
 | `renderer`                                                   | Host renderer key, required for `custom` fields.                                                                                |
+| `inlinePort`                                                 | `{ direction, id }`: also edit this number, boolean or select on that port row of the node (see `docs/node-editing.md`).        |
+| `integer`, `unit`, `step`, `slider`                          | Number fields: whole numbers only, a displayed unit, the arrow-key increment, and an inspector slider (needs `min` and `max`).  |
 
 Invalid definitions make the template invalid in the template registry, with
 `invalid-inspector-field` diagnostics such as `$[0].inspectorFields[2].kind`.
@@ -75,5 +77,6 @@ Invalid definitions make the template invalid in the template registry, with
 `validateWorkflowEditorInspectorFieldDefinitions`, `getWorkflowEditorSharedInspectorFields` and
 `isWorkflowEditorSecretReference` work without React.
 
-The Pages workbench uses fields on **Score lead** (model, threshold) and **API request**. The
+The Pages workbench uses fields on **Score lead** (model, threshold, and an Advanced section with
+an engagement weight slider and a signed offset), **Qualification rule** (Strict) and **API request**. The
 Storybook story `SchemaInspectorFields` shows every kind and a custom renderer.

@@ -18,6 +18,7 @@ import {
   type EditorPanePresentation,
 } from "@moritzbrantner/ui";
 import {
+  getGraphNodePortTypeLabel as getWorkflowNodePortTypeLabel,
   isGraphCanvasWireTieKeyboardEvent,
   isGraphWorkbenchEditableTarget,
   type GraphCanvasConnection,
@@ -1757,6 +1758,11 @@ export function WorkflowWorkbench<
                         <InlinePortField
                           field={field}
                           node={workflowNode}
+                          port={{
+                            label: port.label,
+                            typeLabel: getWorkflowNodePortTypeLabel(port),
+                            direction,
+                          }}
                           readOnly={readOnly}
                           onCommit={(data) =>
                             commitDocument(updateWorkflowEditorNode(document, node.id, { data }))

@@ -151,3 +151,29 @@ it("validates inline bindings and whole-number domains before editing", () => {
     { code: "invalid-inspector-field", path: "$[0].inspectorFields[0].inlinePort" },
   ]);
 });
+
+it("accepts units, steps and sliders only on number fields that can show them (#259)", () => {
+  const weight = {
+    path: "weight",
+    kind: "number",
+    label: "Weight",
+    min: 0,
+    max: 1,
+    step: 0.05,
+    unit: "%",
+    slider: true,
+  } as const;
+  expect(validateWorkflowEditorInspectorFieldDefinitions([weight])).toEqual([]);
+  expect(
+    validateWorkflowEditorInspectorFieldDefinitions([
+      { ...weight, path: "unbounded", max: undefined },
+      { ...weight, path: "inverted", min: 1, max: 0 },
+      { ...weight, path: "zero-step", step: 0, slider: undefined },
+      { path: "mode", kind: "text", label: "Mode", unit: "px" },
+      { path: "flag", kind: "boolean", label: "Flag", step: 1 },
+    ] as WorkflowEditorInspectorFieldDefinition[]).map((diagnostic) => diagnostic.path),
+  ).toEqual(["[0].slider", "[1].slider", "[2].step", "[3].unit", "[4].step"]);
+  // A unit or slider is presentation: the value and its validation stay the same.
+  expect(validateWorkflowEditorFieldValue(weight, 0.37)).toEqual([]);
+  expect(validateWorkflowEditorFieldValue(weight, 1.5)).toEqual(["Weight must be at most 1."]);
+});

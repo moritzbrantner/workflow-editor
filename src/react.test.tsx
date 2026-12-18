@@ -308,6 +308,65 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
     expect(props.onDocumentChange.mock.lastCall?.[0].nodes[1].data.gain).toBe(-2.5);
   });
 
+  test("a primary field shows its unit and port, flags a refused stored value, and shares it with the inspector (#259)", () => {
+    const template = {
+      id: "gain",
+      kind: "gain",
+      label: "Gain",
+      inputs: [{ id: "in", label: "Input", type: { kind: "number" as const } }],
+      outputs: [{ id: "out", label: "Out", type: { kind: "number" as const } }],
+      inspectorFields: [
+        {
+          path: "gain",
+          label: "Gain",
+          kind: "number" as const,
+          min: -10,
+          max: 10,
+          step: 0.5,
+          unit: "dB",
+          slider: true,
+          inlinePort: { direction: "output" as const, id: "out" },
+        },
+      ],
+    };
+    const node = { ...template, id: "gain", x: 0, y: 0, data: { gain: 12 } };
+    const props = {
+      nodeTemplates: [template],
+      selectedNodeId: "gain",
+      onDocumentChange: vi.fn(),
+    };
+    const graph = normalizeWorkflowEditorDocument({ nodes: [node], edges: [] }).document;
+    const { rerender } = render(<WorkflowWorkbench {...props} document={graph} />);
+    const inline = screen.getByLabelText("Gain · Gain") as HTMLInputElement;
+    const row = inline.closest<HTMLElement>('[data-slot="workflow-inline-field"]')!;
+    // The stored 12 is out of range: shown as it is and flagged, never clamped behind the scenes.
+    expect(inline.value).toBe("12");
+    expect(inline.getAttribute("aria-invalid")).toBe("true");
+    expect(row.dataset.invalid).toBe("true");
+    expect(row.title).toContain("Out output (number)");
+    expect(row.title).toContain("Gain must be at most 10.");
+    expect(row.textContent).toContain("dB");
+    expect(inline.getAttribute("aria-valuetext")).toBe("12 dB");
+
+    // A valid value from elsewhere (undo, a host write) replaces the flag in both editors.
+    const valid = { ...graph, nodes: [{ ...graph.nodes[0]!, data: { gain: -2.5 } }] };
+    rerender(<WorkflowWorkbench {...props} document={valid} />);
+    expect(inline.value).toBe("-2.5");
+    expect(inline.getAttribute("aria-invalid")).toBeNull();
+    const exact = screen.getByRole("spinbutton", { name: "Gain value" }) as HTMLInputElement;
+    expect(exact.value).toBe("-2.5");
+    expect(screen.getByRole("slider", { name: "Gain handle" }).getAttribute("aria-valuenow")).toBe(
+      "-2.5",
+    );
+
+    // One inline commit is one document change with the exact typed fraction.
+    fireEvent.change(inline, { target: { value: "-7.25" } });
+    expect(props.onDocumentChange).not.toHaveBeenCalled();
+    fireEvent.blur(inline);
+    expect(props.onDocumentChange).toHaveBeenCalledTimes(1);
+    expect(props.onDocumentChange.mock.lastCall?.[0].nodes[0].data.gain).toBe(-7.25);
+  });
+
   test("layout and snapping agree on compact sources, processors and sinks", () => {
     const sizes = document.nodes.map((node) => getWorkflowEditorRenderedNodeSize(node));
     expect(sizes.map(({ width }) => width)).toEqual([224, 264, 224]);
