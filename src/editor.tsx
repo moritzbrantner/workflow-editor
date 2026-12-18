@@ -1171,10 +1171,13 @@ export function WorkflowEditor<
     }
   };
 
-  /** Commits the active view; `root` commits a whole document even in an iteration body view. */
+  /**
+   * Commits the active view; `root` commits a whole document even in an iteration body view. A
+   * `transient` frame of a gesture, such as a node drag, joins the gesture's one edit (#300).
+   */
   const updateDocument = (
     document: WorkflowEditorDocument<TNodeData, TEdgeData>,
-    options: { root?: boolean } = {},
+    options: { root?: boolean; transient?: boolean } = {},
   ) => {
     // A read-only composition view never writes back into its document (#257).
     if (!activeEntry || readOnly || (viewReadOnly && !options.root)) {
@@ -1188,9 +1191,11 @@ export function WorkflowEditor<
       selectionAfter: historySelection.selectionAfterEdit(
         normalizeWorkflowEditorSelection(nextView, normalizedSelection),
       ),
+      ...(options.transient ? { transient: true } : {}),
     });
     setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
-    if (nextHistory !== history) {
+    // Only an added edit takes the selection set next in this update.
+    if (nextHistory.past !== history.past) {
       historySelection.recordEdit(activeEntry.id);
     }
     setSelection((current) => normalizeWorkflowEditorSelection(nextView, current));
@@ -2584,10 +2589,13 @@ export function useWorkflowEditorController<
       }));
     }
   };
-  /** Commits the active view; `root` commits a whole document even in an iteration body view. */
+  /**
+   * Commits the active view; `root` commits a whole document even in an iteration body view. A
+   * `transient` frame of a gesture, such as a node drag, joins the gesture's one edit (#300).
+   */
   const updateActiveDocument = (
     document: WorkflowEditorDocument<TNodeData, TEdgeData>,
-    options: { root?: boolean } = {},
+    options: { root?: boolean; transient?: boolean } = {},
   ) => {
     // A read-only composition view never writes back into its document (#257).
     if (!activeEntry || readOnly || (viewReadOnly && !options.root)) {
@@ -2600,9 +2608,11 @@ export function useWorkflowEditorController<
       selectionAfter: historySelection.selectionAfterEdit(
         normalizeWorkflowEditorSelection(nextView, normalizedSelection),
       ),
+      ...(options.transient ? { transient: true } : {}),
     });
     setHistoryByDocumentId((current) => ({ ...current, [activeEntry.id]: nextHistory }));
-    if (nextHistory !== history) {
+    // Only an added edit takes the selection set next in this update.
+    if (nextHistory.past !== history.past) {
       historySelection.recordEdit(activeEntry.id);
     }
     setSelection((current) => normalizeWorkflowEditorSelection(nextView, current));

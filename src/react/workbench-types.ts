@@ -314,7 +314,16 @@ export type WorkflowWorkbenchProps<
   };
   showGraphStats?: boolean;
   showShortcutHint?: boolean;
-  onDocumentChange?: (document: WorkflowEditorDocument<TNodeData, TEdgeData>) => void;
+  /**
+   * Receives every document change. `change` is passed only for a transient frame of a gesture in
+   * progress, such as a node drag (#300); the next change without it ends the gesture. A host that
+   * owns `history` records the gesture as one step, for example by passing `change` on to
+   * `commitWorkflowEditorHistory`.
+   */
+  onDocumentChange?: (
+    document: WorkflowEditorDocument<TNodeData, TEdgeData>,
+    change?: WorkflowWorkbenchDocumentChange,
+  ) => void;
   onSelectionChange?: (selection: WorkflowWorkbenchSelection<TNodeData, TEdgeData>) => void;
   onSelectionStateChange?: (selection: WorkflowEditorSelectionState) => void;
   onViewportChange?: (viewport: WorkflowEditorViewport) => void;
@@ -362,6 +371,16 @@ export type WorkflowWorkbenchProps<
    * `getGraphCanvasSurfaceGesturesFromBindings`. Touch and keyboard input are not remapped.
    */
   surfaceGestures?: GraphCanvasSurfaceGestures;
+};
+
+/** How a document change relates to undo history (#300). */
+export type WorkflowWorkbenchDocumentChange = {
+  /**
+   * A live frame of a gesture in progress, such as a node drag or keyboard nudge. It is not an
+   * edit of its own: the gesture is one edit from the document before its first frame to the
+   * next change without this flag, or none when that change leaves the document where it began.
+   */
+  transient: true;
 };
 
 /** Undo/redo controls supplied by a host that owns the document history. */

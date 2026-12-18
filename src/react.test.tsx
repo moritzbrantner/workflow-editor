@@ -991,21 +991,23 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
       clientX: inputWidth + 20 - document.nodes[1]!.x,
       clientY: 0,
     });
+    const snapped = expect.objectContaining({
+      nodes: expect.arrayContaining([
+        expect.objectContaining({ id: "transform", x: inputWidth, y: 0 }),
+      ]),
+      edges: expect.arrayContaining([
+        expect.objectContaining({
+          id: "input-transform",
+          sourceNodeId: "input",
+          targetNodeId: "transform",
+        }),
+      ]),
+    });
 
-    expect(handleDocumentChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        nodes: expect.arrayContaining([
-          expect.objectContaining({ id: "transform", x: inputWidth, y: 0 }),
-        ]),
-        edges: expect.arrayContaining([
-          expect.objectContaining({
-            id: "input-transform",
-            sourceNodeId: "input",
-            targetNodeId: "transform",
-          }),
-        ]),
-      }),
-    );
+    // A drag frame is transient; the release ends the drag as one change (#300).
+    expect(handleDocumentChange).toHaveBeenLastCalledWith(snapped, { transient: true });
+    fireEvent.mouseUp(surface, { clientX: inputWidth + 20 - document.nodes[1]!.x, clientY: 0 });
+    expect(handleDocumentChange).toHaveBeenLastCalledWith(snapped);
   });
 
   test("uses type definitions for workbench connection validation", () => {

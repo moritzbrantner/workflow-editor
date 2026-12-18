@@ -27,6 +27,36 @@ import {
 } from "./workbench-model";
 import type { WorkflowWorkbenchProps } from "./workbench-types";
 
+type WorkflowWorkbenchGraphOperation<
+  TNodeData extends Record<string, unknown>,
+  TEdgeData extends Record<string, unknown>,
+> = GraphEditorOperation<TNodeData, TEdgeData, WorkflowEditorPortType>;
+
+function isRecordedGraphOperation(operation: {
+  metadata?: { graphEditor?: { history?: boolean } };
+}) {
+  return operation.metadata?.graphEditor?.history !== false;
+}
+
+/** The operation, recorded in history or not. */
+function withGraphOperationHistory<
+  TNodeData extends Record<string, unknown>,
+  TEdgeData extends Record<string, unknown>,
+>(
+  operation: WorkflowWorkbenchGraphOperation<TNodeData, TEdgeData>,
+  history: boolean,
+): WorkflowWorkbenchGraphOperation<TNodeData, TEdgeData> {
+  return isRecordedGraphOperation(operation) === history
+    ? operation
+    : {
+        ...operation,
+        metadata: {
+          ...operation.metadata,
+          graphEditor: { ...operation.metadata?.graphEditor, history },
+        },
+      };
+}
+
 /**
  * The graph runtime only holds resolvable edges. Edges the document keeps under its validation
  * policy (dangling, self and unknown-port edges) are hidden from the canvas and re-attached to every
@@ -184,6 +214,11 @@ export function useWorkflowWorkbenchRuntime<
   useLayoutEffect(() => {
     pendingEventRef.current = null;
   });
+  // The runtime document an open node drag started from (#300), until the drag ends.
+  const dragStartRef = useRef<WorkflowEditorDocument<TNodeData, TEdgeData> | null>(null);
+  const toWorkflowDocument = (
+    state: GraphEditorRuntimeState<TNodeData, TEdgeData, WorkflowEditorPortType>,
+  ) => state.document as WorkflowEditorDocument<TNodeData, TEdgeData>;
   /** The document with the changes this event has made so far. */
   const getLatestDocument = () => pendingEventRef.current?.document ?? document;
 
@@ -215,28 +250,90 @@ export function useWorkflowWorkbenchRuntime<
     onSelectionChange?.(selectionStateToSingleSelection(selectionDocument, normalizedSelection));
   };
 
+  /**
+   * Emits a document. While a node drag is open, every change is a transient frame of it, so a
+   * host that owns history folds it into the drag's one step (#300).
+   */
   const emitGraphRuntimeDocument = (nextDocument: WorkflowEditorDocument<TNodeData, TEdgeData>) => {
     const emittedDocument = withRetainedWorkflowEdges(nextDocument);
     lastEmittedDocumentRef.current = emittedDocument;
-    onDocumentChange?.(emittedDocument);
+    if (dragStartRef.current !== null) {
+      onDocumentChange?.(emittedDocument, { transient: true });
+    } else {
+      onDocumentChange?.(emittedDocument);
+    }
   };
 
+  /**
+   * Applies an operation. A node drag is one undo step (#300), as in graph-editor's workbench:
+   * `drag: "move"` frames change the document without history; the drag's end, or the first
+   * recorded operation while it is open (such as a drop that splits a connection), records the
+   * whole drag as one step from the document it started from. A drag that ends where it started
+   * records nothing.
+   */
   const dispatchGraphOperation = (
-    operation: GraphEditorOperation<TNodeData, TEdgeData, WorkflowEditorPortType>,
-    options?: { merge?: boolean; emitDocument?: boolean; emitSelection?: boolean },
+    operation: WorkflowWorkbenchGraphOperation<TNodeData, TEdgeData>,
+    options?: {
+      merge?: boolean;
+      emitDocument?: boolean;
+      emitSelection?: boolean;
+      drag?: "move" | "end";
+    },
   ) => {
     const pending = pendingEventRef.current;
     const baseDocument = pending?.document ?? document;
-    const nextRuntime = applyGraphEditorOperation(pending?.runtime ?? graphRuntime, operation, {
-      merge: options?.merge,
-    });
+    const currentRuntime = pending?.runtime ?? graphRuntime;
+    if (options?.drag === "move") {
+      dragStartRef.current ??= toWorkflowDocument(currentRuntime);
+    }
+    const dragStart = dragStartRef.current;
+    const endsDrag =
+      dragStart !== null &&
+      (options?.drag === "end" ||
+        (options?.drag === undefined && isRecordedGraphOperation(operation)));
+    let nextRuntime: GraphEditorRuntimeState<TNodeData, TEdgeData, WorkflowEditorPortType>;
+    if (endsDrag) {
+      dragStartRef.current = null;
+      // Back to where the drag started, keeping the history before it, then one step to its end.
+      const startRuntime = resetGraphEditorRuntime(currentRuntime, dragStart, {
+        selection: currentRuntime.selection,
+        preserveOperationHistory: true,
+      });
+      nextRuntime = applyGraphEditorOperation(
+        startRuntime,
+        withGraphOperationHistory(operation, true),
+      );
+      if (areWorkflowWorkbenchDocumentsEqual(toWorkflowDocument(nextRuntime), dragStart)) {
+        nextRuntime = applyGraphEditorOperation(
+          startRuntime,
+          withGraphOperationHistory(operation, false),
+        );
+      }
+    } else {
+      nextRuntime = applyGraphEditorOperation(
+        currentRuntime,
+        options?.drag === "move" ? withGraphOperationHistory(operation, false) : operation,
+        { merge: options?.merge },
+      );
+      // The end of a drag that never opened, such as a click on a node, changes nothing.
+      if (
+        options?.drag === "end" &&
+        areWorkflowWorkbenchDocumentsEqual(
+          toWorkflowDocument(nextRuntime),
+          toWorkflowDocument(currentRuntime),
+        )
+      ) {
+        return;
+      }
+    }
     setGraphRuntime(nextRuntime);
 
     const nextDocument = nextRuntime.document as WorkflowEditorDocument<TNodeData, TEdgeData>;
     pendingEventRef.current = { document: nextDocument, runtime: nextRuntime };
     if (
       options?.emitDocument !== false &&
-      !areWorkflowWorkbenchDocumentsEqual(nextDocument, baseDocument)
+      // A drag's end is always reported, so a host that owns history closes the drag too.
+      (endsDrag || !areWorkflowWorkbenchDocumentsEqual(nextDocument, baseDocument))
     ) {
       emitGraphRuntimeDocument(nextDocument);
     }
@@ -256,7 +353,12 @@ export function useWorkflowWorkbenchRuntime<
       | ((
           latest: WorkflowEditorDocument<TNodeData, TEdgeData>,
         ) => WorkflowEditorDocument<TNodeData, TEdgeData>),
-    options: { selectionAfter?: WorkflowEditorSelectionState | null; history?: boolean } = {},
+    options: {
+      selectionAfter?: WorkflowEditorSelectionState | null;
+      history?: boolean;
+      /** A frame (`move`) or the end of a node drag, recorded as one step (#300). */
+      drag?: "move" | "end";
+    } = {},
   ) => {
     dispatchGraphOperation(
       createWorkflowWorkbenchDocumentOperation(
@@ -264,7 +366,10 @@ export function useWorkflowWorkbenchRuntime<
         options.selectionAfter,
         options.history ?? true,
       ),
-      { emitSelection: options.selectionAfter !== undefined },
+      {
+        emitSelection: options.selectionAfter !== undefined,
+        ...(options.drag ? { drag: options.drag } : {}),
+      },
     );
   };
 

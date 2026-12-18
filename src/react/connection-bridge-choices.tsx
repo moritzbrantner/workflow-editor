@@ -221,6 +221,8 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
     }
     if (!connectionBridges.apply(offer.request, choice, offer.placement)) {
       setAnnouncement(`${choice.label} no longer fits this connection.`);
+      // As dismissed: a dropped node stays where it was released (#300).
+      offer.onDismiss?.();
     }
     setOffer(null);
   };
