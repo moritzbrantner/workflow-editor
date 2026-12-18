@@ -95,6 +95,7 @@ import {
 } from "./connection-bridge-model";
 import { useWorkflowPortConnectionMenu, WorkflowPortConnectionMenu } from "./port-connection-menu";
 import { WorkflowSelectionOverlay } from "./selection-overlay";
+import { useWorkflowExecutionRunDocument } from "./edge-run-value";
 import {
   describeWorkflowWorkbenchConnectionRejection,
   describeWorkflowWorkbenchDocumentChange,
@@ -305,6 +306,19 @@ export function WorkflowWorkbench<
     const edge = documentContext.edgeById.get(id);
     return edge ? [edge] : [];
   });
+  // The design a shown run executed, so connection values from before an edit are marked stale
+  // (#258). The pin lives in memory only, never in the document or its history.
+  const runDocument = useWorkflowExecutionRunDocument(
+    execution,
+    document as WorkflowEditorDocument<unknown, unknown>,
+  );
+  const inspectedExecution = useMemo(
+    () =>
+      execution && runDocument && execution.runDocument !== runDocument
+        ? { ...execution, runDocument }
+        : execution,
+    [execution, runDocument],
+  );
   const graphIndex = useMemo(() => createWorkflowEditorGraphIndex(document), [document]);
   const designUiNodes = useMemo(
     () => toUiWorkflowBuilderNodes(document.nodes, document.edges, { portTypeColors }),
@@ -640,7 +654,7 @@ export function WorkflowWorkbench<
 
   const inspectorContext = {
     document,
-    ...(execution ? { execution } : {}),
+    ...(inspectedExecution ? { execution: inspectedExecution } : {}),
     documentReferences,
     readOnly,
     selection,
@@ -1944,7 +1958,7 @@ export function WorkflowWorkbench<
         {typeof chrome?.inspector === "function" || chrome?.inspector === "hidden" ? null : (
           <WorkflowWorkbenchInspectorPane
             controller={workbenchController}
-            execution={execution}
+            execution={inspectedExecution}
             humanTasks={humanTasks}
             id={inspectorPaneId}
             panel={holdInspector ? { ...overlays.inspector, collapsed: true } : overlays.inspector}

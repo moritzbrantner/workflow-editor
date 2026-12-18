@@ -86,6 +86,13 @@ describe("createWorkflowEngineHttpResultsHost (#102)", () => {
       state: "succeeded",
       mode: "historical",
       nodes: { generate: expect.objectContaining({ state: "succeeded", attempt: 1 }) },
+      // Connection values (#258): the runner's byte summary is joined to the retained file.
+      portValues: {
+        generate: {
+          caption: expect.objectContaining({ state: "value", value: "Studio", attempt: 1 }),
+          image: expect.objectContaining({ state: "value", value: artifact, attempt: 1 }),
+        },
+      },
     });
   });
 

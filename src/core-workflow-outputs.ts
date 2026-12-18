@@ -191,13 +191,13 @@ export function findWorkflowEditorArtifactPortMismatch(
   return `Artifact ${artifact.name ?? artifact.artifactId} does not match type ${workflowEditorPortTypeSource(port.type)}.`;
 }
 
-/** One named output of a run, classified for presentation. */
-export type WorkflowEditorOutputResult = {
-  id: string;
-  label: string;
-  /** Missing when the run returned an output this document does not declare. */
-  declaration?: WorkflowEditorOutputDeclaration;
-  /** Why the result does not satisfy its declaration, or cannot be shown. */
+/**
+ * A value a run reported, classified for presentation: a structured value, a retained file, bytes
+ * or a stream the host kept no artifact of, or nothing. Shared by named outputs (#102) and
+ * connection values (#258).
+ */
+export type WorkflowEditorRunValue = {
+  /** Why the value does not satisfy its declared type, or cannot be shown. */
   diagnostic?: string;
   /** Result of checking a structured value or artifact against the declared type. */
   typeCheck: WorkflowEditorValueTypeCheck;
@@ -209,8 +209,76 @@ export type WorkflowEditorOutputResult = {
   | { kind: "missing" }
 );
 
+/** One named output of a run, classified for presentation. */
+export type WorkflowEditorOutputResult = {
+  id: string;
+  label: string;
+  /** Missing when the run returned an output this document does not declare. */
+  declaration?: WorkflowEditorOutputDeclaration;
+} & WorkflowEditorRunValue;
+
 function isRunnerSummary(value: unknown, payload: "binary" | "stream") {
   return isRecord(value) && value.payload === payload;
+}
+
+/**
+ * Classifies one reported value against the port that declares it, if any. Structured values and
+ * artifact references are checked with the editor's TypeScript checker. Raw bytes and streams are
+ * never rendered: without a host artifact reference they cannot be inspected or downloaded.
+ */
+export function classifyWorkflowEditorRunValue(
+  resolver: WorkflowEditorTypeResolver,
+  value: unknown,
+  port: Pick<WorkflowEditorPort, "type" | "payload"> | undefined,
+): WorkflowEditorRunValue {
+  if (value === undefined) return { kind: "missing", typeCheck: "unchecked" };
+  if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
+    return {
+      kind: "bytes",
+      byteLength: value.byteLength,
+      typeCheck: "unchecked",
+      diagnostic: "Raw bytes without a host artifact reference cannot be shown or downloaded.",
+    };
+  }
+  if (isRunnerSummary(value, "binary")) {
+    const byteLength = (value as { byteLength?: unknown }).byteLength;
+    return {
+      kind: "bytes",
+      ...(typeof byteLength === "number" ? { byteLength } : {}),
+      typeCheck: "unchecked",
+      diagnostic: "The host retained no artifact for these bytes, so they cannot be downloaded.",
+    };
+  }
+  if (
+    isRunnerSummary(value, "stream") ||
+    (isRecord(value) && Symbol.asyncIterator in (value as object))
+  ) {
+    return {
+      kind: "stream",
+      typeCheck: "unchecked",
+      diagnostic: "Streamed output; the host retained no value.",
+    };
+  }
+  if (isWorkflowExecutionArtifact(value)) {
+    const mismatch = port
+      ? findWorkflowEditorArtifactPortMismatch(resolver, value, port)
+      : undefined;
+    return {
+      kind: "artifact",
+      artifact: value,
+      typeCheck: port ? (mismatch ? "mismatch" : "match") : "unchecked",
+      ...(mismatch ? { diagnostic: mismatch } : {}),
+    };
+  }
+  const typeCheck = port ? checkWorkflowEditorValueType(resolver, value, port.type) : "unchecked";
+  return {
+    kind: "value",
+    value,
+    typeCheck,
+    ...(typeCheck === "mismatch" && port
+      ? { diagnostic: `Value does not match type ${workflowEditorPortTypeSource(port.type)}.` }
+      : {}),
+  };
 }
 
 /**
@@ -264,7 +332,6 @@ export function getWorkflowEditorOutputResults(
       label: declaration?.label ?? id,
       ...(declaration ? { declaration } : {}),
     };
-    const undeclared = declaration ? undefined : "Not a declared output of this workflow.";
     const value = Object.hasOwn(values, id) ? values[id] : undefined;
     if (value === undefined) {
       return {
@@ -276,62 +343,11 @@ export function getWorkflowEditorOutputResults(
           : {}),
       };
     }
-    if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
-      return {
-        ...base,
-        kind: "bytes",
-        byteLength: value.byteLength,
-        typeCheck: "unchecked",
-        diagnostic: "Raw bytes without a host artifact reference cannot be shown or downloaded.",
-      };
-    }
-    if (isRunnerSummary(value, "binary")) {
-      const byteLength = (value as { byteLength?: unknown }).byteLength;
-      return {
-        ...base,
-        kind: "bytes",
-        ...(typeof byteLength === "number" ? { byteLength } : {}),
-        typeCheck: "unchecked",
-        diagnostic: "The host retained no artifact for these bytes, so they cannot be downloaded.",
-      };
-    }
-    if (
-      isRunnerSummary(value, "stream") ||
-      (isRecord(value) && Symbol.asyncIterator in (value as object))
-    ) {
-      return {
-        ...base,
-        kind: "stream",
-        typeCheck: "unchecked",
-        diagnostic: "Streamed output; the host retained no value.",
-      };
-    }
-    if (isWorkflowExecutionArtifact(value)) {
-      const mismatch = declaration
-        ? findWorkflowEditorArtifactPortMismatch(resolver, value, declaration)
-        : undefined;
-      return {
-        ...base,
-        kind: "artifact",
-        artifact: value,
-        typeCheck: declaration ? (mismatch ? "mismatch" : "match") : "unchecked",
-        ...((undeclared ?? mismatch) ? { diagnostic: undeclared ?? mismatch } : {}),
-      };
-    }
-    const typeCheck = declaration
-      ? checkWorkflowEditorValueType(resolver, value, declaration.type)
-      : "unchecked";
-    const mismatch =
-      typeCheck === "mismatch" && declaration
-        ? `Value does not match type ${workflowEditorPortTypeSource(declaration.type)}.`
-        : undefined;
-    return {
-      ...base,
-      kind: "value",
-      value,
-      typeCheck,
-      ...((undeclared ?? mismatch) ? { diagnostic: undeclared ?? mismatch } : {}),
-    };
+    const result = classifyWorkflowEditorRunValue(resolver, value, declaration);
+    // An undeclared value or file is reported as such before any type mismatch.
+    return !declaration && (result.kind === "value" || result.kind === "artifact")
+      ? { ...base, ...result, diagnostic: "Not a declared output of this workflow." }
+      : { ...base, ...result };
   };
   for (const declaration of declarations) {
     if (seen.has(declaration.id)) continue;

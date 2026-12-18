@@ -363,7 +363,9 @@ For smaller changes, use slots on the existing components:
 - `createWorkflowEngineHttpResultsHost({ baseUrl, token, fetch? })` reads run results and retained
   artifacts from the same host (#102). `snapshot(runId)` turns `GET /v1/runs/:runId/results`
   into a `WorkflowExecutionSnapshot` with node states, named outputs (files as artifact
-  references) and real/simulated evidence. `listArtifacts()` reads `GET /v1/artifacts`, and
+  references), real/simulated evidence and the bounded value each node output port produced
+  (`portValues`). Selecting a connection shows its value, lineage and staleness (#258; see
+  [docs/execution-overlay.md](docs/execution-overlay.md)). `listArtifacts()` reads `GET /v1/artifacts`, and
   `artifactAccess(available)` is the workbench's `artifactAccess`: downloads read the exact bytes
   from `GET /v1/artifacts/:artifactId` and are checked against the recorded size and SHA-256.
   Connected, the example workbench shows the latest triggered run of the active document whenever

@@ -161,3 +161,30 @@ An optional **Workers** value is an exact concurrent worker limit (Runner TECH-0
 - **Static Pages.** Without `onTestWorkflow` the Test section says no runner is connected and nothing is tested; Pages still validates and compiles.
 
 `src/test-runs.acceptance.test.tsx` runs the whole path with Workflow Engine's real host and Workflow Runner from source checkouts. It tests the data pipeline isolated (mocks only, deterministic simulated output) and for real against a local fixture (CSV export and JSON-lines warehouse). The pipeline has an active daily schedule. The test checks that the worker counts reach the dispatcher and the runner, and that the unchanged design reuses the activated version. It then edits the source's export path and tests the edited design isolated and for real as a new version, without activating it. The trigger registry and the activation stay unchanged, and the schedule still fires the activated version. CI has no checkouts and skips it.
+
+## Connection values and lineage (#258)
+
+With a run shown, selecting a connection shows a **Connection value** section in the inspector. The section shows what that connection carried in the run:
+
+- **Endpoints.** Both typed ends (`Node · Port: Type`), the source node's run state and attempt, and fan-in when several connections feed the same input.
+- **Value.** The source port's reported value, checked against the source port's type with the editor's TypeScript checker. A file shows its receipt, provenance and a size- and SHA-256-checked **Download** through `artifactAccess`, as for run results.
+- **Lineage.** For a file, or a value delivered to several inputs: the producing node, port and attempt, and every consumer with its run state.
+- **Evidence.** Values are labelled as reported by the connected host, or as simulated from an isolated test (Decision Atlas 5.17).
+- **No value.** The section says why there is no value. The source has not run yet, is running or waiting, failed (with its error), or was skipped or cancelled. Or the host reported no values; a live run has none until its results arrive.
+- **Bounded.** Values whose JSON exceeds 64,000 characters keep only a 4,000-character preview. A port or field named like a secret (`isWorkflowEditorSecretLikePath`, as the document diff uses) is withheld. Values that are not JSON-safe are reported as unavailable. Raw bytes never enter a snapshot.
+- **Stale.** A value is marked stale when the connection was not part of the run's design. It is also marked stale when the source node, a node upstream of it, or the connections into them changed since the run. Label, description and position changes don't count. The run's design is `execution.runDocument`, when the host passes it. Otherwise the workbench uses the document it showed when it first received the run. That pin lives in memory only. Pass `runDocument` when you load a past run after the design may have changed.
+- **Read-only.** Nothing here changes the document, its history or its saved versions. Without a run, the section says that no workflow host is connected and the editor executes nothing. Static Pages has no run.
+
+The values come from Workflow Runner's `node.succeeded` events, which Workflow Engine's run results carry. `createWorkflowExecutionSnapshotFromEngineResults`, and therefore the run host's `follow`, fills `WorkflowExecutionSnapshot.portValues`:
+
+```ts
+const results = await resultsHost.results(runId); // GET /v1/runs/:runId/results
+setExecution({
+  ...createWorkflowExecutionSnapshotFromEngineResults(results), // includes portValues
+  runDocument: documentTheRunStartedFrom, // optional, for staleness
+});
+```
+
+A host that receives runner events directly builds the same values with `createWorkflowExecutionPortValues(events, { artifacts, maxValueLength, previewLength, redact })`. Retained `artifacts` replace the runner's `{ payload: "binary", byteLength }` summary at the same node, port and attempt. Headless callers use `getWorkflowEditorEdgeRunValue(document, execution, edge)` for the same model the inspector renders. It returns the availability, message, classified value, endpoints, consumers and stale reason.
+
+Workflow Engine retains only files that reach a workflow output (an End node port). A file that only passes between nodes shows as bytes the host kept no artifact of (workflow-engine#81). Hovering a connection shows nothing yet, because graph-editor has no edge hover seam. Tests: `src/core-execution-values.unit.test.ts`, `src/edge-run-values.test.tsx` and `src/edge-run-values.e2e.spec.ts` use the deterministic, test-only fixture `src/edge-run-values.fixtures.ts`. It holds engine-shaped results for a data pipeline and a procedural geometry branch, and is never shown as live execution. `src/edge-run-values.acceptance.test.tsx` runs the same design through Workflow Engine's real host and Workflow Runner from source checkouts. CI has no checkouts and skips it.

@@ -13,6 +13,7 @@ import { SearchField } from "@moritzbrantner/ui/data";
 import type { WorkflowExecutionSnapshot } from "../core-execution";
 import type { WorkflowEditorDocument } from "../core-types";
 import { DefaultWorkflowInspector } from "./default-workflow-inspector";
+import { WorkflowEdgeRunValue } from "./edge-run-value";
 import { WorkflowExecutionDetails } from "./execution-details";
 import { WorkflowHumanTasksSection, type WorkflowWorkbenchHumanTasks } from "./human-task-panel";
 import { WorkflowWorkbenchInvalidPaletteTemplate } from "./invalid-palette-template";
@@ -300,6 +301,17 @@ export function WorkflowWorkbenchInspectorPane<
           typeDeclarations={controller.document.typeDeclarations}
           typeDefinitions={typeDefinitions}
         />
+        {inspectorContext.selectedEdge && !selectedNode ? (
+          <WorkflowEdgeRunValue
+            execution={execution}
+            edge={inspectorContext.selectedEdge}
+            document={controller.document as WorkflowEditorDocument<unknown, unknown>}
+            typeDefinitions={typeDefinitions}
+            {...(inspectorContext.artifactAccess
+              ? { artifactAccess: inspectorContext.artifactAccess }
+              : {})}
+          />
+        ) : null}
         {execution && selectedNode ? (
           <WorkflowExecutionDetails
             execution={execution}

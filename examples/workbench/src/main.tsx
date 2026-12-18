@@ -1172,7 +1172,7 @@ function App() {
   >({});
   const [tasksError, setTasksError] = useState<string>();
   const followRun = useCallback(
-    (documentId: string, runId: string) => {
+    (documentId: string, runId: string, runDocument?: WorkflowEditorDocument<unknown, unknown>) => {
       if (!runHost) return;
       followers.current.get(documentId)?.stop();
       followedRuns.current.set(runId, documentId);
@@ -1181,7 +1181,11 @@ function App() {
         runHost.follow(runId, {
           onUpdate: ({ snapshot, tasks, finished }) => {
             setTasksError(undefined);
-            setRunResults((current) => ({ ...current, [documentId]: snapshot }));
+            // A test run names the design it ran, so edits after it mark connection values stale.
+            setRunResults((current) => ({
+              ...current,
+              [documentId]: runDocument ? { ...snapshot, runDocument } : snapshot,
+            }));
             setPendingTasks((current) => ({ ...current, [documentId]: tasks }));
             if (finished && resultsHost) {
               void resultsHost.listArtifacts().then(setRetainedArtifacts, () => {});
@@ -1259,7 +1263,11 @@ function App() {
               input: values,
               ...options,
             });
-            followRun(documentId, started.runId);
+            followRun(
+              documentId,
+              started.runId,
+              document as WorkflowEditorDocument<unknown, unknown>,
+            );
             return describeTestRun(started, options);
           }
         : undefined,
