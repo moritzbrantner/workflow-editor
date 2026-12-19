@@ -7,6 +7,8 @@
 import { applyGraphEditorOperation } from '@moritzbrantner/graph-editor/runtime';
 import { CSSProperties } from 'react';
 import { EditorSnapshotHistory } from '@moenarch/editor-core/history';
+import { EditorSnapshotHistoryInput } from '@moenarch/editor-core/history';
+import { EditorSnapshotHistorySelection } from '@moenarch/editor-core/history';
 import { GraphCanvasEdge } from '@moritzbrantner/graph-editor/react';
 import { GraphCanvasNodeData } from '@moritzbrantner/graph-editor/react';
 import { GraphCanvasSurfaceGestures } from '@moritzbrantner/graph-editor/react';
@@ -2507,10 +2509,7 @@ export function WorkflowEditorHistoryControls<TNodeData extends Record<string, u
 }): react.JSX.Element;
 
 // @public
-export type WorkflowEditorHistoryInput<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>> = Omit<WorkflowEditorHistoryState<TNodeData, TEdgeData>, "canUndo" | "canRedo"> & {
-    readonly canUndo?: boolean;
-    readonly canRedo?: boolean;
-};
+export type WorkflowEditorHistoryInput<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>> = EditorSnapshotHistoryInput<WorkflowEditorDocument<TNodeData, TEdgeData>, WorkflowEditorSelectionState>;
 
 // @public (undocumented)
 export type WorkflowEditorHistoryOptions = {
@@ -2518,18 +2517,10 @@ export type WorkflowEditorHistoryOptions = {
 };
 
 // @public
-export type WorkflowEditorHistorySelection = {
-    before: WorkflowEditorSelectionState;
-    after: WorkflowEditorSelectionState;
-};
+export type WorkflowEditorHistorySelection = EditorSnapshotHistorySelection<WorkflowEditorSelectionState>;
 
-// @public (undocumented)
-export type WorkflowEditorHistoryState<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>> = EditorSnapshotHistory<WorkflowEditorDocument<TNodeData, TEdgeData>> & {
-    readonly pastSelections?: ReadonlyArray<WorkflowEditorHistorySelection | null>;
-    readonly futureSelections?: ReadonlyArray<WorkflowEditorHistorySelection | null>;
-    readonly selection?: WorkflowEditorSelectionState;
-    readonly gestureStart?: WorkflowEditorDocument<TNodeData, TEdgeData>;
-};
+// @public
+export type WorkflowEditorHistoryState<TNodeData = Record<string, unknown>, TEdgeData = Record<string, unknown>> = EditorSnapshotHistory<WorkflowEditorDocument<TNodeData, TEdgeData>, WorkflowEditorSelectionState>;
 
 // @public
 export const workflowEditorHumanApprovalKind = "human.task.approval";

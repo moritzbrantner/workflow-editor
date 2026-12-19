@@ -61,8 +61,8 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "@moenarch/editor-core": "github:moritzbrantner/editor-core#d2c68a2366d1d98b417dbc17ce6f58c9317ef8d0",
-    "@moritzbrantner/graph-editor": "github:moritzbrantner/graph-editor#9830f9258287568331c1ab5a7e6e08e9125b63fc",
+    "@moenarch/editor-core": "github:moritzbrantner/editor-core#5bfcb28a8532a4eb4084e9397b4faad9f9db9277",
+    "@moritzbrantner/graph-editor": "github:moritzbrantner/graph-editor#caa73039fdc8472ab0507a59b778e1d4f69290d0",
     "@moritzbrantner/ui": "github:moritzbrantner/ui#5647bf64a4b113ab78090ba92ef6f0b0b7b0d5ec",
     "lucide-react": "^1.17.0",
     "typescript": "6.0.3"
