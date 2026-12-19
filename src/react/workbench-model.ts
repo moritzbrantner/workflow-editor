@@ -91,6 +91,11 @@ export function createWorkflowWorkbenchDocumentOperation<
 /**
  * Whether nodes GraphCanvas reports only move the nodes it shows, as a drag frame or a keyboard
  * nudge does (#300), rather than removing, adding or otherwise changing one.
+ *
+ * Compared by value, not identity (#316): GraphCanvas can report a drag frame built from the nodes
+ * of the render before, and every document change re-derives the shown nodes' port lists. Judged
+ * by identity, such a frame reads as a recorded change and closes the drag early, so a drop onto
+ * a connection that follows records its split as a second undo step.
  */
 export function isWorkflowWorkbenchNodeMove(
   shown: readonly Record<string, unknown>[],
@@ -107,9 +112,43 @@ export function isWorkflowWorkbenchNodeMove(
     }
     const keys = new Set([...Object.keys(shownNode), ...Object.keys(node)]);
     return [...keys].every(
-      (key) => key === "x" || key === "y" || Object.is(shownNode[key], node[key]),
+      (key) => key === "x" || key === "y" || areNodeValuesEqual(shownNode[key], node[key]),
     );
   });
+}
+
+/**
+ * Equal by identity, or plain arrays and objects (such as derived port lists) with equal entries.
+ * Anything else, such as a function, class instance or React element, is equal only by identity.
+ */
+function areNodeValuesEqual(first: unknown, second: unknown): boolean {
+  if (Object.is(first, second)) {
+    return true;
+  }
+  if (Array.isArray(first) || Array.isArray(second)) {
+    return (
+      Array.isArray(first) &&
+      Array.isArray(second) &&
+      first.length === second.length &&
+      first.every((value, index) => areNodeValuesEqual(value, second[index]))
+    );
+  }
+  if (!isPlainDataObject(first) || !isPlainDataObject(second)) {
+    return false;
+  }
+  const keys = Object.keys(first);
+  return (
+    keys.length === Object.keys(second).length &&
+    keys.every((key) => Object.hasOwn(second, key) && areNodeValuesEqual(first[key], second[key]))
+  );
+}
+
+function isPlainDataObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || "$$typeof" in value) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 
 export function areWorkflowWorkbenchDocumentsEqual(
