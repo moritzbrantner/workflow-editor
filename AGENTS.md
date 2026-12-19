@@ -14,3 +14,9 @@ See `docs/agents/domain.md`.
 ## ComfyUI integration boundary
 
 ComfyUI is the external reference and owner of its own media-generation graphs. Treat an entire ComfyUI workflow as one versioned, externally executed `asset-tooling` operation when composing a general typed workflow; do not duplicate ComfyUI node authoring, inference, queue or graph runtime. Learn from ComfyUI's visual editing patterns only when improving general Workflow Editor behavior. See `docs/adr/0003-comfyui-as-external-media-runtime.md`.
+
+## Design for reuse from the start
+
+Build reusable solutions by default, even when the request names only one example. Before implementing, identify the underlying problem and a materially different next use case. Design the first implementation so both use the same entry point, core logic and validation. Reuse existing tools and contracts. Keep case-specific choices in data, configuration or small, replaceable strategies. Adding a related case should not require copying the workflow or rebuilding its foundations.
+
+Exercise the shared path on both cases where feasible, document how to extend it and state any unverified limits. Avoid speculative frameworks. Only deliver a one-off, proof of concept or minimal prototype when the owner explicitly requests that scope.
