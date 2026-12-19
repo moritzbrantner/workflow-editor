@@ -41,6 +41,15 @@ export type WorkflowEditorInspectorFieldDefinition = {
   inlinePort?: { direction: "input" | "output"; id: string };
   /** A whole-number domain in both the inspector and the node. */
   integer?: boolean;
+  /** Number fields: the unit shown beside the value on the node and in the inspector, e.g. `px`. */
+  unit?: string;
+  /** Number fields: the arrow-key increment (Alt is a tenth, Shift ten times); defaults to 1. */
+  step?: number;
+  /**
+   * Number fields with `min` and `max`: the inspector adds a slider for coarse adjustment beside
+   * the exact value. Both edit the same value, and a typed value is never rounded to `step`.
+   */
+  slider?: boolean;
   /** Used when the node has no value at `path`. */
   defaultValue?: unknown;
   required?: boolean;
@@ -297,6 +306,43 @@ export function validateWorkflowEditorInspectorFieldDefinitions(
         code: "invalid-field",
         message: "Only number fields accept an integer flag.",
         path: `${at}.integer`,
+      });
+    }
+    if (field.unit !== undefined && (typeof field.unit !== "string" || field.kind !== "number")) {
+      diagnostics.push({
+        code: "invalid-field",
+        message: "Only number fields accept a unit, and it must be text.",
+        path: `${at}.unit`,
+      });
+    }
+    if (
+      field.step !== undefined &&
+      (typeof field.step !== "number" ||
+        !Number.isFinite(field.step) ||
+        field.step <= 0 ||
+        field.kind !== "number")
+    ) {
+      diagnostics.push({
+        code: "invalid-field",
+        message: "Only number fields accept a step, and it must be a positive number.",
+        path: `${at}.step`,
+      });
+    }
+    if (
+      field.slider !== undefined &&
+      (typeof field.slider !== "boolean" ||
+        (field.slider &&
+          (field.kind !== "number" ||
+            typeof field.min !== "number" ||
+            typeof field.max !== "number" ||
+            !Number.isFinite(field.min) ||
+            !Number.isFinite(field.max) ||
+            field.min >= field.max)))
+    ) {
+      diagnostics.push({
+        code: "invalid-field",
+        message: "A slider needs a number field with a finite min below its max.",
+        path: `${at}.slider`,
       });
     }
     const binding = field.inlinePort;

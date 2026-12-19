@@ -51,6 +51,8 @@ type InspectorFieldDefinition = {
   integer?: boolean;
   /** Number fields: an optional value; clearing the field commits an empty draft (""). */
   clearable?: boolean;
+  /** Number and slider fields: the unit shown beside the exact value. */
+  unit?: string;
   placeholder?: string;
   readOnly?: boolean;
   options?: InspectorFieldOption[];
@@ -417,7 +419,9 @@ function InspectorFieldEditor({
           min={min}
           max={max}
           step={field.step}
+          unit={field.unit}
           integer={field.integer}
+          clearable={field.clearable}
           disabled={disabled}
           className="w-24 shrink-0"
           onValueChange={(nextValue) => onValueChange?.(nextValue ?? "")}
@@ -436,6 +440,7 @@ function InspectorFieldEditor({
         min={field.min}
         max={field.max}
         step={field.step}
+        unit={field.unit}
         integer={field.integer}
         clearable={field.clearable}
         disabled={disabled}

@@ -232,10 +232,14 @@ function toPanelField(
     case "number":
       return {
         ...base,
-        type: "number",
+        // A bounded slider is the coarse companion of the same exact value (UI-008).
+        type:
+          field.slider && field.min !== undefined && field.max !== undefined ? "slider" : "number",
         integer: field.integer,
         min: field.min,
         max: field.max,
+        step: field.step,
+        unit: field.unit,
         clearable: !field.required,
       };
     case "boolean":
