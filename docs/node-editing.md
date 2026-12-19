@@ -63,9 +63,9 @@ graph-editor's `GraphCanvas` draws every group (graph-editor#162). The workflow 
 
 - **Collapse and expand** with the chevron on the frame or the card, Ctrl+↑ / Ctrl+↓ (Cmd on macOS) for the selected groups, or the group inspector. A collapsed group is one card at the frame's top-left corner. The card shows the title, the member count and one row per boundary port. Members and internal connections are not drawn. Each crossing connection keeps its identity and ends on its row. Each change is one undo step. Expanding removes the flag, so the saved document matches one that was never collapsed. Nodes, connections, ports, validation and the compiled workflow are the same either way.
 - **Move** a group by dragging its frame or card. All members move by one offset, as one undo step.
-- **Rename, Ungroup and Delete contents** are in the group menu (**…**) beside the frame's or card's top-right corner. `GraphCanvas` has no seam for group actions yet, so this menu and its rename field are the only local group controls (`src/react/group-actions.tsx`). They are positioned from graph-editor's group projection and follow pan and zoom. graph-editor#221 tracks the seam that will replace them.
+- **Rename, Ungroup and Delete contents** are in the group menu, which `GraphCanvas` opens from the **…** trigger on the frame's title or the card's header, a right-click, a touch long-press, or ContextMenu / Shift+F10 on a focused frame or card (graph-editor#221). **Rename** turns the group's title into a field: Enter or leaving it saves, Escape keeps the old name. The workflow only supplies the items and the field (`useWorkflowWorkbenchGroupActions` in `src/react/workbench-group-actions.tsx`); each is one undo step. Adding an action is one more item there. Read-only workbenches and hosts that hide node controls get no menu.
 - **Find** (Ctrl+F / Cmd+F on the focused canvas, or **Find node** on the canvas toolbar) searches the nodes already in the workflow by label, id, category and group. Choosing a node inside a collapsed group expands that group (one undo step), selects the node and brings it into view. **Trace upstream** and **Trace downstream** highlight the selected nodes' dependency paths. Neither edits the document. Hosts reach the same behaviour through `controller.graph.actions.findNode`, `traceSelection`, `revealNodes`, `collapseSelection`, `expandSelection` and `setGroupsCollapsed`.
-- **Align and distribute** (graph-editor#217) are on `controller.graph.actions.alignSelection(mode)` and the eight `align-*` / `distribute-*` commands. They measure the workflow's node geometry and treat a selected group as one item. The workflow toolbar menu follows in #306.
+- **Align and distribute** (graph-editor#217) are on `controller.graph.actions.alignSelection(mode)` and the eight `align-*` / `distribute-*` commands. They measure the workflow's node geometry and treat a selected group as one item. While two or more nodes or groups are selected, the workflow toolbar's Layout group (the Actions sheet on a phone) shows graph-editor's **Align and distribute** menu (`GraphWorkbenchAlignMenu`, graph-editor#222). Aligning needs two items and distributing three; each action is one undo step. Read-only workbenches show no menu.
 - **Zoom levels** (`workflowEditorSemanticZoom` in `src/react/workbench-graph-view.ts`): from 65% a node shows everything, including its inline fields; from 60% it shows its header and typed ports (labels, type text and colours); below that, down to the 50% minimum, it shows only its label. Workflows are edited inline and the reference workflows open at 70%, so full detail reaches lower than graph-editor's 75% default. With the 0.03 hysteresis, the toolbar's 70%, 60% and 50% steps each show one level. Geometry never changes between levels. The toolbar's zoom buttons and **Fit view**, and the controller's `view.setZoom` and `actions.fitView`, all run the canvas's own zoom and fit (`viewportControlRef`, graph-editor#206). Fit view fits nodes, group frames or cards, and wire ties into the visible canvas.
 
 Every one of these actions starts from the latest document and selection of its event. When the canvas reports a collapse, a selection and a viewport change together, as find does, all three land (graph-editor#208). Known limit: `WorkflowEditor` records a viewport change as an undo step (#305), so after find the first Undo restores the view and the second collapses the group again.
@@ -213,6 +213,36 @@ and imported with the document. Iteration body views do not offer ties yet, beca
 no document-level layout. Headless hosts use `changeWorkflowEditorWireTies`,
 `createWorkflowEditorWireTieOperation` and `followWorkflowEditorWireTiesToNodes`; custom toolbars
 read `controller.wireTies`.
+
+### Canvas notes
+
+A note (#306) is a plain-text box on the canvas for explanations, reminders and review comments.
+Like a wire tie, it is presentation only: nodes, connections, typed ports, validation and the
+compiled workflow are the same with or without notes. graph-editor's `GraphCanvas` draws notes
+and owns their gestures (graph-editor#218); Workflow Editor persists `document.annotations` and
+turns each completed edit into one `graph.annotation` operation, so it is one undo step.
+
+- **Add:** **Add note** on the canvas toolbar (in its **More actions** menu when the toolbar is
+  narrow), or Shift+N with focus in the workbench. The note is placed beside the selected node or
+  group and attached to it, else in the middle of the view, and its text editor opens. Ctrl+Enter
+  (Cmd+Enter) or leaving the editor saves; Escape discards.
+- **Edit:** double-click the note, or focus it and press Enter or F2.
+- **Move and resize:** drag the note or its corner, or focus it and use the arrow keys (Shift to
+  resize). A note attached to a node moves with that node; a note on a group moves when the whole
+  group moves. Arranging and aligning nodes take their notes along.
+- **Attach and detach:** the note's controls list the nearest nodes and groups.
+- **Find:** **Find node** (Ctrl+F / Cmd+F) also searches note text; choosing a note focuses it.
+- **Remove:** the note's delete control, or Delete on a focused note.
+
+Deleting a note's node or group keeps the note and its text and drops only the attachment. Notes
+are saved, versioned, exported and imported with the document; a malformed note, a repeated id or
+a missing target in an imported file is a warning that normalization repairs, never an error.
+Version comparison lists note changes as presentation, not as added, removed or changed workflow
+content. Read-only workbenches show notes without editing them. Iteration body views do not offer
+notes yet, because a body keeps no document-level presentation. Headless hosts use
+`changeWorkflowEditorAnnotations`, `createWorkflowEditorAnnotationOperation`,
+`withWorkflowEditorPresentation` and `followWorkflowEditorAttachmentsToNodes`; custom hosts read
+`controller.annotations` and the `add-note` command.
 
 ### Visible node information
 

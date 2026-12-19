@@ -19,6 +19,7 @@ import {
 } from "@moritzbrantner/ui";
 import {
   getGraphNodePortTypeLabel as getWorkflowNodePortTypeLabel,
+  isGraphCanvasAnnotationKeyboardEvent,
   isGraphCanvasWireTieKeyboardEvent,
   isGraphWorkbenchEditableTarget,
   type GraphCanvasConnection,
@@ -35,7 +36,7 @@ import {
 import {
   createWorkflowEditorGraphIndex,
   createWorkflowEditorNodeTemplateRegistry,
-  followWorkflowEditorWireTiesToNodes,
+  followWorkflowEditorAttachmentsToNodes,
   defaultWorkflowEditorNodeTemplates,
   formatWorkflowEditorObjectConstructorExpression,
   getWorkflowEditorNodeGroupId,
@@ -44,9 +45,6 @@ import {
   normalizeWorkflowEditorDocument,
   normalizeWorkflowEditorSelection,
   removeWorkflowEditorEdge,
-  removeWorkflowEditorSelection,
-  ungroupWorkflowEditorGroup,
-  updateWorkflowEditorGroup,
   updateWorkflowEditorNode,
   validateWorkflowEditorConnection,
   type WorkflowEditorDocument,
@@ -70,7 +68,7 @@ import {
   renderWorkflowDynamicPortControl,
 } from "./dynamic-port-controls";
 import { InlinePortField, inlinePortField } from "./inline-port-field";
-import { WorkflowGroupActions } from "./group-actions";
+import { useWorkflowWorkbenchGroupActions } from "./workbench-group-actions";
 import {
   isWorkflowEditorJsonPrimitiveNode,
   WorkflowJsonPrimitiveNodeValueControl,
@@ -111,6 +109,7 @@ import {
   getWorkflowEditorPointFromClient,
   getWorkflowWorkbenchKeyboardCommand,
   isEditableEventTarget,
+  isWorkflowWorkbenchAnnotationTarget,
   isWorkflowWorkbenchEmptyCanvasTarget,
   runAfterWorkflowMenuCloses,
 } from "./workbench-dom";
@@ -137,6 +136,7 @@ import {
 import { useWorkflowWorkbenchOverlayState } from "./workbench-overlay-state";
 import { useWorkflowWorkbenchRuntime } from "./workbench-runtime";
 import { useWorkflowWorkbenchWireTies } from "./workbench-wire-ties";
+import { useWorkflowWorkbenchAnnotations } from "./workbench-annotations";
 import { useWorkflowWorkbenchGraphView } from "./workbench-graph-view";
 import type {
   WorkflowWorkbenchController,
@@ -454,8 +454,25 @@ export function WorkflowWorkbench<
         zoom: clampWorkflowEditorZoom(zoom),
       }),
   });
+  // Canvas notes (#306): GraphCanvas draws and edits them; each edit is one workflow step.
+  const annotations = useWorkflowWorkbenchAnnotations({
+    runtime,
+    document,
+    enabled: !iterationBody,
+    readOnly,
+    viewportControlRef: graphView.view.viewportControlRef,
+    layoutDrafts: groupActionDrafts,
+  });
+  // Rename, Ungroup and Delete contents through GraphCanvas's group menu seam (graph-editor #221).
+  const groupActions = useWorkflowWorkbenchGroupActions({
+    runtime,
+    enabled: chrome?.nodeControls !== "hidden",
+    readOnly,
+  });
   const runGraphCommand = (commandId: string) => {
-    if (!graphView.runCommand(commandId)) runDocumentCommand(commandId);
+    if (!graphView.runCommand(commandId) && !annotations.runCommand(commandId)) {
+      runDocumentCommand(commandId);
+    }
   };
   const toggleSelectedGroupMinimized = () => {
     if (selectedGroup) {
@@ -906,9 +923,9 @@ export function WorkflowWorkbench<
       })
       .map((node) => node.id);
     // A tie whose whole bundle moves together (a group or multi-node drag or nudge) moves with
-    // it (#168).
+    // it (#168); a note follows the node, or the whole group, it is attached to (#306).
     const nextDocument = normalizeWorkflowEditorDocument(
-      followWorkflowEditorWireTiesToNodes(current, {
+      followWorkflowEditorAttachmentsToNodes(current, {
         ...current,
         nodes: keepDesignPresentation(
           fromUiWorkflowBuilderNodes([...nodes], current.nodes),
@@ -970,7 +987,9 @@ export function WorkflowWorkbench<
         isGraphWorkbenchEditableTarget(event.target) ||
         isEditableEventTarget(event.target) ||
         // A focused wire tie owns its arrows and Delete (#168): the selection is not deleted.
-        isGraphCanvasWireTieKeyboardEvent(event)
+        isGraphCanvasWireTieKeyboardEvent(event) ||
+        // A focused note owns its arrows, Enter, F2 and Delete (#306).
+        isGraphCanvasAnnotationKeyboardEvent(event)
       ) {
         return;
       }
@@ -1008,8 +1027,9 @@ export function WorkflowWorkbench<
         return;
       }
       // Find (Mod+F) is the workbench's only while focus is in it; elsewhere the browser finds.
+      // Add note (Shift+N) is a plain letter, so it too only acts with focus in the workbench.
       if (
-        commandId === "find-node" &&
+        (commandId === "find-node" || commandId === "add-note") &&
         !(event.target instanceof Node && layoutRef.current?.contains(event.target))
       ) {
         return;
@@ -1191,6 +1211,7 @@ export function WorkflowWorkbench<
     { id: "export-json", label: "Export JSON", run: () => {} },
     { id: "import-json", label: "Import JSON", disabled: readOnly, run: () => {} },
     ...wireTies.commands,
+    ...annotations.commands,
     ...graphView.commands,
   ] satisfies GraphWorkbenchAction[];
 
@@ -1229,6 +1250,7 @@ export function WorkflowWorkbench<
       wireTieMode: wireTies.wireTieMode,
       setWireTieMode: wireTies.setWireTieMode,
       ...graphView.view,
+      ...annotations.view,
     },
     actions: {
       addTemplateNode: (template, position) =>
@@ -1260,6 +1282,7 @@ export function WorkflowWorkbench<
       tieSelection: wireTies.tieSelection,
       untieSelection: wireTies.untieSelection,
       ...graphView.actions,
+      ...annotations.actions,
       importJson: async (file?: File) => {
         if (readOnly || !file) {
           return;
@@ -1297,6 +1320,7 @@ export function WorkflowWorkbench<
       ...(openTest ? { openTest } : {}),
     },
     wireTies: wireTies.controller,
+    annotations: annotations.controller,
     palette: {
       groups: paletteGroups,
       items: nodeTemplates,
@@ -1583,6 +1607,10 @@ export function WorkflowWorkbench<
                   selectedGroupIds={selection.groupIds}
                   // Group frames, collapse cards and member hiding are GraphCanvas's (#298).
                   {...graphView.canvasProps}
+                  // Group menu (Rename, Ungroup, Delete contents) and rename title (#306).
+                  {...groupActions.canvasProps}
+                  // Canvas notes (#306): presentation metadata GraphCanvas draws and edits.
+                  {...annotations.canvasProps}
                   readOnly={readOnly}
                   showMiniMap
                   showPortColumnHeaders={false}
@@ -1864,7 +1892,9 @@ export function WorkflowWorkbench<
                       return true;
                     }
                   }}
-                  onDoubleClick={() => {
+                  onDoubleClick={(event) => {
+                    // A double-click on a note opens its editor (#306), not the selected node.
+                    if (isWorkflowWorkbenchAnnotationTarget(event.target)) return;
                     // Double-click (or double-tap) a node to open the level it leads to (#257).
                     openSelectedNestedLevel();
                   }}
@@ -1897,57 +1927,12 @@ export function WorkflowWorkbench<
                   />
                 ) : null}
                 {chrome?.nodeControls === "hidden" ? null : (
-                  <>
-                    <WorkflowGroupActions
-                      containerRef={containerRef}
-                      document={document}
-                      drafts={groupActionDrafts}
-                      readOnly={readOnly}
-                      onDeleteGroup={(groupId) => {
-                        const groupSelectionState = {
-                          nodeIds: [],
-                          edgeIds: [],
-                          groupIds: [groupId],
-                          primary: { type: "group" as const, id: groupId },
-                        };
-                        emitSelectionState(groupSelectionState);
-                        commitDocument((latest) =>
-                          removeWorkflowEditorSelection(latest, groupSelectionState),
-                        );
-                      }}
-                      onRenameGroup={(groupId, label) => {
-                        commitDocument((latest) =>
-                          updateWorkflowEditorGroup(latest, groupId, { label }),
-                        );
-                      }}
-                      onUngroupGroup={(groupId) => {
-                        const group = getLatestDocument().groups?.find(
-                          (candidate) => candidate.id === groupId,
-                        );
-                        const nextDocument = ungroupWorkflowEditorGroup(
-                          getLatestDocument(),
-                          groupId,
-                        );
-                        commitDocument(nextDocument);
-                        emitSelectionState(
-                          {
-                            nodeIds: group?.nodeIds ?? [],
-                            edgeIds: [],
-                            ...(group?.nodeIds[0]
-                              ? { primary: { type: "node", id: group.nodeIds[0] } }
-                              : {}),
-                          },
-                          nextDocument,
-                        );
-                      }}
-                    />
-                    <WorkflowSelectionOverlay
-                      document={document}
-                      marquee={null}
-                      primaryNodeId={primarySelectedNodeId}
-                      selection={selection}
-                    />
-                  </>
+                  <WorkflowSelectionOverlay
+                    document={document}
+                    marquee={null}
+                    primaryNodeId={primarySelectedNodeId}
+                    selection={selection}
+                  />
                 )}
                 {typeof chrome?.palette === "function"
                   ? chrome.palette(workbenchController)
