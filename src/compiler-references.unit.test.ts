@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   compileWorkflowEditorDocument,
@@ -136,11 +136,23 @@ describe("compiled Workflow References (TECH-005, v3)", () => {
         link("b", "result", "end", "result"),
       ],
     };
-    const compiled = compile(root, {
-      B: callerDocument("D"),
-      C: callerDocument("D"),
-      D: leafDocument(),
-    });
+    const resolveWorkflowReference = vi.fn(
+      createWorkflowEditorLibraryReferenceResolver(
+        library({
+          B: callerDocument("D"),
+          C: callerDocument("D"),
+          D: leafDocument(),
+        }),
+      ),
+    );
+    const compiled = compileWorkflowEditorDocument(root, {
+      resolveWorkflowReference,
+    }) as CompiledWorkflowV3;
+    expect(resolveWorkflowReference.mock.calls.map(([ref]) => ref.documentId)).toEqual([
+      "B",
+      "D",
+      "C",
+    ]);
     expect(Object.keys(compiled.workflows)).toEqual(["B@1", "C@1", "D@1"]);
   });
 
@@ -157,6 +169,15 @@ describe("compiled Workflow References (TECH-005, v3)", () => {
     expect(() =>
       compile(callerDocument("a"), { a: callerDocument("b", 2), b: callerDocument("a") }),
     ).not.toThrow();
+  });
+
+  it("rejects an unbounded route to an already compiled definition", () => {
+    const a = callerDocument("b", 2);
+    a.nodes.push(call("other", "b"));
+    a.edges.push(link("start", "n", "other", "n"));
+    expect(
+      diagnosticCodes(() => compile(callerDocument("a", 3), { a, b: callerDocument("a") })),
+    ).toEqual([["unbounded-recursive-reference", "workflows.b@1.nodes.call.workflowRef"]]);
   });
 
   it("reports missing references and interface mismatches with source paths", () => {

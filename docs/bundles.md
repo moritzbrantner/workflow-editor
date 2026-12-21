@@ -62,7 +62,14 @@ references inside composed nodes, and returns structured diagnostics instead of 
 - a reference declares an invalid bound (`invalid-reference-bound`).
 
 A bounded recursive reference (any reference on the cycle declares `maxDepth`) is bundled with its
-closure and bound. Diamond dependencies are bundled once.
+closure and bound. Diamond dependencies are bundled once. Each route must be safe independently.
+For example, if A calls B through two nodes and B calls A without a limit, both calls from A
+need a limit. A limit on the call that first entered A cannot bound the loop.
+
+Bundle import, export and compilation use `walkReferenceClosure` in `src/reference-closure.ts`.
+To add a consumer, yield each resolved reference in document order with its stable target key,
+depth limit and diagnostic site. The walker visits each reachable key once and checks for
+cycles after removing bounded calls, including in definitions reached only through bounded calls.
 
 ## Import
 

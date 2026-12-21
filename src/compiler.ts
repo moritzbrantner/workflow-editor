@@ -1,3 +1,4 @@
+import { walkReferenceClosure } from "./reference-closure";
 import { workflowEditorTypeDefinitionsSource } from "./core-type-source";
 import { resolveWorkflowEditorLinkedNodes } from "./core-linked-templates";
 import type { WorkflowEditorNodeTemplate } from "./core-types";
@@ -821,8 +822,6 @@ export {
   type WorkflowEditorCompiledWorkflowReport,
 } from "./compiler-report";
 
-type ReferenceEdge = { from: string; to: string; bounded: boolean; nodeId: string; path: string };
-
 const rootWorkflowKey = "<root>";
 
 /**
@@ -837,91 +836,106 @@ function compileWorkflowEditorReferenceClosure(
   compositions: WorkflowEditorCompositionMode = "reject",
 ): CompiledWorkflowV3 {
   const diagnostics: WorkflowEditorCompileDiagnostic[] = [];
-  const workflows = new Map<string, CompiledWorkflowDefinition | null>();
-  const referenceEdges: ReferenceEdge[] = [];
-
-  const compileOne = (
-    document: WorkflowEditorDocument,
-    key: string,
-    pathPrefix: string,
-  ): CompiledWorkflow | undefined => {
-    let compiled: CompiledWorkflow;
-    try {
-      compiled = compileWorkflowEditorDocumentBase(document, options, true, compositions);
-    } catch (error) {
-      if (error instanceof WorkflowEditorCompileError) {
-        diagnostics.push(
-          ...error.diagnostics.map((diagnostic) => ({
-            ...diagnostic,
-            path: `${pathPrefix}${diagnostic.path}`,
-          })),
-        );
-        return undefined;
-      }
-      throw error;
-    }
-
-    const declarations = document.typeDeclarations;
-    const sitesDocument =
-      compositions === "expand" ? expandWorkflowEditorCompositions(document) : document;
-    for (const site of referenceSites(sitesDocument.nodes, compiled.nodes, pathPrefix)) {
-      const { node } = site;
-      const reference = node.workflowRef!;
-      const path = `${site.pathPrefix}nodes.${node.id}.workflowRef`;
-      const target = resolve({ documentId: reference.documentId });
-      if (!target) {
-        diagnostics.push({
-          code: "missing-workflow-reference",
-          message: `Workflow node ${node.id} references missing workflow "${reference.documentId}".`,
-          path,
-          nodeId: node.id,
-        });
-        continue;
-      }
-      const targetKey = `${target.id}@${target.version}`;
-      referenceEdges.push({
-        from: key,
-        to: targetKey,
-        bounded: typeof reference.maxDepth === "number" && reference.maxDepth > 0,
-        nodeId: node.id,
-        path,
-      });
-      const targetInterface = workflowInterface(target.document);
-      diagnostics.push(
-        ...referenceInterfaceDiagnostics(node, targetInterface, target, {
-          typeDefinitions: options.typeDefinitions,
-          typeDeclarations: [declarations, target.document.typeDeclarations]
-            .filter(Boolean)
-            .join("\n"),
-          path: `${site.pathPrefix}nodes.${node.id}`,
-        }),
+  const workflows = new Map<string, CompiledWorkflowDefinition>();
+  // Freeze each document and interface on first use, but validate every call site.
+  type Definition = NonNullable<ReturnType<typeof resolve>> & {
+    interface: CompiledWorkflowDefinition["interface"];
+  };
+  const resolved = new Map<string, Definition | undefined>();
+  function resolveOnce(documentId: string) {
+    if (!resolved.has(documentId)) {
+      const target = resolve({ documentId });
+      resolved.set(
+        documentId,
+        target && { ...target, interface: workflowInterface(target.document) },
       );
-      const compiledNode = site.compiledNode;
-      if (compiledNode) {
-        compiledNode.workflowRef = {
-          workflow: targetKey,
-          ...(typeof reference.maxDepth === "number" ? { maxDepth: reference.maxDepth } : {}),
+    }
+    return resolved.get(documentId);
+  }
+  let compiledRoot: CompiledWorkflow | undefined;
+  const cycles = walkReferenceClosure(
+    rootWorkflowKey,
+    undefined,
+    function* (key, definition: Definition | undefined) {
+      const document = definition?.document ?? root;
+      const pathPrefix = definition ? `workflows.${key}.` : "";
+      let compiled: CompiledWorkflow;
+      try {
+        compiled = compileWorkflowEditorDocumentBase(document, options, true, compositions);
+      } catch (error) {
+        if (error instanceof WorkflowEditorCompileError) {
+          diagnostics.push(
+            ...error.diagnostics.map((diagnostic) => ({
+              ...diagnostic,
+              path: `${pathPrefix}${diagnostic.path}`,
+            })),
+          );
+          return undefined;
+        }
+        throw error;
+      }
+
+      const declarations = document.typeDeclarations;
+      const sitesDocument =
+        compositions === "expand" ? expandWorkflowEditorCompositions(document) : document;
+      for (const site of referenceSites(sitesDocument.nodes, compiled.nodes, pathPrefix)) {
+        const { node } = site;
+        const reference = node.workflowRef!;
+        const path = `${site.pathPrefix}nodes.${node.id}.workflowRef`;
+        const target = resolveOnce(reference.documentId);
+        if (!target) {
+          diagnostics.push({
+            code: "missing-workflow-reference",
+            message: `Workflow node ${node.id} references missing workflow "${reference.documentId}".`,
+            path,
+            nodeId: node.id,
+          });
+          continue;
+        }
+        const targetKey = `${target.id}@${target.version}`;
+        diagnostics.push(
+          ...referenceInterfaceDiagnostics(node, target.interface, target, {
+            typeDefinitions: options.typeDefinitions,
+            typeDeclarations: [declarations, target.document.typeDeclarations]
+              .filter(Boolean)
+              .join("\n"),
+            path: `${site.pathPrefix}nodes.${node.id}`,
+          }),
+        );
+        const compiledNode = site.compiledNode;
+        if (compiledNode) {
+          compiledNode.workflowRef = {
+            workflow: targetKey,
+            ...(typeof reference.maxDepth === "number" ? { maxDepth: reference.maxDepth } : {}),
+          };
+        }
+        yield {
+          key: targetKey,
+          target,
+          maxDepth: reference.maxDepth,
+          site: { nodeId: node.id, path },
         };
       }
-      if (!workflows.has(targetKey)) {
-        workflows.set(targetKey, null);
-        const definition = compileOne(target.document, targetKey, `workflows.${targetKey}.`);
-        if (definition) {
-          const { format: _format, version: _version, ...rest } = definition;
-          workflows.set(targetKey, {
-            id: target.id,
-            version: target.version,
-            ...(rest as Omit<CompiledWorkflowDefinition, "id" | "version" | "interface">),
-            interface: targetInterface,
-          });
-        }
+      if (definition) {
+        const { format: _format, version: _version, ...rest } = compiled;
+        workflows.set(key, {
+          id: definition.id,
+          version: definition.version,
+          ...(rest as Omit<CompiledWorkflowDefinition, "id" | "version" | "interface">),
+          interface: definition.interface,
+        });
+      } else {
+        compiledRoot = compiled;
       }
-    }
-    return compiled;
-  };
-
-  const compiledRoot = compileOne(root, rootWorkflowKey, "");
-  diagnostics.push(...unboundedReferenceCycles(referenceEdges));
+    },
+  );
+  for (const { cycle, site } of cycles) {
+    diagnostics.push({
+      code: "unbounded-recursive-reference",
+      message: `Recursive workflow reference ${cycle.join(" → ")} has no finite maxDepth bound.`,
+      ...site,
+    });
+  }
   if (diagnostics.length > 0 || !compiledRoot) {
     throw new WorkflowEditorCompileError(diagnostics);
   }
@@ -931,11 +945,7 @@ function compileWorkflowEditorReferenceClosure(
     format,
     version: compiledWorkflowReferenceVersion,
     ...(rootRest as Omit<CompiledWorkflowV3, "format" | "version" | "workflows">),
-    workflows: Object.fromEntries(
-      [...workflows.entries()]
-        .filter((entry): entry is [string, CompiledWorkflowDefinition] => entry[1] !== null)
-        .sort(([a], [b]) => compareIds(a, b)),
-    ),
+    workflows: Object.fromEntries([...workflows.entries()].sort(([a], [b]) => compareIds(a, b))),
   };
 }
 
@@ -1020,38 +1030,5 @@ function referenceInterfaceDiagnostics(
       }
     }
   }
-  return diagnostics;
-}
-
-/** Reference cycles where no reference declares a finite `maxDepth`. */
-function unboundedReferenceCycles(edges: ReferenceEdge[]): WorkflowEditorCompileDiagnostic[] {
-  const outgoing = new Map<string, ReferenceEdge[]>();
-  for (const edge of edges) {
-    outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge]);
-  }
-  const diagnostics: WorkflowEditorCompileDiagnostic[] = [];
-  const visited = new Set<string>();
-  const visit = (key: string, path: ReferenceEdge[]) => {
-    visited.add(key);
-    for (const edge of outgoing.get(key) ?? []) {
-      const start = path.findIndex((step) => step.from === edge.to);
-      if (start !== -1 || edge.to === key) {
-        const cycle = edge.to === key && start === -1 ? [edge] : [...path.slice(start), edge];
-        if (!cycle.some((step) => step.bounded)) {
-          diagnostics.push({
-            code: "unbounded-recursive-reference",
-            message: `Recursive workflow reference ${[...cycle.map((step) => step.from), edge.to].join(" → ")} has no finite maxDepth bound.`,
-            path: edge.path,
-            nodeId: edge.nodeId,
-          });
-        }
-        continue;
-      }
-      if (!visited.has(edge.to)) {
-        visit(edge.to, [...path, edge]);
-      }
-    }
-  };
-  visit(rootWorkflowKey, []);
   return diagnostics;
 }

@@ -145,6 +145,33 @@ describe("workflow bundle export", () => {
     ]);
   });
 
+  it.each([true, false])(
+    "rejects an unbounded cycle regardless of bounded-first order (%s)",
+    (boundedFirst) => {
+      const calls = [
+        refNode("limited", { documentId: "b", maxDepth: 3 }),
+        refNode("open", { documentId: "b" }),
+      ];
+      const library = createWorkflowEditorLibrary({
+        documents: [
+          entry("root", doc(refNode("enter", { documentId: "a", maxDepth: 1 }))),
+          entry("a", doc(...(boundedFirst ? calls : calls.reverse()))),
+          entry("b", doc(refNode("back", { documentId: "a" }))),
+        ],
+      });
+      const result = buildWorkflowEditorBundle(library, "root", { exportedAt });
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({
+          code: "unbounded-recursive-reference",
+          cycle: ["a", "b", "a"],
+          documentId: "b",
+          nodePath: ["back"],
+        }),
+      ]);
+    },
+  );
+
   it("keeps bounded recursion with its closure and bound", () => {
     const library = createWorkflowEditorLibrary({
       documents: [
