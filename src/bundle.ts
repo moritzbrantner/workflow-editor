@@ -1,3 +1,4 @@
+import { walkReferenceClosure } from "./reference-closure";
 import {
   isWorkflowEditorReferenceDepth,
   normalizeWorkflowEditorDocument,
@@ -175,78 +176,62 @@ function analyzeClosure(
   const order: string[] = [];
   const references: WorkflowEditorBundleReference[] = [];
   const diagnostics: WorkflowEditorBundleDiagnostic[] = [];
-  const visited = new Set<string>();
+  if (!documents.has(rootDocumentId)) return { order, references, diagnostics };
 
-  // `path` holds the documents from the root to `documentId`, each with whether the reference
-  // entering it declares a finite bound.
-  const visit = (documentId: string, path: Array<{ documentId: string; bounded: boolean }>) => {
-    visited.add(documentId);
-    order.push(documentId);
-    const current = documents.get(documentId)!;
+  const cycles = walkReferenceClosure(
+    rootDocumentId,
+    documents.get(rootDocumentId)!,
+    function* (documentId, current) {
+      order.push(documentId);
 
-    for (const site of collectWorkflowEditorReferenceSites(current.document)) {
-      const target = documents.get(site.targetDocumentId);
-      const location = `${pathPrefix(documentId)} node ${site.nodePath.join("/")}`;
-      if (site.maxDepth !== undefined && !isWorkflowEditorReferenceDepth(site.maxDepth)) {
-        diagnostics.push({
-          code: "invalid-reference-bound",
-          severity: "error",
-          message: `${location} declares an invalid maxDepth ${String(site.maxDepth)}; use a positive integer.`,
-          documentId,
-          nodePath: site.nodePath,
-        });
-      }
-
-      if (!target) {
-        diagnostics.push({
-          code: "missing-reference",
-          severity: "error",
-          message: `${location} references missing workflow "${site.targetDocumentId}".`,
-          documentId,
-          nodePath: site.nodePath,
-        });
-        continue;
-      }
-
-      const reference: WorkflowEditorBundleReference = {
-        sourceDocumentId: documentId,
-        nodePath: site.nodePath,
-        targetDocumentId: site.targetDocumentId,
-        targetVersion: target.version,
-      };
-      if (site.maxDepth !== undefined) {
-        reference.maxDepth = site.maxDepth;
-      }
-      references.push(reference);
-
-      const bounded = isWorkflowEditorReferenceDepth(site.maxDepth);
-      const ancestorIndex = path.findIndex((entry) => entry.documentId === site.targetDocumentId);
-      if (ancestorIndex !== -1) {
-        // A reference back to an ancestor closes a cycle; any bounded reference on it bounds it.
-        const cycleEntries = path.slice(ancestorIndex);
-        const cycleBounded = bounded || cycleEntries.slice(1).some((entry) => entry.bounded);
-        if (!cycleBounded) {
-          const cycle = [...cycleEntries.map((entry) => entry.documentId), site.targetDocumentId];
+      for (const site of collectWorkflowEditorReferenceSites(current.document)) {
+        const target = documents.get(site.targetDocumentId);
+        const location = `${pathPrefix(documentId)} node ${site.nodePath.join("/")}`;
+        if (site.maxDepth !== undefined && !isWorkflowEditorReferenceDepth(site.maxDepth)) {
           diagnostics.push({
-            code: "unbounded-recursive-reference",
+            code: "invalid-reference-bound",
             severity: "error",
-            message: `Recursive reference ${cycle.join(" → ")} has no finite maxDepth bound.`,
+            message: `${location} declares an invalid maxDepth ${String(site.maxDepth)}; use a positive integer.`,
             documentId,
             nodePath: site.nodePath,
-            cycle,
           });
         }
-        continue;
-      }
 
-      if (!visited.has(site.targetDocumentId)) {
-        visit(site.targetDocumentId, [...path, { documentId: site.targetDocumentId, bounded }]);
-      }
-    }
-  };
+        if (!target) {
+          diagnostics.push({
+            code: "missing-reference",
+            severity: "error",
+            message: `${location} references missing workflow "${site.targetDocumentId}".`,
+            documentId,
+            nodePath: site.nodePath,
+          });
+          continue;
+        }
 
-  if (documents.has(rootDocumentId)) {
-    visit(rootDocumentId, [{ documentId: rootDocumentId, bounded: false }]);
+        const reference: WorkflowEditorBundleReference = {
+          sourceDocumentId: documentId,
+          nodePath: site.nodePath,
+          targetDocumentId: site.targetDocumentId,
+          targetVersion: target.version,
+        };
+        if (site.maxDepth !== undefined) {
+          reference.maxDepth = site.maxDepth;
+        }
+        references.push(reference);
+
+        yield { key: site.targetDocumentId, target, maxDepth: site.maxDepth, site: reference };
+      }
+    },
+  );
+  for (const { cycle, site } of cycles) {
+    diagnostics.push({
+      code: "unbounded-recursive-reference",
+      severity: "error",
+      message: `Recursive reference ${cycle.join(" → ")} has no finite maxDepth bound.`,
+      documentId: site.sourceDocumentId,
+      nodePath: site.nodePath,
+      cycle,
+    });
   }
 
   return { order, references, diagnostics };
