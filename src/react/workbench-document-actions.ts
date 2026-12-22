@@ -112,6 +112,7 @@ export function createWorkflowWorkbenchDocumentActions<
     emitGraphRuntimeDocument,
     emitGraphRuntimeSelection,
     emitSelectionState,
+    getLatestActions,
     getLatestDocument,
     graphRuntime,
     latestSelectionRef,
@@ -426,12 +427,17 @@ export function createWorkflowWorkbenchDocumentActions<
       return;
     }
 
-    const result = await pasteWorkflowWorkbenchClipboard(document);
-    if (!result) {
-      return;
-    }
-    commitDocument(result.document);
-    emitSelectionState(createWorkflowWorkbenchInsertedSelection(result), result.document);
+    await pasteWorkflowWorkbenchClipboard(
+      () => getLatestActions().getLatestDocument(),
+      (result) => {
+        const latest = getLatestActions();
+        latest.commitDocument(result.document);
+        latest.emitSelectionState(
+          createWorkflowWorkbenchInsertedSelection(result),
+          result.document,
+        );
+      },
+    );
   };
 
   const arrangeSelection = () => {

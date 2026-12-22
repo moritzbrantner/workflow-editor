@@ -411,7 +411,26 @@ export function useWorkflowWorkbenchRuntime<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [document, linkedTemplates]);
 
+  // Work that resumes after an await, such as a paste waiting for the clipboard permission prompt,
+  // must not continue with the document, runtime and host callbacks of the render that started it.
+  const latestRef = useRef({
+    commitDocument,
+    dispatchGraphOperation,
+    emitSelectionState,
+    getLatestDocument,
+  });
+  useLayoutEffect(() => {
+    latestRef.current = {
+      commitDocument,
+      dispatchGraphOperation,
+      emitSelectionState,
+      getLatestDocument,
+    };
+  });
+
   return {
+    /** The functions of the latest render, for work that resumes after an await. */
+    getLatestActions: () => latestRef.current,
     commitDocument,
     dispatchGraphOperation,
     document,

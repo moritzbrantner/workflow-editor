@@ -469,6 +469,7 @@ export function duplicateWorkflowEditorEntry<
     tags: source.tags,
     document: source.document,
     versions: source.versions,
+    inputProfiles: source.inputProfiles,
   });
 
   return upsertWorkflowEditorEntry(library, duplicate, { activate: options.activate ?? true });

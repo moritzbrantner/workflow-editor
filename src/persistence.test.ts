@@ -190,6 +190,16 @@ describe("@moritzbrantner/workflow-editor persistence", () => {
     expect(duplicated.documents).toHaveLength(2);
     expect(activeWorkflowEditorEntry(duplicated)?.name).toBe("Renamed Copy");
 
+    // Triggers of the document name these profiles, so a copy without them has broken triggers.
+    const inputProfiles = [{ id: "nightly", name: "Nightly", values: { limit: 5 } }];
+    const withProfiles = upsertWorkflowEditorEntry(renamed, {
+      ...renamed.documents[0]!,
+      inputProfiles,
+    });
+    expect(
+      activeWorkflowEditorEntry(duplicateWorkflowEditorEntry(withProfiles, "demo"))?.inputProfiles,
+    ).toEqual(inputProfiles);
+
     const upserted = upsertWorkflowEditorEntry(duplicated, {
       ...duplicated.documents[0]!,
       name: "Upserted",

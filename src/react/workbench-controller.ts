@@ -292,18 +292,23 @@ export function useWorkflowWorkbenchController<
     if (readOnly) {
       return;
     }
-    const result = await pasteWorkflowWorkbenchClipboard(document);
-    if (!result) {
-      return;
-    }
-    dispatchGraphOperation(
-      createWorkflowWorkbenchDocumentOperation(
-        result.document,
-        createWorkflowWorkbenchInsertedSelection(result),
-      ),
-      { emitSelection: false },
+    await pasteWorkflowWorkbenchClipboard(
+      () => runtime.getLatestActions().getLatestDocument(),
+      (result) => {
+        const latest = runtime.getLatestActions();
+        latest.dispatchGraphOperation(
+          createWorkflowWorkbenchDocumentOperation(
+            result.document,
+            createWorkflowWorkbenchInsertedSelection(result),
+          ),
+          { emitSelection: false },
+        );
+        latest.emitSelectionState(
+          createWorkflowWorkbenchInsertedSelection(result),
+          result.document,
+        );
+      },
     );
-    setSelection(createWorkflowWorkbenchInsertedSelection(result), result.document);
   };
   const arrangeSelection = () => {
     const nodeIds = selectedGroup?.nodeIds ?? selection.nodeIds;
