@@ -44,7 +44,10 @@ describe("workflow workbench clipboard (#262)", () => {
     await Promise.resolve();
     expect(JSON.parse(written() ?? "null")).toMatchObject({ nodes: [{ id: "a" }] });
 
-    const result = await pasteWorkflowWorkbenchClipboard(document);
+    const result = await pasteWorkflowWorkbenchClipboard(
+      () => document,
+      () => {},
+    );
     expect(result?.document.nodes.at(-1)?.label).toBe("Output");
   });
 
@@ -52,7 +55,10 @@ describe("workflow workbench clipboard (#262)", () => {
     stubSystemClipboard(() => Promise.reject(new Error("Read permission denied")));
 
     copyWorkflowWorkbenchSelection(document, { nodeIds: ["a"], edgeIds: [] });
-    const result = await pasteWorkflowWorkbenchClipboard(document);
+    const result = await pasteWorkflowWorkbenchClipboard(
+      () => document,
+      () => {},
+    );
     expect(result?.document.nodes.at(-1)?.label).toBe("Input");
   });
 
@@ -62,14 +68,20 @@ describe("workflow workbench clipboard (#262)", () => {
       stubSystemClipboard(async () => text);
 
       copyWorkflowWorkbenchSelection(document, { nodeIds: ["b"], edgeIds: [] });
-      const result = await pasteWorkflowWorkbenchClipboard(document);
+      const result = await pasteWorkflowWorkbenchClipboard(
+        () => document,
+        () => {},
+      );
       expect(result?.document.nodes.at(-1)?.label).toBe("Output");
     },
   );
 
   test("works without a system clipboard", async () => {
     copyWorkflowWorkbenchSelection(document, { nodeIds: ["a", "b"], edgeIds: [] });
-    const result = await pasteWorkflowWorkbenchClipboard(document);
+    const result = await pasteWorkflowWorkbenchClipboard(
+      () => document,
+      () => {},
+    );
     expect(result?.nodeIds).toHaveLength(2);
   });
 });

@@ -35,12 +35,17 @@ export function copyWorkflowWorkbenchSelection<TNodeData, TEdgeData>(
 }
 
 /**
- * Pastes the copied selection into `document`, or resolves `null` when there is none. As in
- * editor-core and graph-editor, the system clipboard comes first, so a selection copied in
+ * Pastes the copied selection into the document `getDocument` returns once the clipboard has been
+ * read, so edits made meanwhile are kept, and hands the result to `commit` in the same step, so a
+ * second paste waiting for the same clipboard prompt builds on it. Resolves `null` when there is
+ * nothing to paste.
+ *
+ * As in editor-core and graph-editor, the system clipboard comes first, so a selection copied in
  * another tab or editor wins over the in-page copy (#262).
  */
 export async function pasteWorkflowWorkbenchClipboard<TNodeData, TEdgeData>(
-  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
+  getDocument: () => WorkflowEditorDocument<TNodeData, TEdgeData>,
+  commit: (result: WorkflowEditorPasteResult<TNodeData, TEdgeData>) => void,
 ): Promise<WorkflowEditorPasteResult<TNodeData, TEdgeData> | null> {
   const systemPayload = await readEditorClipboardJson({
     fallback: workflowWorkbenchClipboardFallback,
@@ -49,14 +54,18 @@ export async function pasteWorkflowWorkbenchClipboard<TNodeData, TEdgeData>(
     if (!payload) {
       continue;
     }
+    let result: WorkflowEditorPasteResult<TNodeData, TEdgeData>;
     try {
-      return pasteWorkflowEditorClipboardPayload(
-        document,
+      result = pasteWorkflowEditorClipboardPayload(
+        getDocument(),
         payload as WorkflowEditorClipboardPayload<TNodeData, TEdgeData>,
       );
     } catch {
       // Not a workflow selection: try the next source.
+      continue;
     }
+    commit(result);
+    return result;
   }
   return null;
 }
