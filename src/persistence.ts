@@ -27,6 +27,24 @@ export const defaultWorkflowEditorStorageKey = "moritzbrantner.workflow-editor.l
  */
 const libraryValidation = { policy: workflowEditorValidationPolicies.import };
 
+/** Documents `normalizeLibraryDocument` returned. Library documents are immutable values. */
+const normalizedLibraryDocuments = new WeakSet<object>();
+
+/**
+ * Normalizes a library document once. Every library change passes all entries and saved versions
+ * through here, and most of them are the ones the previous change returned.
+ */
+function normalizeLibraryDocument<TNodeData, TEdgeData>(
+  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
+): WorkflowEditorDocument<TNodeData, TEdgeData> {
+  if (normalizedLibraryDocuments.has(document)) {
+    return document;
+  }
+  const normalized = normalizeWorkflowEditorDocument(document, libraryValidation).document;
+  normalizedLibraryDocuments.add(normalized);
+  return normalized;
+}
+
 export type WorkflowEditorDocumentFile<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
@@ -210,10 +228,9 @@ export function createWorkflowEditorEntry<
   input: WorkflowEditorEntryInput<TNodeData, TEdgeData> = {},
 ): WorkflowEditorLibraryEntry<TNodeData, TEdgeData> {
   const now = new Date().toISOString();
-  const document = normalizeWorkflowEditorDocument(
+  const document = normalizeLibraryDocument(
     input.document ?? createBlankWorkflowEditorDocument<TNodeData, TEdgeData>(),
-    libraryValidation,
-  ).document;
+  );
   const entry: WorkflowEditorLibraryEntry<TNodeData, TEdgeData> = {
     id: input.id ?? createWorkflowEditorId("workflow"),
     name: input.name?.trim() || "Untitled Workflow",
@@ -475,7 +492,7 @@ export function createWorkflowEditorVersion<
     version: versionNumber,
     name: options.name?.trim() || entry.name,
     createdAt,
-    document: normalizeWorkflowEditorDocument(entry.document, libraryValidation).document,
+    document: normalizeLibraryDocument(entry.document),
   };
 
   return compactWorkflowEditorVersions(
@@ -690,6 +707,8 @@ export function createLocalStorageWorkflowEditorStorage<
   storageKey = defaultWorkflowEditorStorageKey,
 ): WorkflowEditorStorageAdapter<TNodeData, TEdgeData> {
   const backupKey = `${storageKey}.backup`;
+  // The library text this adapter stored last. It is readable, so replacing it needs no parse.
+  let storedJson: string | undefined;
   const read = (key: string): WorkflowEditorLibraryLoadResult<TNodeData, TEdgeData> => {
     if (typeof window === "undefined") {
       return { status: "empty" };
@@ -741,11 +760,12 @@ export function createLocalStorageWorkflowEditorStorage<
         if (
           current !== null &&
           current !== json &&
-          parseWorkflowEditorLibrary(current).status === "loaded"
+          (current === storedJson || parseWorkflowEditorLibrary(current).status === "loaded")
         ) {
           window.localStorage.setItem(backupKey, current);
         }
         window.localStorage.setItem(storageKey, json);
+        storedJson = json;
       } catch (error) {
         // DOMException is not an Error subclass in every environment; match by name.
         const name =
@@ -913,7 +933,7 @@ function normalizeWorkflowEditorEntry<
     ...entry,
     name: entry.name.trim() || "Untitled Workflow",
     version: Math.max(1, Math.trunc(entry.version)),
-    document: normalizeWorkflowEditorDocument(entry.document, libraryValidation).document,
+    document: normalizeLibraryDocument(entry.document),
     versions: compactSavedVersions(entry.versions ?? [], defaultWorkflowEditorMaxVersions),
   };
 }
@@ -1034,10 +1054,9 @@ function restoreWorkflowEditorSavedVersion<
     version: typeof value.version === "number" ? Math.max(1, Math.trunc(value.version)) : 1,
     name: typeof value.name === "string" && value.name.trim() ? value.name : "Saved Version",
     createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date().toISOString(),
-    document: normalizeWorkflowEditorDocument(
+    document: normalizeLibraryDocument(
       value.document as WorkflowEditorDocument<TNodeData, TEdgeData>,
-      libraryValidation,
-    ).document,
+    ),
   };
 }
 
@@ -1070,7 +1089,7 @@ function normalizeWorkflowEditorSavedVersion<
     version: version.version,
     name: version.name,
     createdAt: version.createdAt,
-    document: normalizeWorkflowEditorDocument(version.document, libraryValidation).document,
+    document: normalizeLibraryDocument(version.document),
   };
 }
 

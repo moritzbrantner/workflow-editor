@@ -365,6 +365,30 @@ describe("@moritzbrantner/workflow-editor persistence", () => {
     );
   });
 
+  test("keeps documents a library change does not touch and normalizes only new ones", () => {
+    const first = createWorkflowEditorVersion(createWorkflowEditorEntry({ id: "first", document }));
+    const second = createWorkflowEditorEntry({ id: "second", document });
+    const library = createWorkflowEditorLibrary({ documents: [first, second] });
+    const edited = upsertWorkflowEditorEntry(library, {
+      ...library.documents[1]!,
+      document: { ...document, viewport: { x: 1, y: 2, zoom: 99 } },
+    });
+
+    expect(edited.documents[0]!.document).toBe(library.documents[0]!.document);
+    expect(edited.documents[0]!.versions[0]!.document).toBe(
+      library.documents[0]!.versions[0]!.document,
+    );
+    expect(edited.documents[1]!.document.viewport!.zoom).toBeLessThan(99);
+    // Reusing a normalized document gives what normalizing a copy of it gives.
+    expect(edited).toEqual(createWorkflowEditorLibrary(structuredClone(edited)));
+    expect(() =>
+      upsertWorkflowEditorEntry(library, {
+        ...first,
+        document: { ...document, nodes: [...document.nodes, document.nodes[0]!] },
+      }),
+    ).toThrow(WorkflowEditorDocumentValidationError);
+  });
+
   test("classifies future versions, unknown formats and unreadable entries", () => {
     const future = JSON.stringify({
       format: workflowEditorLibraryFormat,
