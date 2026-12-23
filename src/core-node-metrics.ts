@@ -1,6 +1,6 @@
 import { getGraphEditorNodeSize } from "@moritzbrantner/graph-editor/layout";
 
-import { formatWorkflowEditorObjectConstructorExpression } from "./core";
+import { formatWorkflowEditorObjectConstructorExpression } from "./core-object-constructor";
 import {
   formatWorkflowEditorIterationSummary,
   isWorkflowEditorIterationNode,

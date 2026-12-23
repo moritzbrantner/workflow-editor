@@ -1,14 +1,13 @@
-import {
-  connectWorkflowEditorNodes,
-  validateWorkflowEditorConnection,
-  type WorkflowEditorConnectionInput,
-  type WorkflowEditorConnectionValidity,
-  type WorkflowEditorDocument,
-  type WorkflowEditorEdge,
-  type WorkflowEditorNode,
-  type WorkflowEditorNodeTemplate,
-  type WorkflowEditorTypeValidationOptions,
-} from "./core";
+import { connectWorkflowEditorNodes, validateWorkflowEditorConnection } from "./core-connections";
+import type {
+  WorkflowEditorConnectionInput,
+  WorkflowEditorConnectionValidity,
+  WorkflowEditorDocument,
+  WorkflowEditorEdge,
+  WorkflowEditorNode,
+  WorkflowEditorNodeTemplate,
+  WorkflowEditorTypeValidationOptions,
+} from "./core-types";
 
 /**
  * Options shared by every connection bridge function (#256). A bridge is one node placed between

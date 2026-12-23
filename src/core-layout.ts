@@ -1,12 +1,12 @@
 import { layoutGraphEditorDocument } from "@moritzbrantner/graph-editor/layout";
 
-import {
-  normalizeWorkflowEditorDocument,
-  workflowEditorValidationPolicies,
-  type WorkflowEditorDocument,
-  type WorkflowEditorNode,
-  type WorkflowEditorPortType,
-} from "./core";
+import { normalizeWorkflowEditorDocument } from "./core-normalization";
+import type {
+  WorkflowEditorDocument,
+  WorkflowEditorNode,
+  WorkflowEditorPortType,
+} from "./core-types";
+import { workflowEditorValidationPolicies } from "./core-validation";
 import { getWorkflowEditorLayoutNodeSize } from "./core-node-metrics";
 import { followWorkflowEditorAttachmentsToNodes } from "./core-annotations";
 

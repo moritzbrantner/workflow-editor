@@ -1,6 +1,6 @@
 import type { GraphEditorNodeLayoutOptions } from "@moritzbrantner/graph-editor/layout";
 
-import { validateWorkflowEditorObjectConstructorExpression } from "./core";
+import { validateWorkflowEditorObjectConstructorExpression } from "./core-object-expression";
 import {
   getWorkflowEditorMinimizedNodeWidth,
   isWorkflowEditorJsonPrimitiveKind,

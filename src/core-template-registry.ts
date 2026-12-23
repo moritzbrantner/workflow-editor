@@ -1,4 +1,4 @@
-import { validateWorkflowEditorDocument } from "./core";
+import { validateWorkflowEditorDocument } from "./core-validation";
 import {
   isWorkflowEditorMultiSourceInput,
   workflowEditorPortElementType,
