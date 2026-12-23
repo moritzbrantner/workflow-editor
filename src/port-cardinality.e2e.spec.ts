@@ -8,6 +8,10 @@
 // Runs on desktop and mobile projects.
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 type StoredPortType = { kind: string; source?: string; name?: string; element?: StoredPortType };
@@ -93,7 +97,7 @@ async function expectRejected(page: Page, sourcePort: string, target: string) {
 }
 
 async function openLeadIntake(page: Page) {
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
   const leadIntakeTitle = page.getByRole("button", { name: "Lead Intake Automation", exact: true });
   const defaultTitle = page.getByRole("button", { name: "Sales Data Pipeline", exact: true });
   await expect(leadIntakeTitle.or(defaultTitle).first()).toBeVisible();

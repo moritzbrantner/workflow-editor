@@ -2,11 +2,13 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Pages smoke for the reference applications (#22, Decision Atlas 5.1/5.2/5.4): first open lands in the
 // editable data pipeline; each example loads, rejects its intentionally invalid connection, takes
 // an edit, compiles without executing, exports and survives a reload.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 const examples = [

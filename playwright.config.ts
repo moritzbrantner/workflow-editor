@@ -3,16 +3,19 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { readTestServers, readWorkerCount } from "./test-environment";
+
 delete process.env.FORCE_COLOR;
 delete process.env.NO_COLOR;
 
 const rootDir = fileURLToPath(new URL("./", import.meta.url));
-const workerCount = parseWorkerCount(
-  process.env.WORKFLOW_EDITOR_PLAYWRIGHT_WORKERS ??
-    process.env.WORKFLOW_EDITOR_TEST_WORKERS ??
-    process.env.WORKFLOW_EDITOR_WORKERS,
-  1,
+const workerCount = readWorkerCount(
+  process.env,
+  "WORKFLOW_EDITOR_PLAYWRIGHT_WORKERS",
+  "WORKFLOW_EDITOR_TEST_WORKERS",
+  "WORKFLOW_EDITOR_WORKERS",
 );
+const servers = readTestServers(process.env);
 const isCi = Boolean(process.env.CI);
 
 export default defineConfig({
@@ -23,7 +26,7 @@ export default defineConfig({
   workers: workerCount,
   reporter: [["list"]],
   use: {
-    baseURL: "http://127.0.0.1:4174",
+    baseURL: servers.app.url,
     trace: "on-first-retry",
     launchOptions: {
       ...(process.env.WORKFLOW_EDITOR_CHROMIUM_EXECUTABLE_PATH
@@ -35,20 +38,8 @@ export default defineConfig({
     },
   },
   webServer: [
-    {
-      command: "node scripts/playwright-web-server.mjs",
-      cwd: rootDir,
-      url: "http://127.0.0.1:4174",
-      reuseExistingServer: !isCi,
-      timeout: 120_000,
-    },
-    {
-      command: "node scripts/playwright-workbench-server.mjs",
-      cwd: rootDir,
-      url: "http://127.0.0.1:4175",
-      reuseExistingServer: !isCi,
-      timeout: 120_000,
-    },
+    startServer(servers.app, "src/react.e2e-app"),
+    startServer(servers.workbench, "--config examples/workbench/vite.config.ts"),
   ],
   projects: [
     {
@@ -64,11 +55,19 @@ export default defineConfig({
     path.join(testInfo.snapshotDir, path.basename(snapshotPath)),
 });
 
-function parseWorkerCount(value: string | undefined, fallback: number) {
-  if (!value) {
-    return fallback;
-  }
-
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+/**
+ * Every run starts its own server and stops it. A port that is already taken fails the run:
+ * whatever answers there may be another checkout or another repository.
+ */
+function startServer(
+  { host, port, url }: { host: string; port: number; url: string },
+  app: string,
+) {
+  return {
+    command: `bunx vite --host ${host} --port ${port} --strictPort ${app}`,
+    cwd: rootDir,
+    url,
+    reuseExistingServer: false,
+    timeout: 120_000,
+  };
 }

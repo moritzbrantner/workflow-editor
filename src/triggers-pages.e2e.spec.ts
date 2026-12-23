@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Pages acceptance for workflow triggers (#91, Decision Atlas 5.11 / 5.23): with nothing selected
 // the inspector's document settings show a Triggers panel. Static Pages has no workflow host, so
 // triggers are authored, validated and saved, and activation is reported as unavailable.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 async function storedTriggers(page: Page) {

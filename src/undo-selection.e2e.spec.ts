@@ -2,6 +2,10 @@
 // document, as graph-editor's runtime history does. Undoing a delete brings the node back selected.
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 type StoredLibrary = {
@@ -30,7 +34,7 @@ test("undoing a delete reselects the node and redo clears the selection again", 
       window.sessionStorage.setItem("undo-selection-initialized", "1");
     }
   });
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
   // The seeded Sales Data Pipeline's quarantine sink can be deleted freely.
   const nodeId = "quarantine";
   await expect.poll(() => activeNodeIds(page)).toContain(nodeId);

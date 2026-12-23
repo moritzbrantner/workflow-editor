@@ -15,7 +15,9 @@ import { createRequire } from "node:module";
 
 import { expect, test, type Page } from "@playwright/test";
 
-const workbench = process.env.WORKFLOW_EDITOR_WORKBENCH_URL ?? "http://127.0.0.1:4175/";
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
 const require = createRequire(import.meta.url);
 
 /** A token value as the Studio stylesheet declares it for light mode. */

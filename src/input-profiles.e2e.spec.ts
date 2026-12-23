@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Pages acceptance for typed workflow inputs and named input profiles (#115): the data pipeline
 // declares a required export date and a defaulted currency; two profiles survive a reload and
 // never change the compiled workflow.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 async function storedEntry(page: Page) {

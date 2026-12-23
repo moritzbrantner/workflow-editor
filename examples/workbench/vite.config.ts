@@ -10,6 +10,8 @@ const rootDir = fileURLToPath(new URL("../../", import.meta.url));
 export default defineConfig({
   root: exampleDir,
   base: "./",
+  // Its own dependency cache: a server with another config would discard a shared one.
+  cacheDir: path.resolve(rootDir, "node_modules/.vite/workbench"),
   plugins: [tailwindcss()],
   build: {
     // Offline native typing ships the compiler and ES2022/DOM declaration text (~6.5 MB

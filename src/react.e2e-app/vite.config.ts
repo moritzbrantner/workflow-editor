@@ -7,6 +7,8 @@ import { defineConfig } from "vite";
 const rootDir = fileURLToPath(new URL("../../", import.meta.url));
 
 export default defineConfig({
+  // Its own dependency cache: a server with another config would discard a shared one.
+  cacheDir: path.resolve(rootDir, "node_modules/.vite/e2e-app"),
   plugins: [tailwindcss()],
   resolve: {
     alias: [

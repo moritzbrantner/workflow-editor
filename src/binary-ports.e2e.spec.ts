@@ -14,7 +14,9 @@
 // src/native-typescript.e2e.spec.ts).
 import { expect, test, type Page } from "@playwright/test";
 
-const workbench = "http://127.0.0.1:4175/";
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 const documentFormat = "@moritzbrantner/workflow-editor/document";
 

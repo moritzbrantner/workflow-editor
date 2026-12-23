@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
+import { readWorkerCount } from "./test-environment.ts";
+
 const rootDir = fileURLToPath(new URL("./", import.meta.url));
 // The real connected-host acceptance test (#91) imports Workflow Engine from source: a private
 // package without a git-install build. Without a checkout it gets an empty stand-in and skips.
@@ -17,9 +19,10 @@ const workflowRunnerEntry = path.join(
   path.resolve(rootDir, process.env.WORKFLOW_RUNNER_SOURCE ?? "../workflow-runner"),
   "src/index.ts",
 );
-const workerCount = parseWorkerCount(
-  process.env.WORKFLOW_EDITOR_TEST_WORKERS ?? process.env.WORKFLOW_EDITOR_WORKERS,
-  1,
+const workerCount = readWorkerCount(
+  process.env,
+  "WORKFLOW_EDITOR_TEST_WORKERS",
+  "WORKFLOW_EDITOR_WORKERS",
 );
 
 export default defineConfig({
@@ -138,12 +141,3 @@ export default defineConfig({
     maxWorkers: workerCount,
   },
 });
-
-function parseWorkerCount(value: string | undefined, fallback: number) {
-  if (!value) {
-    return fallback;
-  }
-
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}

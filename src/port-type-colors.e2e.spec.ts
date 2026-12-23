@@ -15,7 +15,9 @@
 //    connection even when both types are configured to the identical color.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-const workbench = "http://127.0.0.1:4175/";
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
 const documentName = "Port color acceptance";
 const red = { hex: "#e11d48", rgb: "rgb(225, 29, 72)" };
 const blue = { hex: "#2563eb", rgb: "rgb(37, 99, 235)" };

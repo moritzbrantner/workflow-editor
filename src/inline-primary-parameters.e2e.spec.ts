@@ -2,6 +2,8 @@ import path from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Acceptance for #259 in the Pages workbench (Lead Intake Automation): the host designates
 // primary fields (`inlinePort`), so common edits happen on the node — Score lead's "Qualified at"
 // number with its unit and Qualification rule's "Strict" boolean — while advanced settings
@@ -10,7 +12,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // never drags the node, collapsing keeps every value and connection, and a reload and the compiler
 // keep the edited values.
 
-const workbench = process.env.WORKFLOW_EDITOR_WORKBENCH_URL ?? "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 const reviewDir = path.join(process.cwd(), "docs/review/259-primary-parameters");
 

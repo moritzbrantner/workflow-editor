@@ -10,6 +10,10 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 const reviewDir = path.join(process.cwd(), "docs/review/257-nested-navigation");
 
 /** Review captures are written only on request, so ordinary runs leave the tree clean. */
@@ -211,7 +215,7 @@ test.describe("nested workflow navigation", () => {
   test("navigates down and up by touch on the phone workbench", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile-chrome", "touch path");
     await page.addInitScript(() => window.localStorage.clear());
-    await page.goto("http://127.0.0.1:4175/");
+    await page.goto(workbench);
     await page.getByRole("button", { name: "Sales Data Pipeline", exact: true }).tap();
     await page.getByLabel("Workflow document", { exact: true }).selectOption("lead-intake");
     await page.keyboard.press("Escape");

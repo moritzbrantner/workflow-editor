@@ -3,7 +3,9 @@
 // exactly once, as one undo step.
 import { expect, test, type Page } from "@playwright/test";
 
-const workbench = process.env.WORKFLOW_EDITOR_WORKBENCH_URL ?? "http://127.0.0.1:4175/";
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 // The seeded Sales Data Pipeline's normalize step has two incoming and one outgoing connection.
 const nodeId = "normalize";

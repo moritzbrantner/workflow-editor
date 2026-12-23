@@ -1,10 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 test("keeps the Pages workbench interactive on a phone", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile-chrome", "Mobile Pages regression");
 
   await page.addInitScript(() => window.localStorage.clear());
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
 
   const layout = page.locator('[data-slot="workbench-layout"]');
   const nodes = page.locator('[data-slot="workflow-builder-node"]');
@@ -56,7 +60,7 @@ test("keeps mobile chrome compact, exclusive and dismissible over a live canvas"
   test.skip(testInfo.project.name !== "mobile-chrome", "Mobile Pages regression");
 
   await page.addInitScript(() => window.localStorage.clear());
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
 
   const layout = page.locator('[data-slot="workbench-layout"]');
   const dock = page.locator("[data-mobile-workbench-dock]");

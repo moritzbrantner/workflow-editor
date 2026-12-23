@@ -1,10 +1,12 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Pages acceptance for human tasks (#105): the Approval Checklist example authors an approval with
 // approve/reject branches and a typed correction step; static Pages compiles it (and the Incident
 // Escalation workflow that references it) without claiming to run a task.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 
 async function openDocument(page: Page, id: string, name: string) {
   await page.getByRole("button", { name: "Sales Data Pipeline", exact: true }).click();
