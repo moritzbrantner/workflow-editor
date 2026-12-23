@@ -16,6 +16,21 @@ export type CompilationResult =
   | { ok: true; compiled: CompiledWorkflow; summary: string }
   | { ok: false; problems: string[] };
 
+/** Compiles a document of `library`; the panel, activation and test runs all compile this way. */
+export function compileExampleDocument(
+  document: WorkflowEditorDocument,
+  library: WorkflowEditorLibrary,
+  catalog: readonly WorkflowEditorNodeTemplate<ExampleNodeData>[],
+) {
+  return compileWorkflowEditorDocument(document, {
+    typeDefinitions,
+    resolveWorkflowReference: createWorkflowEditorLibraryReferenceResolver(library),
+    // Linked shared templates (#65) resolve through the catalog; composed nodes are inlined.
+    nodeTemplates: catalog as readonly WorkflowEditorNodeTemplate<unknown>[],
+    compositions: "expand",
+  });
+}
+
 /** Compiles the authored document; Pages has no runner, so nothing is executed. */
 export function compileExample(
   document: ExampleDocument,
@@ -23,13 +38,7 @@ export function compileExample(
   catalog: readonly WorkflowEditorNodeTemplate<ExampleNodeData>[],
 ): CompilationResult {
   try {
-    const compiled = compileWorkflowEditorDocument(document as WorkflowEditorDocument, {
-      typeDefinitions,
-      resolveWorkflowReference: createWorkflowEditorLibraryReferenceResolver(library),
-      // Linked shared templates (#65) resolve through the catalog; composed nodes are inlined.
-      nodeTemplates: catalog as readonly WorkflowEditorNodeTemplate<unknown>[],
-      compositions: "expand",
-    });
+    const compiled = compileExampleDocument(document as WorkflowEditorDocument, library, catalog);
     const iterations = compiled.nodes.flatMap((node) => ("iteration" in node ? [node] : []));
     const loops = iterations.map(({ iteration }) => {
       const measured = iteration.body.outputs.measurements?.map(({ id }) => id).join(", ");
