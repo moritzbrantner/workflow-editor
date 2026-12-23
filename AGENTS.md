@@ -7,6 +7,13 @@
 - Keep the workflow canvas as the primary workspace. Prefer direct node/edge manipulation and contextual editing; inspectors and forms provide precision or secondary configuration rather than duplicating canvas operations.
 - When an interaction defect originates in graph-editor, repair the owning graph primitive instead of layering workflow-local overlays, CSS patches, or parallel gesture state over it.
 
+## Architecture
+
+- `src/core.ts` is the public entry point `@moritzbrantner/workflow-editor/core` and only re-exports. Rules live in the `src/core-*.ts` module that owns them. Core modules import each other directly and never `./core`; persistence, history, compiler and React code import `./core`.
+- Dependencies in the core run one way: the constructor nodes (`core-array-constructor`, `core-object-constructor`, `core-object-decomposition`) know a single node, `core-node-behaviors` applies them to a document, `core-normalization` builds on that, and mutations, connections and compositions build on normalization. A function that edits a document belongs in the last group, even when it concerns one node kind.
+- Every document mutation ends in `normalizeWorkflowEditorDocument`. Normalization never repairs; only `repairWorkflowEditorDocument` drops edges.
+- The public API is recorded in `etc/workflow-editor.api.md`. `bun run api:check` fails on any change to it; run `bun run api:extract` only for an intended one. Consumers install from git, so exports and `dist` paths are a contract.
+
 ## Domain context
 
 See `docs/agents/domain.md`.
