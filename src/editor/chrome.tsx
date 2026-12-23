@@ -11,7 +11,7 @@ import {
   WorkflowEditorCompareVersionsButton,
   WorkflowEditorVersionComparison,
 } from "./version-compare";
-import type { WorkflowEditorController, WorkflowEditorSaveState } from "../editor";
+import type { WorkflowEditorController, WorkflowEditorSaveState } from "./editor-types";
 
 type ChromeController<
   TNodeData extends Record<string, unknown> = Record<string, unknown>,
