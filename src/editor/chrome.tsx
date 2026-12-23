@@ -253,15 +253,18 @@ export function WorkflowEditorVersionControls<
   );
 }
 
-export function WorkflowEditorImportExportControls<
-  TNodeData extends Record<string, unknown> = Record<string, unknown>,
-  TEdgeData extends Record<string, unknown> = Record<string, unknown>,
-  TTemplateData = TNodeData,
->({ controller }: { controller: ChromeController<TNodeData, TEdgeData, TTemplateData> }) {
+/** "Import JSON" with its hidden file input. */
+export function WorkflowEditorImportJsonButton({
+  controller,
+}: {
+  controller: Pick<WorkflowEditorController, "readOnly"> & {
+    actions: Pick<WorkflowEditorController["actions"], "importDocumentFromFile">;
+  };
+}) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       <input
         ref={inputRef}
         aria-label="Import workflow JSON"
@@ -286,6 +289,18 @@ export function WorkflowEditorImportExportControls<
       >
         Import JSON
       </Button>
+    </>
+  );
+}
+
+export function WorkflowEditorImportExportControls<
+  TNodeData extends Record<string, unknown> = Record<string, unknown>,
+  TEdgeData extends Record<string, unknown> = Record<string, unknown>,
+  TTemplateData = TNodeData,
+>({ controller }: { controller: ChromeController<TNodeData, TEdgeData, TTemplateData> }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <WorkflowEditorImportJsonButton controller={controller} />
       <Button
         type="button"
         size="sm"
@@ -389,7 +404,7 @@ export function WorkflowEditorDocumentPath<
   );
 }
 
-function formatSaveState(state: WorkflowEditorSaveState) {
+export function formatSaveState(state: WorkflowEditorSaveState) {
   switch (state) {
     case "loading":
       return "Loading";

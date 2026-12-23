@@ -51,9 +51,10 @@ import {
 } from "../persistence";
 import {
   useWorkflowWorkbenchController,
+  type WorkflowWorkbenchControllerProps,
   type WorkflowWorkbenchPaletteItem,
-  type WorkflowWorkbenchSelection,
 } from "../react";
+import { selectionStateToSingleSelection } from "../react-selection";
 import { useWorkflowEditorBundleTransfer } from "./bundle-transfer";
 import {
   createWorkflowEditorCatalogController,
@@ -77,14 +78,17 @@ import { useWorkflowEditorHistorySelection } from "./history-selection";
 import { resolveWorkflowEditorSettings } from "./settings";
 import { useWorkflowEditorVersionComparison } from "./version-compare";
 
-export type SaveState = WorkflowEditorSaveState;
-
-export const emptyWorkflowEditorSelection: WorkflowEditorSelectionState = {
+const emptyWorkflowEditorSelection: WorkflowEditorSelectionState = {
   nodeIds: [],
   edgeIds: [],
 };
 
-export function useWorkflowEditorController<
+/**
+ * The open workflow library: storage, document path, history, selection and every document command.
+ * `WorkflowEditor` and `useWorkflowEditorController` both run on it. Besides the public
+ * `controller` it returns what only the rendered editor needs.
+ */
+export function useWorkflowEditorSession<
   TNodeData extends Record<string, unknown> = Record<string, unknown>,
   TEdgeData extends Record<string, unknown> = Record<string, unknown>,
   TTemplateData = TNodeData,
@@ -151,7 +155,7 @@ export function useWorkflowEditorController<
   const [storageRecovery, setStorageRecovery] = useState<WorkflowEditorStorageRecovery | null>(
     null,
   );
-  const [saveState, setSaveState] = useState<SaveState>("loading");
+  const [saveState, setSaveState] = useState<WorkflowEditorSaveState>("loading");
   const [importError, setImportError] = useState<string | null>(null);
   // A rejected import keeps the badge on "Save error" until it is dismissed or replaced, even when
   // a save that was already in flight completes afterwards (#87).
@@ -225,6 +229,8 @@ export function useWorkflowEditorController<
     normalizedSelection.primary?.type === "edge"
       ? normalizedSelection.primary.id
       : (normalizedSelection.edgeIds[0] ?? null);
+  // `normalizedSelection` is a new object each render; hosts hear about changed content only.
+  const selectionFingerprint = JSON.stringify(normalizedSelection);
   const documentPathEntries = documentPath.map((item) => ({
     documentId: item.documentId,
     entry: library.documents.find((candidate) => candidate.id === item.documentId) ?? null,
@@ -418,12 +424,24 @@ export function useWorkflowEditorController<
   }, [activeEntry?.id]);
 
   useEffect(() => {
+    if (!activeEntry) {
+      return;
+    }
+
+    setHistoryByDocumentId((current) =>
+      current[activeEntry.id]
+        ? current
+        : { ...current, [activeEntry.id]: createWorkflowEditorHistory(activeEntry.document) },
+    );
+  }, [activeEntry]);
+
+  useEffect(() => {
     onDocumentPathChange?.(documentPath);
   }, [documentPath, onDocumentPathChange]);
 
   useEffect(() => {
     onSelectionChange?.(selectionStateToSingleSelection(activeDocument, normalizedSelection));
-  }, [activeDocument, normalizedSelection, onSelectionChange]);
+  }, [activeDocument, onSelectionChange, selectionFingerprint]);
 
   const updateActiveEntry = (
     updater: (
@@ -730,7 +748,8 @@ export function useWorkflowEditorController<
   });
 
   const selectDocumentPathItem = navigation.goToIndex;
-  const workbench = useWorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>({
+  // The headless workbench controller and the rendered workbench take the same input.
+  const workbenchProps = {
     document: viewDocument,
     selectedNodeId,
     selectedEdgeId,
@@ -758,7 +777,10 @@ export function useWorkflowEditorController<
     renderToolbarActions,
     showGraphStats: showWorkbenchStats,
     showShortcutHint: !compactControls,
-  });
+  } satisfies WorkflowWorkbenchControllerProps<TNodeData, TEdgeData, TTemplateData>;
+  const workbench = useWorkflowWorkbenchController<TNodeData, TEdgeData, TTemplateData>(
+    workbenchProps,
+  );
 
   const catalog = createWorkflowEditorCatalogController<
     TNodeData,
@@ -779,7 +801,7 @@ export function useWorkflowEditorController<
     onNodeTemplatesChange,
   });
 
-  return {
+  const controller = {
     activeDocument,
     activeEntry,
     catalog,
@@ -839,9 +861,20 @@ export function useWorkflowEditorController<
       updateActiveDocument,
     },
   } satisfies WorkflowEditorController<TNodeData, TEdgeData, TTemplateData, TAppSettings>;
+
+  return { controller, navigationKey: navigation.key, updateActiveEntry, workbenchProps };
 }
 
-export function workflowEditorEntryForPath<
+export function useWorkflowEditorController<
+  TNodeData extends Record<string, unknown> = Record<string, unknown>,
+  TEdgeData extends Record<string, unknown> = Record<string, unknown>,
+  TTemplateData = TNodeData,
+  TAppSettings extends Record<string, unknown> = Record<string, unknown>,
+>(input: WorkflowEditorControllerProps<TNodeData, TEdgeData, TTemplateData, TAppSettings>) {
+  return useWorkflowEditorSession(input).controller;
+}
+
+function workflowEditorEntryForPath<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
 >(library: WorkflowEditorLibrary<TNodeData, TEdgeData>, path: WorkflowEditorDocumentPathItem[]) {
@@ -856,7 +889,7 @@ export function workflowEditorEntryForPath<
   return activeWorkflowEditorEntry(library);
 }
 
-export function reconcileWorkflowEditorDocumentPath<
+function reconcileWorkflowEditorDocumentPath<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
 >(library: WorkflowEditorLibrary<TNodeData, TEdgeData>, path: WorkflowEditorDocumentPathItem[]) {
@@ -879,7 +912,7 @@ export function reconcileWorkflowEditorDocumentPath<
   return fallbackEntry ? [{ documentId: fallbackEntry.id }] : [];
 }
 
-export function safeFilename(value: string) {
+function safeFilename(value: string) {
   return (
     value
       .trim()
@@ -887,32 +920,4 @@ export function safeFilename(value: string) {
       .replace(/[^a-z0-9._-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "workflow-document"
   );
-}
-
-export function selectionStateToSingleSelection<
-  TNodeData extends Record<string, unknown> = Record<string, unknown>,
-  TEdgeData extends Record<string, unknown> = Record<string, unknown>,
->(
-  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
-  selection: WorkflowEditorSelectionState,
-): WorkflowWorkbenchSelection<TNodeData, TEdgeData> {
-  const primary = selection.primary;
-
-  if (primary?.type === "node") {
-    const node = document.nodes.find((candidate) => candidate.id === primary.id);
-    return node ? { type: "node", id: primary.id, node } : null;
-  }
-
-  if (primary?.type === "edge") {
-    const edge = document.edges.find((candidate) => candidate.id === primary.id);
-    return edge ? { type: "edge", id: primary.id, edge } : null;
-  }
-
-  const node = document.nodes.find((candidate) => candidate.id === selection.nodeIds[0]);
-  if (node) {
-    return { type: "node", id: node.id, node };
-  }
-
-  const edge = document.edges.find((candidate) => candidate.id === selection.edgeIds[0]);
-  return edge ? { type: "edge", id: edge.id, edge } : null;
 }
