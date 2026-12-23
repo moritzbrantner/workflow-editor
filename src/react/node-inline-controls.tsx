@@ -13,7 +13,7 @@ import {
   type WorkflowEditorNode,
 } from "../core";
 import { CommitOnBlurNumberInput } from "./exact-number-input";
-import { isRecord } from "./workbench-model";
+import { isRecord } from "../is-record";
 
 // In-node controls use the shared input tokens so they follow the host's theme and color scheme
 // (#250); node body geometry and surfaces stay with graph-editor.
@@ -286,19 +286,6 @@ export function WorkflowObjectConstructorExpressionControl<
         </div>
       ) : null}
     </div>
-  );
-}
-
-export function isWorkflowEditorJsonPrimitiveNode<TData>(
-  node: WorkflowEditorNode<TData>,
-): node is WorkflowEditorNode<TData> & {
-  kind: "json.string" | "json.number" | "json.boolean" | "json.null";
-} {
-  return (
-    node.kind === "json.string" ||
-    node.kind === "json.number" ||
-    node.kind === "json.boolean" ||
-    node.kind === "json.null"
   );
 }
 

@@ -9,11 +9,8 @@ import type {
 } from "./core-execution";
 import { createWorkflowExecutionPortValues } from "./core-execution-values";
 import { isWorkflowExecutionArtifact } from "./core-workflow-outputs";
-import {
-  createWorkflowEngineHttpClient,
-  isRecord,
-  type WorkflowEngineHttpConnection,
-} from "./engine-http";
+import { createWorkflowEngineHttpClient, type WorkflowEngineHttpConnection } from "./engine-http";
+import { isRecord } from "./is-record";
 import type { WorkflowWorkbenchArtifactAccess } from "./react/outputs-panel";
 
 /**

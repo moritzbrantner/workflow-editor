@@ -1,13 +1,13 @@
 import { normalizeGraphEditorSelection } from "@moritzbrantner/graph-editor/core";
 
-import {
-  normalizeWorkflowEditorDocument,
-  type WorkflowEditorDocument,
-  type WorkflowEditorEdge,
-  type WorkflowEditorGroup,
-  type WorkflowEditorNode,
-  type WorkflowEditorSelectionState,
-} from "./core";
+import { normalizeWorkflowEditorDocument } from "./core-normalization";
+import type {
+  WorkflowEditorDocument,
+  WorkflowEditorEdge,
+  WorkflowEditorGroup,
+  WorkflowEditorNode,
+  WorkflowEditorSelectionState,
+} from "./core-types";
 
 export const workflowEditorClipboardFormat = "@moritzbrantner/workflow-editor/clipboard";
 export const workflowEditorClipboardVersion = 1;

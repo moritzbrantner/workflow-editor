@@ -4,12 +4,12 @@ import { createWorkflowExecutionSnapshotFromLiveRun } from "./core-execution-eve
 import type { WorkflowExecutionSnapshot } from "./core-execution";
 import {
   createWorkflowEngineHttpClient,
-  isRecord,
   isWorkflowEngineWorkflowId,
   toWorkflowEngineWorkflowId,
   workflowEngineHttpErrorOf,
   type WorkflowEngineHttpConnection,
 } from "./engine-http";
+import { isRecord } from "./is-record";
 import {
   createWorkflowExecutionSnapshotFromEngineResults,
   type WorkflowEngineHttpRunResults,

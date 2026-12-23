@@ -1,10 +1,8 @@
 import type { GraphEditorNodeLayoutOptions } from "@moritzbrantner/graph-editor/layout";
 
-import { validateWorkflowEditorObjectConstructorExpression } from "./core";
-import {
-  getWorkflowEditorMinimizedNodeWidth,
-  isWorkflowEditorJsonPrimitiveKind,
-} from "./core-rendered-node-size";
+import { validateWorkflowEditorObjectConstructorExpression } from "./core-object-expression";
+import { isWorkflowEditorJsonPrimitiveKind } from "./core-json-primitive";
+import { getWorkflowEditorMinimizedNodeWidth } from "./core-rendered-node-size";
 
 /** The node fields the geometry depends on; canvas (UI) nodes and document nodes both fit. */
 export type WorkflowEditorNodeLayoutInput = {

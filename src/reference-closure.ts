@@ -1,4 +1,4 @@
-import { isWorkflowEditorReferenceDepth } from "./core";
+import { isWorkflowEditorReferenceDepth } from "./core-workflow-references";
 
 type Reference<Target, Site> = {
   key: string;

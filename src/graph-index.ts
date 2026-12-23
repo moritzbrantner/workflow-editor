@@ -26,7 +26,7 @@ export type WorkflowEditorGraphIndex<
   TEdgeData = Record<string, unknown>,
 > = GraphEditorGraphIndex<TNodeData, TEdgeData, WorkflowEditorPortType>;
 
-export function createWorkflowGraphIndex<
+export function createWorkflowEditorGraphIndex<
   TNodeData = Record<string, unknown>,
   TEdgeData = Record<string, unknown>,
 >(

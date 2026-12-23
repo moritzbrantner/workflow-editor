@@ -1,3 +1,5 @@
+import { isRecord } from "./is-record";
+
 /**
  * Serializable inspector field definitions for node data (W-11 / Decision Atlas 5.6). A node
  * template may declare `inspectorFields`; the inspector renders them and writes edited values into
@@ -92,10 +94,6 @@ export function isWorkflowEditorInspectorFieldPath(path: unknown): path is strin
     typeof path === "string" &&
     path.split(".").every((segment) => segmentPattern.test(segment) && !unsafeSegments.has(segment))
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Reads the value at a dot path; `undefined` when any segment is missing. */

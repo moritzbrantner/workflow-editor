@@ -4,6 +4,7 @@ import {
   validateWorkflowEditorInputValues,
   type WorkflowEditorInputProfile,
 } from "./core-workflow-inputs";
+import { isRecord } from "./is-record";
 
 /**
  * Workflow triggers (Decision Atlas 5.11, #91). A Workflow Document declares how it may start:
@@ -145,10 +146,6 @@ export type WorkflowEditorTriggerStatus = {
 const webhookMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const cronField = /^(\*|\d+(-\d+)?)(\/\d+)?(,(\*|\d+(-\d+)?)(\/\d+)?)*$/u;
 const eventName = /^[A-Za-z][A-Za-z0-9._:-]*$/u;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Whether `value` is a five-field cron expression (minute hour day month weekday). */
 export function isWorkflowEditorCronExpression(value: string) {

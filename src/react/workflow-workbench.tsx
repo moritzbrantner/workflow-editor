@@ -57,6 +57,7 @@ import {
   getWorkflowExecutionEdgeStatus,
   getWorkflowExecutionNodePresentation,
 } from "../core-execution";
+import { isWorkflowEditorJsonPrimitiveNode } from "../core-json-primitive";
 import { getWorkflowEditorNodeBodyHeight, getWorkflowEditorNodeWidth } from "../core-node-layout";
 import {
   snapWorkflowEditorNodePositionToCompatiblePort,
@@ -70,7 +71,6 @@ import {
 import { InlinePortField, inlinePortField } from "./inline-port-field";
 import { useWorkflowWorkbenchGroupActions } from "./workbench-group-actions";
 import {
-  isWorkflowEditorJsonPrimitiveNode,
   WorkflowJsonPrimitiveNodeValueControl,
   WorkflowNodeRenameControl,
   WorkflowObjectConstructorExpressionControl,

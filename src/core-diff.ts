@@ -1,6 +1,7 @@
 import { getGraphEditorAnnotationTitle } from "@moritzbrantner/graph-editor/core";
 
 import type { WorkflowEditorDocument } from "./core-types";
+import { isRecord } from "./is-record";
 
 /**
  * Semantic, deterministic diff of two Workflow Documents (W-12). Entities are matched by id;
@@ -77,10 +78,6 @@ const secretLikeKey = /(secret|token|password|passwd|api[-_]?key|credential|priv
 
 export function isWorkflowEditorSecretLikePath(path: string) {
   return path.split(/[.[\]]/u).some((segment) => segment !== "" && secretLikeKey.test(segment));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function hasIds(value: unknown[]): value is Array<{ id: string }> {

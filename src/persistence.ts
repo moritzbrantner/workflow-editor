@@ -12,6 +12,7 @@ import {
   type WorkflowEditorDocument,
   type WorkflowEditorWorkflowReference,
 } from "./core";
+import { isRecord } from "./is-record";
 
 export const workflowEditorDocumentFormat = "@moritzbrantner/workflow-editor/document";
 export const workflowEditorLibraryFormat = "@moritzbrantner/workflow-editor/library";
@@ -1092,10 +1093,6 @@ function normalizeWorkflowEditorSavedVersion<
     createdAt: version.createdAt,
     document: normalizeLibraryDocument(version.document),
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function collectRecursiveReferenceDiagnostics<
