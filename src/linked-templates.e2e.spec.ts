@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Pages acceptance for linked shared templates (#65): publish a composed node, link it into a
 // second workflow, propagate a compatible revision, pin an incompatible one until an explicit
 // upgrade, detach, and keep it all across a reload.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 
 async function openDocument(page: Page, from: string, id: string, name: string) {

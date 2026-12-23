@@ -4,6 +4,10 @@
 // still rejected fail-closed. Runs on desktop and mobile projects.
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 const documentFormat = "@moritzbrantner/workflow-editor/document";
 const problemEdgeIds = ["edge-dangling", "edge-self", "edge-unknown-port"] as const;
@@ -36,7 +40,7 @@ async function openSeededWorkbench(page: Page) {
       window.sessionStorage.setItem("validation-policy-initialized", "1");
     }
   });
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
 
   await expect(page.locator('[data-slot="workflow-builder-node"]').first()).toBeVisible();
   await expect.poll(async () => (await library(page))?.documents.length ?? 0).toBeGreaterThan(0);

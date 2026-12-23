@@ -73,6 +73,20 @@ WORKFLOW_EDITOR_TEST_WORKERS=2 bun run test
 WORKFLOW_EDITOR_PLAYWRIGHT_WORKERS=2 bun run test:playwright
 ```
 
+### Browser tests
+
+`bun run test:playwright` starts its own two servers and stops them afterwards. It never uses a
+server that is already running, because that may belong to another checkout or repository. If a port
+is taken, the run fails and names it; pick another with these variables:
+
+| Variable                                    | Default             | Sets                                                                 |
+| ------------------------------------------- | ------------------- | -------------------------------------------------------------------- |
+| `WORKFLOW_EDITOR_PLAYWRIGHT_APP_PORT`       | `4184`              | port of the component test app, `src/react.e2e-app`                  |
+| `WORKFLOW_EDITOR_PLAYWRIGHT_WORKBENCH_PORT` | `4185`              | port of the example workbench, `examples/workbench`                  |
+| `WORKFLOW_EDITOR_WORKBENCH_URL`             | the local workbench | workbench the `*.e2e.spec.ts` files open, such as the deployed Pages |
+
+`test-environment.ts` reads these and the worker variables, and rejects unusable values.
+
 ## Changelog and Releases
 
 The package is not published to npm; consumers pin a commit from `main` as a git dependency, and

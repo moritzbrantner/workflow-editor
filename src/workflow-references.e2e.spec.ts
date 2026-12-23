@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Pages acceptance for bounded Workflow References (#95): the inspector shows the referenced
 // start/end interface and edits the recursion bound; "Compile workflow" resolves references
 // from the library into the compiled v3 contract.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 test("edits a reference's depth and interface, then compiles it as v3", async ({

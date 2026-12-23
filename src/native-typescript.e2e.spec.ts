@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+
+import { readWorkbenchUrl } from "../test-environment";
 import { readFile } from "node:fs/promises";
+
+const workbench = readWorkbenchUrl(process.env);
 
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 async function savedDocument(page: Page) {
@@ -39,7 +43,7 @@ async function expectMergedOut(panel: ReturnType<Page["getByRole"]>, member: str
 test("authors native types, explains rejection, propagates branches, and reopens exported workflows", async ({
   page,
 }, testInfo) => {
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
   await page.getByRole("button", { name: "Sales Data Pipeline", exact: true }).click();
   await page.getByLabel("Workflow document", { exact: true }).selectOption("typescript-ports");
   await page.keyboard.press("Escape");

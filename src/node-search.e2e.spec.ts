@@ -5,6 +5,10 @@ import path from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 type Snapshot = {
   nodes: Array<{ id: string; label: string; x: number; y: number }>;
   edges: Array<{
@@ -388,7 +392,7 @@ test("a wire released on the Pages canvas by touch opens the port's search and c
   test.skip(testInfo.project.name !== "mobile-chrome", "Mobile Pages touch wire drag");
 
   await page.addInitScript(() => window.localStorage.clear());
-  await page.goto(process.env.WORKFLOW_EDITOR_PAGES_URL ?? "http://127.0.0.1:4175/");
+  await page.goto(workbench);
   const nodes = page.locator("[data-slot='workflow-builder-node']");
   const edges = page.locator("[data-slot='workflow-builder-edge']");
   await expect(nodes.first()).toBeVisible();
@@ -425,7 +429,7 @@ test("adds a node by touch from the Pages toolbar and search", async ({ page }, 
   test.skip(testInfo.project.name !== "mobile-chrome", "Mobile Pages touch entry");
 
   await page.addInitScript(() => window.localStorage.clear());
-  await page.goto(process.env.WORKFLOW_EDITOR_PAGES_URL ?? "http://127.0.0.1:4175/");
+  await page.goto(workbench);
   const nodes = page.locator('[data-slot="workflow-builder-node"]');
   await expect(nodes.first()).toBeVisible();
   const initial = await nodes.count();

@@ -2,6 +2,10 @@
 // lists an invalid host template disabled with its diagnostic instead of hiding it.
 import { expect, test } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 test("lists an invalid template disabled with its diagnostic and never adds it", async ({
   page,
 }) => {
@@ -11,7 +15,7 @@ test("lists an invalid template disabled with its diagnostic and never adds it",
       window.sessionStorage.setItem("template-registry-initialized", "1");
     }
   });
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
   const nodes = page.locator('[data-slot="workflow-builder-node"]');
   await expect(nodes.first()).toBeVisible();
 

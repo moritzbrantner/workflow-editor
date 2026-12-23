@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Schema-driven inspector fields (#23) in the Pages workbench: the Score lead template declares a
 // scoring model and threshold; an edit validates, applies, undoes and survives a reload.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 async function scoreData(page: Page) {

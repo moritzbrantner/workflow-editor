@@ -3,6 +3,10 @@
 // closed (library and graph stay unchanged). Runs on desktop and mobile projects.
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
+
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 const documentFormat = "@moritzbrantner/workflow-editor/document";
 
@@ -22,7 +26,7 @@ test("names the unsupported port type when a workflow import is rejected", async
       window.sessionStorage.setItem("import-rejection-initialized", "1");
     }
   });
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
 
   const nodes = page.locator('[data-slot="workflow-builder-node"]');
   await expect(nodes.first()).toBeVisible();

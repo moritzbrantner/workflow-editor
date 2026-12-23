@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+
+import { readWorkbenchUrl } from "../test-environment";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -6,7 +8,7 @@ import { readFileSync } from "node:fs";
 // node declares named, typed outputs that are shown and authored in document settings. Static
 // Pages has no workflow host, so it reports no run results and offers no file downloads.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 async function storedOutputs(page: Page) {

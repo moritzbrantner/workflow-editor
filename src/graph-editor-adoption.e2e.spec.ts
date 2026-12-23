@@ -7,7 +7,9 @@
 // seeded Sales Data Pipeline.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-const workbench = process.env.WORKFLOW_EDITOR_WORKBENCH_URL ?? "http://127.0.0.1:4175/";
+import { readWorkbenchUrl } from "../test-environment";
+
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 type StoredNote = {

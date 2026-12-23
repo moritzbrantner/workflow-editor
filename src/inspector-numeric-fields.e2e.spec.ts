@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { readWorkbenchUrl } from "../test-environment";
+
 // Exact numeric inspector fields (#249, UI-008) in the Pages workbench, with real keyboard focus
 // and pointer interaction: the Score lead template's optional "Qualified at" field (0–100) keeps
 // incomplete, invalid and out-of-range drafts out of the inspector values, and every Apply puts
 // exactly the accepted value into the document history — never a spurious 0 or NaN.
 
-const workbench = process.env.WORKFLOW_EDITOR_WORKBENCH_URL ?? "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 async function storedThreshold(page: Page) {

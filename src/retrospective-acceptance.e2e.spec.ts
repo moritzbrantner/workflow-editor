@@ -3,7 +3,11 @@
 // changing the document, reopening restores visible type intent, and importing a file with an
 // unsupported legacy port record is rejected instead of being silently rewritten.
 import { expect, test, type Page } from "@playwright/test";
+
+import { readWorkbenchUrl } from "../test-environment";
 import { readFile } from "node:fs/promises";
+
+const workbench = readWorkbenchUrl(process.env);
 
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 const original = "type Customer = { id: string; name?: string };";
@@ -30,7 +34,7 @@ test("explains invalid declarations, restores type intent on reopen, and rejects
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "Desktop journey; mobile is covered by PR tests");
-  await page.goto("http://127.0.0.1:4175/");
+  await page.goto(workbench);
   await page.getByRole("button", { name: "Sales Data Pipeline", exact: true }).click();
   await page.getByLabel("Workflow document", { exact: true }).selectOption("typescript-ports");
   await page.keyboard.press("Escape");

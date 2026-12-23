@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+
+import { readWorkbenchUrl } from "../test-environment";
 import AxeBuilder from "@axe-core/playwright";
 
 // Axe coverage for the #18 states not covered in react.e2e.spec.ts: settings (Pages types and
 // document menu), nested workflows and the mobile inspector. Focus after drill-in is checked too.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 
 async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page })

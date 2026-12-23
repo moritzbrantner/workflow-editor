@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+
+import { readWorkbenchUrl } from "../test-environment";
 import { createHash } from "node:crypto";
 
 // Pages acceptance for isolated and real test runs (#107, Decision Atlas 5.17). The toolbar's Test
@@ -9,7 +11,7 @@ import { createHash } from "node:crypto";
 // whether they are simulated. The real engine and runner journey is
 // src/test-runs.acceptance.test.tsx.
 
-const workbench = "http://127.0.0.1:4175/";
+const workbench = readWorkbenchUrl(process.env);
 const storageKey = "moritzbrantner.workflow-editor.examples.v1";
 
 async function storedPipeline(page: Page) {
