@@ -382,5 +382,3 @@ export function useWorkflowWorkbenchGraphView<TNodeData, TEdgeData>({
     },
   };
 }
-
-export type WorkflowWorkbenchGraphView = ReturnType<typeof useWorkflowWorkbenchGraphView>;

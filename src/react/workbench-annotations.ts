@@ -242,5 +242,3 @@ export function useWorkflowWorkbenchAnnotations<TNodeData, TEdgeData>({
       : { enableAnnotations: false },
   };
 }
-
-export type WorkflowWorkbenchAnnotations = ReturnType<typeof useWorkflowWorkbenchAnnotations>;

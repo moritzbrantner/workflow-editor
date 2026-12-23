@@ -12,6 +12,7 @@ import type {
   WorkflowEditorPortType,
   WorkflowEditorTypeDefinition,
 } from "./core-types";
+import { isRecord } from "./is-record";
 
 /**
  * Typed workflow outputs (Decision Atlas 5.15, #102). A Workflow Document's outputs are the input
@@ -118,10 +119,6 @@ export function removeWorkflowEditorOutput<TNodeData, TEdgeData>(
       (edge) => !(edge.targetNodeId === output.nodeId && edge.targetPortId === output.id),
     ),
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Whether a host-supplied value is a JSON-safe artifact reference (`WorkflowExecutionArtifact`). */

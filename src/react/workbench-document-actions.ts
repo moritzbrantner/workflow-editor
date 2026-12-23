@@ -31,13 +31,14 @@ import {
   type WorkflowEditorSelectionState,
   type WorkflowEditorViewport,
 } from "../core";
+import { isWorkflowEditorJsonPrimitiveNode } from "../core-json-primitive";
 import { layoutWorkflowEditorDocument } from "../core-layout";
+import { isRecord } from "../is-record";
 import {
   copyWorkflowWorkbenchSelection,
   pasteWorkflowWorkbenchClipboard,
 } from "./workbench-clipboard";
 import { createWorkflowWorkbenchConnectionBridges } from "./connection-bridge-model";
-import { isWorkflowEditorJsonPrimitiveNode } from "./node-inline-controls";
 import {
   createWorkflowNodeSearchDocument,
   type WorkflowNodeSearchOrigin,
@@ -52,7 +53,6 @@ import {
   emptyWorkflowEditorSelection,
   getWorkflowWorkbenchConnectionKey,
   hasWorkflowWorkbenchSelection,
-  isRecord,
   restoreWorkflowWorkbenchComposition,
   toWorkflowWorkbenchConnectionInput,
   type WorkflowWorkbenchConnectionCoordinates,

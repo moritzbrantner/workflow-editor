@@ -13,6 +13,7 @@ import {
   type WorkflowEditorLibrary,
   type WorkflowEditorLibraryEntry,
 } from "./persistence";
+import { isRecord } from "./is-record";
 
 /**
  * Portable workflow bundles: a root Workflow Document exported together with the closure of every
@@ -788,8 +789,4 @@ function uniqueDocumentId(base: string, taken: ReadonlySet<string>) {
     candidate = `${base}-copy-${suffix}`;
   }
   return candidate;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

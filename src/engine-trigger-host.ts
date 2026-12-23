@@ -11,11 +11,11 @@ import type {
 import type { WorkflowEditorDocument } from "./core-types";
 import {
   createWorkflowEngineHttpClient,
-  isRecord,
   isWorkflowEngineWorkflowId,
   toWorkflowEngineWorkflowId,
   type WorkflowEngineHttpFetch,
 } from "./engine-http";
+import { isRecord } from "./is-record";
 
 /**
  * A Workflow Engine connected host's view of one activated workflow (`PUT .../activation` and

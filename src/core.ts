@@ -8,6 +8,7 @@ export type {
   WorkflowEditorIndexedNode,
   WorkflowEditorSubgraph,
 } from "./graph-index";
+export { createWorkflowEditorGraphIndex } from "./graph-index";
 export { createWorkflowEditorDocumentContext } from "./core-context";
 export type {
   WorkflowEditorArrayConstructorInputOptions,
@@ -339,7 +340,6 @@ export { getWorkflowEditorJsonPrimitiveSourceName } from "./core-json-primitive"
 export {
   addWorkflowEditorEdge,
   addWorkflowEditorNode,
-  createWorkflowEditorGraphIndex,
   createWorkflowEditorGroup,
   duplicateWorkflowEditorNode,
   findWorkflowEditorEdge,

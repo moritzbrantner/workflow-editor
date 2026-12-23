@@ -19,17 +19,23 @@ export function getWorkflowEditorJsonPrimitiveSourceName<TData>(
   );
 }
 
-function isWorkflowEditorJsonPrimitiveNode<TData>(
-  node: WorkflowEditorNode<TData>,
-): node is WorkflowEditorNode<TData> & {
-  kind: "json.string" | "json.number" | "json.boolean" | "json.null";
-} {
+type WorkflowEditorJsonPrimitiveKind = "json.string" | "json.number" | "json.boolean" | "json.null";
+
+export function isWorkflowEditorJsonPrimitiveKind(
+  kind: string | undefined,
+): kind is WorkflowEditorJsonPrimitiveKind {
   return (
-    node.kind === "json.string" ||
-    node.kind === "json.number" ||
-    node.kind === "json.boolean" ||
-    node.kind === "json.null"
+    kind === "json.string" ||
+    kind === "json.number" ||
+    kind === "json.boolean" ||
+    kind === "json.null"
   );
+}
+
+export function isWorkflowEditorJsonPrimitiveNode<TData>(
+  node: WorkflowEditorNode<TData>,
+): node is WorkflowEditorNode<TData> & { kind: WorkflowEditorJsonPrimitiveKind } {
+  return isWorkflowEditorJsonPrimitiveKind(node.kind);
 }
 
 function getWorkflowEditorJsonPrimitiveSourceNameBase<TData>(node: WorkflowEditorNode<TData>) {

@@ -7,6 +7,7 @@ import {
 } from "./core-iteration";
 import { createWorkflowEditorNodeLayoutOptions } from "./core-node-layout";
 import type { WorkflowEditorNode } from "./core-types";
+import { isRecord } from "./is-record";
 
 export function formatWorkflowEditorJsonPrimitiveNodeValue<TData>(
   node: WorkflowEditorNode<TData>,
@@ -64,8 +65,4 @@ export function getWorkflowEditorLayoutNodeSize<TData = Record<string, unknown>>
         formatWorkflowEditorObjectConstructorExpression(node as WorkflowEditorNode),
     }),
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

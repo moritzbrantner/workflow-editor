@@ -1,9 +1,9 @@
+import { isWorkflowEditorJsonPrimitiveKind } from "./core-json-primitive";
+
 type WorkflowEditorMinimizedNodeInput = {
   kind?: string;
   label: string;
 };
-
-export const workflowEditorMinimizedNodeHeight = 36;
 
 const workflowEditorMinimizedNodeBaseWidth = 192;
 const workflowEditorMinimizedPrimitiveNodeWidth = 224;
@@ -19,13 +19,4 @@ export function getWorkflowEditorMinimizedNodeWidth(node: WorkflowEditorMinimize
     : 0;
 
   return Math.max(workflowEditorMinimizedNodeBaseWidth, labelWidth, controlWidth);
-}
-
-export function isWorkflowEditorJsonPrimitiveKind(kind: string | undefined) {
-  return (
-    kind === "json.string" ||
-    kind === "json.number" ||
-    kind === "json.boolean" ||
-    kind === "json.null"
-  );
 }

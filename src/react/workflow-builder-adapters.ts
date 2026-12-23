@@ -23,6 +23,7 @@ import type {
   WorkflowEditorPortType,
   WorkflowEditorViewport,
 } from "../core-types";
+import { isRecord } from "../is-record";
 
 type WorkflowEditorPortColorOptions = {
   portTypeColors?: Readonly<Record<string, string>>;
@@ -364,10 +365,6 @@ function getWorkflowEditorPortTypeSignature(type: WorkflowEditorPortType): strin
     default:
       return type.kind;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isWorkflowEditorPortTypeLike(value: unknown, depth = 0): value is WorkflowEditorPortType {

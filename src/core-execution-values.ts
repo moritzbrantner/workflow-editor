@@ -24,6 +24,7 @@ import {
   isWorkflowExecutionArtifact,
   type WorkflowEditorRunValue,
 } from "./core-workflow-outputs";
+import { isRecord } from "./is-record";
 
 /**
  * Connection values of a run (#258): what each node output port produced, bounded and JSON-safe,
@@ -54,10 +55,6 @@ export type WorkflowExecutionPortValueOptions = {
    */
   artifacts?: readonly WorkflowExecutionArtifact[];
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Replaces secret-like fields with `[redacted]`; artifact references are metadata and kept. */
 function redactFields(

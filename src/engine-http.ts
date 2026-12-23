@@ -1,3 +1,5 @@
+import { isRecord } from "./is-record";
+
 /** `fetch` as the Workflow Engine HTTP adapters call it. */
 export type WorkflowEngineHttpFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -10,10 +12,6 @@ export type WorkflowEngineHttpConnection = {
   /** Defaults to the global `fetch`. */
   fetch?: WorkflowEngineHttpFetch;
 };
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function diagnosticsOf(body: Record<string, unknown>) {
   const diagnostics = Array.isArray(body.diagnostics) ? body.diagnostics : [];

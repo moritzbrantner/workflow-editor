@@ -17,7 +17,6 @@ import type { WorkflowEditorInspectorFieldDefinition } from "../core-inspector-f
 import { getWorkflowEditorRenderedNodeSize } from "../react-snap";
 import type { WorkflowWorkbenchPaletteItem } from "./palette-model";
 import type { WorkflowBuilderConnectionValidity } from "./workflow-builder";
-import { toUiWorkflowBuilderNodes } from "./workflow-builder-adapters";
 import type { WorkflowEditorPoint } from "./workbench-types";
 
 export const emptyWorkflowEditorSelection: WorkflowEditorSelectionState = {
@@ -185,17 +184,6 @@ export function normalizeWorkflowEditorViewport(viewport: WorkflowEditorViewport
   };
 }
 
-export function toUiWorkflowNodeTemplate<TData>(template: WorkflowWorkbenchPaletteItem<TData>) {
-  return toUiWorkflowBuilderNodes([
-    {
-      ...template,
-      variant: template.variant ?? "compact",
-      x: 0,
-      y: 0,
-    } as WorkflowEditorNode,
-  ])[0]!;
-}
-
 export function toUiConnectionInvalidReason(
   reason: ReturnType<typeof validateWorkflowEditorConnection>["reason"],
 ): WorkflowBuilderConnectionValidity["reason"] {
@@ -221,10 +209,6 @@ export function toUiConnectionInvalidReason(
   }
 
   return reason;
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function createTemplateNodeId<TData extends Record<string, unknown>>(

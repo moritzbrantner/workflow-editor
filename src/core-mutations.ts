@@ -1,7 +1,6 @@
 import {
   addGraphEditorEdge,
   addGraphEditorNode,
-  createGraphEditorGraphIndex,
   duplicateGraphEditorNode,
   moveGraphEditorGroup,
   moveGraphEditorNode,
@@ -26,7 +25,6 @@ import type {
   WorkflowEditorWorkflowReference,
 } from "./core-types";
 import { normalizeWorkflowEditorWorkflowReference } from "./core-workflow-references";
-import type { WorkflowEditorGraphIndex } from "./graph-index";
 
 export type WorkflowEditorDuplicateNodeOptions = {
   offsetX?: number;
@@ -41,15 +39,6 @@ export type WorkflowEditorCreateGroupOptions<TData = Record<string, unknown>> = 
   data?: TData;
   createId?: (baseId: string, existingIds: ReadonlySet<string>) => string;
 };
-
-export function createWorkflowEditorGraphIndex<
-  TNodeData = Record<string, unknown>,
-  TEdgeData = Record<string, unknown>,
->(
-  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
-): WorkflowEditorGraphIndex<TNodeData, TEdgeData> {
-  return createGraphEditorGraphIndex<TNodeData, TEdgeData, WorkflowEditorPortType>(document);
-}
 
 export function findWorkflowEditorNode<
   TNodeData = Record<string, unknown>,
