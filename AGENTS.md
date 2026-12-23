@@ -10,8 +10,9 @@
 ## Architecture
 
 - `src/core.ts` is the public entry point `@moritzbrantner/workflow-editor/core` and only re-exports. Rules live in the `src/core-*.ts` module that owns them. Core modules import each other directly and never `./core`; persistence, history, compiler and React code import `./core`.
-- Dependencies in the core run one way: the constructor nodes (`core-array-constructor`, `core-object-constructor`, `core-object-decomposition`) know a single node, `core-node-behaviors` applies them to a document, `core-normalization` builds on that, and mutations, connections and compositions build on normalization. A function that edits a document belongs in the last group, even when it concerns one node kind.
+- Dependencies in the core run one way: the constructor nodes (`core-array-constructor`, `core-object-constructor`, `core-object-decomposition`) know only their own node kind, `core-node-behaviors` applies them to a document, `core-normalization` builds on that, and mutations, connections and compositions build on normalization. A function that edits a document belongs in the last group, even when it concerns one node kind.
 - Every document mutation ends in `normalizeWorkflowEditorDocument`. Normalization never repairs; only `repairWorkflowEditorDocument` drops edges.
+- `src/editor.tsx` is the entry point `@moritzbrantner/workflow-editor/editor` and only re-exports `src/editor/`. `library-session.ts` is the one place that owns the open library: storage, document path, history, selection and document commands. `WorkflowEditor` and `useWorkflowEditorController` both run on it, so put new document behaviour there and leave `workflow-editor.tsx` and the toolbars to render the controller. Shared types are in `editor-types.ts`.
 - The public API is recorded in `etc/workflow-editor.api.md`. `bun run api:check` fails on any change to it; run `bun run api:extract` only for an intended one. Consumers install from git, so exports and `dist` paths are a contract.
 
 ## Domain context
