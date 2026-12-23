@@ -1,15 +1,13 @@
 "use client";
 
 import {
-  type DragEvent as ReactDragEvent,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   EditorPaneLayout,
@@ -25,18 +23,13 @@ import {
   type GraphCanvasConnection,
   type GraphCanvasConnectionDrop,
   type GraphCanvasConnectionRejection,
-  type GraphCanvasEdgeDrop,
-  type GraphCanvasEdgeDropInput,
-  type GraphCanvasEdgeDropItem,
   type GraphCanvasEdgeMenuContext,
   type GraphWorkbenchAction,
   type GraphWorkbenchController,
 } from "@moritzbrantner/graph-editor/react";
-
 import {
   createWorkflowEditorGraphIndex,
   createWorkflowEditorNodeTemplateRegistry,
-  followWorkflowEditorAttachmentsToNodes,
   defaultWorkflowEditorNodeTemplates,
   formatWorkflowEditorObjectConstructorExpression,
   getWorkflowEditorNodeGroupId,
@@ -60,10 +53,6 @@ import {
 import { isWorkflowEditorJsonPrimitiveNode } from "../core-json-primitive";
 import { getWorkflowEditorNodeBodyHeight, getWorkflowEditorNodeWidth } from "../core-node-layout";
 import {
-  snapWorkflowEditorNodePositionToCompatiblePort,
-  snapWorkflowEditorNodeToCompatiblePort,
-} from "../react-snap";
-import {
   isWorkflowEditorDynamicPortNode,
   WorkflowDynamicPortAddAction,
   renderWorkflowDynamicPortControl,
@@ -85,13 +74,7 @@ import {
   useWorkflowConnectionConversionOffer,
   WorkflowConnectionConversionOffer,
 } from "./connection-bridge-choices";
-import {
-  getWorkflowConnectionBridgeDropVerdict,
-  getWorkflowEdgeBridgeRequest,
-  withWorkflowConnectionBridgeNodePositions,
-  type WorkflowConnectionBridgePlacement,
-  type WorkflowConnectionBridgeSubject,
-} from "./connection-bridge-model";
+import { getWorkflowEdgeBridgeRequest } from "./connection-bridge-model";
 import { useWorkflowPortConnectionMenu, WorkflowPortConnectionMenu } from "./port-connection-menu";
 import { WorkflowSelectionOverlay } from "./selection-overlay";
 import { useWorkflowExecutionRunDocument } from "./edge-run-value";
@@ -106,13 +89,15 @@ import {
 } from "./workbench-default-overlays";
 import { WorkflowWorkbenchDefaultToolbar } from "./workbench-default-toolbar";
 import {
-  getWorkflowEditorPointFromClient,
   getWorkflowWorkbenchKeyboardCommand,
   isEditableEventTarget,
   isWorkflowWorkbenchAnnotationTarget,
   isWorkflowWorkbenchEmptyCanvasTarget,
   runAfterWorkflowMenuCloses,
 } from "./workbench-dom";
+import { useWorkflowNodeDrops } from "./node-drops";
+import { useWorkflowCanvasNodeMoves } from "./canvas-node-moves";
+import { useWorkflowNodeRename } from "./node-rename";
 import { useWorkflowNodeSearch, WorkflowNodeSearchMenu } from "./node-search-menu";
 import type { WorkflowNodeSearchOrigin } from "./node-search-model";
 import { createWorkflowWorkbenchDocumentActions } from "./workbench-document-actions";
@@ -143,15 +128,12 @@ import type {
   WorkflowWorkbenchInspectorContext,
   WorkflowWorkbenchProps,
 } from "./workbench-types";
-import { WorkflowBuilder, type WorkflowBuilderNodeData } from "./workflow-builder";
+import { WorkflowBuilder } from "./workflow-builder";
 import {
   fromUiWorkflowBuilderEdges,
-  fromUiWorkflowBuilderNodes,
   toUiWorkflowBuilderEdges,
   toUiWorkflowBuilderNodes,
 } from "./workflow-builder-adapters";
-
-const workflowEditorPaletteDragType = "application/x-workflow-editor-node-template";
 
 export function WorkflowWorkbench<
   TNodeData extends Record<string, unknown> = Record<string, unknown>,
@@ -204,11 +186,8 @@ export function WorkflowWorkbench<
   surfaceGestures,
 }: WorkflowWorkbenchProps<TNodeData, TEdgeData, TTemplateData>) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const draggedTemplateRef = useRef<WorkflowWorkbenchPaletteItem<TTemplateData> | null>(null);
   const connectionInProgressRef = useRef(false);
   const uiCreatedConnectionCommitKeyRef = useRef<string | null>(null);
-  // Nodes a drag snapped to a compatible port; its end connects them (#300).
-  const pendingNodeSnapRef = useRef<ReadonlySet<string> | null>(null);
   const runtime = useWorkflowWorkbenchRuntime({
     sourceDocument,
     linkedTemplates: nodeTemplates as unknown as readonly WorkflowEditorNodeTemplate<TNodeData>[],
@@ -228,7 +207,6 @@ export function WorkflowWorkbench<
     documentContext,
     emitSelectionState,
     externalSelectionProvided,
-    getLatestDocument,
     graphRuntime,
     selection,
     setInternalSelection,
@@ -241,7 +219,6 @@ export function WorkflowWorkbench<
     selection,
   });
   const [paletteSearchValue, setPaletteSearchValue] = useState("");
-  const [renamingNodeId, setRenamingNodeId] = useState<string | null>(null);
   const [objectConstructorExpressionDrafts, setObjectConstructorExpressionDrafts] = useState<
     Record<string, string>
   >({});
@@ -718,145 +695,26 @@ export function WorkflowWorkbench<
     ...(typeDefinitions ? { typeDefinitions } : {}),
   } satisfies WorkflowWorkbenchInspectorContext<TNodeData, TEdgeData>;
 
-  const startTemplateDrag = (
-    event: ReactDragEvent<HTMLElement>,
-    template: WorkflowWorkbenchPaletteItem<TTemplateData>,
-  ) => {
-    if (readOnly) {
-      event.preventDefault();
-      return;
-    }
-
-    event.dataTransfer.effectAllowed = "copy";
-    event.dataTransfer.setData(workflowEditorPaletteDragType, template.id);
-    event.dataTransfer.setData("text/plain", template.label);
-    // Browsers expose only the payload type until the drop; an edge-drop preview needs the
-    // template while it is dragged (#256).
-    draggedTemplateRef.current = template;
-    event.currentTarget.addEventListener(
-      "dragend",
-      () => {
-        if (draggedTemplateRef.current === template) {
-          draggedTemplateRef.current = null;
-        }
-      },
-      { once: true },
-    );
-  };
-
-  const templateFromDragEvent = (event: ReactDragEvent<HTMLElement>) => {
-    const templateId = event.dataTransfer.getData(workflowEditorPaletteDragType);
-    return templateId ? nodeTemplates.find((template) => template.id === templateId) : undefined;
-  };
-
-  const handleTemplateDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
-    if (!readOnly && Array.from(event.dataTransfer.types).includes(workflowEditorPaletteDragType)) {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-    }
-  };
-
-  const handleTemplateDrop = (event: ReactDragEvent<HTMLDivElement>) => {
-    const template = templateFromDragEvent(event);
-    const position = getWorkflowEditorPointFromClient(
-      containerRef.current,
-      event.clientX,
-      event.clientY,
-      document.viewport?.zoom ?? 1,
-    );
-
-    if (!template || !position) {
-      return;
-    }
-
-    event.preventDefault();
-    addTemplateNode(template, position);
-  };
-
-  // Dropping a node or a palette template onto a connection inserts it there (#256). GraphCanvas
-  // owns the gesture, hit-testing and preview (graph-editor#200); the workbench only names what is
-  // dragged and judges it with the shared bridge model, so the ports offered and the edit committed
-  // match the inspector, the node search and the conversion offer.
-  const getEdgeDropSubject = (
-    item: GraphCanvasEdgeDropItem,
-  ): { subject: WorkflowConnectionBridgeSubject; label: string } | null => {
-    if (item.type === "node") {
-      const node = documentContext.nodeById.get(item.nodeId);
-      return node ? { subject: { type: "node", nodeId: node.id }, label: node.label } : null;
-    }
-    const dataTransfer = item.dataTransfer;
-    if (!dataTransfer || !Array.from(dataTransfer.types).includes(workflowEditorPaletteDragType)) {
-      return null;
-    }
-    // The payload is readable at the drop; while dragging, the template remembered at drag start.
-    const templateId =
-      dataTransfer.getData(workflowEditorPaletteDragType) || draggedTemplateRef.current?.id;
-    const template = templateId
-      ? nodeTemplates.find((candidate) => candidate.id === templateId)
-      : undefined;
-    return template
-      ? { subject: { type: "template", templateId: template.id }, label: template.label }
-      : null;
-  };
-
-  const getWorkflowNodeDropOnEdge = (input: GraphCanvasEdgeDropInput) => {
-    const edge = documentContext.edgeById.get(input.edge.id);
-    const dragged = edge && !readOnly ? getEdgeDropSubject(input.item) : null;
-    if (!edge || !dragged) {
-      return null;
-    }
-    return getWorkflowConnectionBridgeDropVerdict(
-      connectionBridges.match(getWorkflowEdgeBridgeRequest(edge), dragged.subject),
-      dragged.label,
-    );
-  };
-
-  const insertWorkflowNodeDropOnEdge = (drop: GraphCanvasEdgeDrop) => {
-    const edge = documentContext.edgeById.get(drop.edge.id);
-    const dragged = edge && !readOnly ? getEdgeDropSubject(drop.item) : null;
-    if (!edge || !dragged) {
-      return false;
-    }
-    const request = getWorkflowEdgeBridgeRequest(edge);
-    const { choices } = connectionBridges.match(request, dragged.subject);
-    // A dragged node keeps where it was released, committed with the split; a template is centred
-    // on the drop point.
-    const placement: WorkflowConnectionBridgePlacement =
-      drop.item.type === "node"
-        ? { nodePositions: (drop.nodes ?? []).map(({ id, x, y }) => ({ id, x, y })) }
-        : { position: drop.graphPoint };
-    const [only, ...others] = choices;
-    if (!only) {
-      return false;
-    }
-    if (others.length === 0) {
-      if (!connectionBridges.apply(request, only, placement)) {
-        return false;
-      }
-    } else {
-      // Several port pairs fit: ask at the drop point instead of guessing. Dismissing keeps an
-      // existing node where it was released and adds no template.
-      const moved = withWorkflowConnectionBridgeNodePositions(document, placement.nodePositions);
-      offerChoices({
-        request,
-        title: `Insert ${dragged.label}`,
-        choicesLabel: "Port pairs that fit this connection",
-        message: "Several ports fit this connection. Choose which ones it connects.",
-        choices,
-        focus: true,
-        anchor: drop.clientPoint,
-        placement,
-        // The drag stays open until then (#300): a choice records the move with the split, and
-        // dismissing records the move alone.
-        onDismiss: () => commitDocument(moved, { drag: "end" }),
-      });
-    }
-    // The drop is taken: GraphCanvas skips onNodesChangeEnd, so the drag's port snap never
-    // connects the node elsewhere.
-    pendingNodeSnapRef.current = null;
-    draggedTemplateRef.current = null;
-    return true;
-  };
+  const { cancelNodeSnap, commitCanvasNodesEnd, withCanvasNodes } = useWorkflowCanvasNodeMoves({
+    runtime,
+    typeDefinitions,
+  });
+  const {
+    getWorkflowNodeDropOnEdge,
+    handleTemplateDragOver,
+    handleTemplateDrop,
+    insertWorkflowNodeDropOnEdge,
+    startTemplateDrag,
+  } = useWorkflowNodeDrops({
+    addTemplateNode,
+    cancelNodeSnap,
+    connectionBridges,
+    containerRef,
+    nodeTemplates,
+    offerChoices,
+    readOnly,
+    runtime,
+  });
 
   // The connection's context menu (right-click, touch long-press, ContextMenu or Shift+F10).
   const openConnectionNodeSearch = (
@@ -903,83 +761,8 @@ export function WorkflowWorkbench<
     ];
   };
 
-  /**
-   * The latest document with the nodes GraphCanvas reports, built on the changes this event
-   * already made (#302): GraphCanvas reports from the rendered graph, which still holds what an
-   * earlier change removed. A single moved node snaps its position to a compatible port, and is
-   * remembered so the drag's end can connect it.
-   */
-  const withCanvasNodes = (changedNodes: readonly WorkflowBuilderNodeData[]) => {
-    const current = getLatestDocument();
-    const currentNodeById = new Map(current.nodes.map((node) => [node.id, node]));
-    const nodes = changedNodes.filter(
-      (node) => currentNodeById.has(node.id) || !documentContext.nodeById.has(node.id),
-    );
-    const nodeIds = new Set(nodes.map((node) => node.id));
-    const movedNodeIds = nodes
-      .filter((node) => {
-        const currentNode = currentNodeById.get(node.id);
-        return currentNode && (currentNode.x !== node.x || currentNode.y !== node.y);
-      })
-      .map((node) => node.id);
-    // A tie whose whole bundle moves together (a group or multi-node drag or nudge) moves with
-    // it (#168); a note follows the node, or the whole group, it is attached to (#306).
-    const nextDocument = normalizeWorkflowEditorDocument(
-      followWorkflowEditorAttachmentsToNodes(current, {
-        ...current,
-        nodes: keepDesignPresentation(
-          fromUiWorkflowBuilderNodes([...nodes], current.nodes),
-          documentContext.nodeById,
-        ),
-        edges: current.edges.filter(
-          (edge) => nodeIds.has(edge.sourceNodeId) && nodeIds.has(edge.targetNodeId),
-        ),
-      }),
-    ).document;
-    // Snapping each member separately distorts a group or multi-selection.
-    if (movedNodeIds.length > 1) {
-      pendingNodeSnapRef.current = null;
-    }
-    if (movedNodeIds.length !== 1) {
-      return { document: nextDocument, moved: movedNodeIds.length > 0 };
-    }
-    const movedNodeId = movedNodeIds[0]!;
-    pendingNodeSnapRef.current = new Set([...(pendingNodeSnapRef.current ?? []), movedNodeId]);
-    return {
-      document: snapWorkflowEditorNodePositionToCompatiblePort(nextDocument, movedNodeId, {
-        typeDefinitions,
-      }),
-      moved: true,
-    };
-  };
-
-  /**
-   * The end of a node drag or nudge: its final positions, connected to a port its single node
-   * snapped to, are one undo step with the frames before them (#300). A release that never moved
-   * a node records nothing.
-   */
-  const commitCanvasNodesEnd = (changedNodes: readonly WorkflowBuilderNodeData[]) => {
-    const { document: movedDocument, moved } = withCanvasNodes(changedNodes);
-    const snapNodeIds = pendingNodeSnapRef.current ?? [];
-    pendingNodeSnapRef.current = null;
-    commitDocument(
-      [...snapNodeIds].reduce(
-        (next, nodeId) => snapWorkflowEditorNodeToCompatiblePort(next, nodeId, { typeDefinitions }),
-        moved ? movedDocument : getLatestDocument(),
-      ),
-      { drag: "end" },
-    );
-  };
-
-  useEffect(() => {
-    if (!renamingNodeId) {
-      return;
-    }
-
-    if (readOnly || !documentContext.nodeById.has(renamingNodeId)) {
-      setRenamingNodeId(null);
-    }
-  }, [documentContext, readOnly, renamingNodeId]);
+  const { renamingNodeId, setRenamingNodeId, startAfterMenuFocusReturn, startFromDoubleClick } =
+    useWorkflowNodeRename({ containerRef, readOnly, runtime });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1063,91 +846,6 @@ export function WorkflowWorkbench<
     window.setTimeout(() => {
       connectionInProgressRef.current = false;
     }, 0);
-  };
-
-  // The node menu returns focus to its trigger once it has closed (after its exit animation); a
-  // rename field focused before that would lose focus and commit at once. Start once focus is back
-  // on the trigger, or once no menu remains open, or after a last-resort timeout.
-  const startNodeRenameAfterMenuFocusReturn = (nodeId: string) => {
-    const ownerDocument = containerRef.current?.ownerDocument ?? window.document;
-    const view = ownerDocument.defaultView ?? window;
-    let started = false;
-    let frame = 0;
-    const deadline = view.setTimeout(() => start(), 1000);
-    const start = () => {
-      if (started) {
-        return;
-      }
-      started = true;
-      ownerDocument.removeEventListener("focusin", handleFocusIn, true);
-      view.cancelAnimationFrame(frame);
-      view.clearTimeout(deadline);
-      view.setTimeout(() => setRenamingNodeId(nodeId), 0);
-    };
-    const handleFocusIn = (event: FocusEvent) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest("[data-slot='workflow-node-menu-trigger']")
-      ) {
-        start();
-      }
-    };
-    const waitForMenuToClose = () => {
-      if (!ownerDocument.querySelector("[role='menu']")) {
-        start();
-        return;
-      }
-      frame = view.requestAnimationFrame(waitForMenuToClose);
-    };
-    ownerDocument.addEventListener("focusin", handleFocusIn, true);
-    frame = view.requestAnimationFrame(waitForMenuToClose);
-  };
-
-  const startNodeRenameFromDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (readOnly) {
-      return;
-    }
-
-    const target = event.target;
-    if (!(target instanceof Element)) {
-      return;
-    }
-
-    const selectElement = target.closest("[data-slot='workflow-node-select']");
-    if (!selectElement) {
-      return;
-    }
-
-    if (
-      target.closest(
-        "[data-slot='workflow-node-port'], [data-slot='workflow-builder-edge'], [data-slot='workflow-builder-edge-hit'], [data-slot='workflow-builder-edge-handle'], input, textarea, select, [contenteditable='true'], [role='textbox'], [data-slot='dropdown-menu-content']",
-      )
-    ) {
-      return;
-    }
-
-    const interactiveElement = target.closest("button");
-    if (interactiveElement && interactiveElement !== selectElement) {
-      return;
-    }
-
-    const nodeElement = target.closest<HTMLElement>(
-      "[data-slot='workflow-builder-node'][data-node-id]",
-    );
-    const nodeId = nodeElement?.dataset.nodeId;
-
-    if (!nodeId || !documentContext.nodeById.has(nodeId)) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    emitSelectionState({
-      nodeIds: [nodeId],
-      edgeIds: [],
-      primary: { type: "node", id: nodeId },
-    });
-    setRenamingNodeId(nodeId);
   };
 
   const graphCommands = [
@@ -1524,9 +1222,7 @@ export function WorkflowWorkbench<
                 onPointerUpCapture={clearPendingConnectionAfterTargetClick}
                 // A cancelled pointer ends the drag as an ordinary move, without connecting: this
                 // runs before GraphCanvas reports the drag's end.
-                onPointerCancelCapture={() => {
-                  pendingNodeSnapRef.current = null;
-                }}
+                onPointerCancelCapture={cancelNodeSnap}
                 onContextMenuCapture={(event) => {
                   // The empty canvas offers the node search at the cursor; ports keep their menu.
                   if (!readOnly && isWorkflowWorkbenchEmptyCanvasTarget(event.target)) {
@@ -1583,7 +1279,7 @@ export function WorkflowWorkbench<
                     nodeSearch.openAt(event.clientX, event.clientY);
                     return;
                   }
-                  startNodeRenameFromDoubleClick(event);
+                  startFromDoubleClick(event);
                 }}
                 onDragOver={handleTemplateDragOver}
                 onDrop={handleTemplateDrop}
@@ -1727,7 +1423,7 @@ export function WorkflowWorkbench<
                                     });
                                     // Start after the menu closes and returns focus to its trigger,
                                     // so the field keeps focus instead of committing on blur.
-                                    startNodeRenameAfterMenuFocusReturn(node.id);
+                                    startAfterMenuFocusReturn(node.id);
                                   },
                                 },
                                 ...(documentContext.nodeById.get(node.id) &&
