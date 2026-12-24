@@ -85,7 +85,7 @@
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "4.1.12",
     "jsdom": "26.1.0",
-    "mobile-analysis": "git+https://github.com/moritzbrantner/mobile-analysis.git#9076b4c3c135939fc8b2d71ca546dce4d847a2e2",
+    "mobile-analysis": "git+https://github.com/moritzbrantner/mobile-analysis.git#51a5bd66534ce09e69c5f0230d25fe1fc3bdf7ef",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "react": "19.3.1",
