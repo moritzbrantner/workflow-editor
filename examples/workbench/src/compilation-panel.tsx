@@ -12,7 +12,8 @@ export function CompilationPanel({
   return (
     <section
       aria-label={result.ok ? "Compiled contract" : "Compilation failed"}
-      className="fixed top-14 right-3 z-50 grid max-h-[70vh] w-[min(30rem,calc(100vw-1.5rem))] gap-2 overflow-auto rounded-md border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
+      // Above the mobile workbench sheets and dock, like the preferences panel.
+      className="fixed top-14 right-3 z-[20100] grid max-h-[70vh] w-[min(30rem,calc(100vw-1.5rem))] gap-2 overflow-auto rounded-md border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
     >
       <div className="flex items-start justify-between gap-2">
         {result.ok ? (
@@ -30,6 +31,11 @@ export function CompilationPanel({
           Close
         </Button>
       </div>
+      <p className="text-muted-foreground">
+        {result.ok
+          ? "The workflow is valid. This is the description a workflow runner would receive."
+          : "Fix these problems, then compile again."}
+      </p>
       {result.ok ? (
         <pre className="max-h-[50vh] overflow-auto rounded-md bg-muted p-2 font-mono text-xs">
           {JSON.stringify(result.compiled, null, 2)}

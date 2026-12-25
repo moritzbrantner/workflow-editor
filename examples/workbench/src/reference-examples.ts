@@ -71,7 +71,8 @@ export function dataPipelineDocument(): ExampleDocument {
       "type SalesCsvRow = { region: string; amount: string; currency: string };",
       'type SalesRecord = { region: string; amountCents: number; currency: "EUR" | "USD" };',
     ].join("\n"),
-    viewport: { x: 25, y: 35, zoom: 0.7 },
+    // Opens at the first node, Parameters, on every screen width.
+    viewport: { x: 198, y: 35, zoom: 0.7 },
     nodes: [
       {
         // Typed workflow inputs (#115): the export date is required, the currency defaults to EUR.
@@ -80,7 +81,7 @@ export function dataPipelineDocument(): ExampleDocument {
         description: "Run inputs: fill them in document settings or pick a saved input profile.",
         kind: "control.start",
         category: "Control flow",
-        x: -320,
+        x: -262,
         y: 120,
         outputs: [
           { id: "exportDate", label: "Export date", type: ts("string") },
@@ -111,7 +112,7 @@ export function dataPipelineDocument(): ExampleDocument {
         description: "Parses amounts into integer cents.",
         kind: "data.transform.map",
         category: "Data",
-        x: 320,
+        x: 300,
         y: 120,
         inputs: [
           { id: "rows", label: "Rows", type: ts("SalesCsvRow[]") },
@@ -125,7 +126,7 @@ export function dataPipelineDocument(): ExampleDocument {
         description: "Checks currencies and non-negative amounts.",
         kind: "data.validate",
         category: "Data",
-        x: 640,
+        x: 600,
         y: 120,
         inputs: [{ id: "records", label: "Records", type: ts("SalesRecord[]") }],
         outputs: [
@@ -133,14 +134,14 @@ export function dataPipelineDocument(): ExampleDocument {
           { id: "valid", label: "Valid", type: { kind: "boolean" } },
         ],
       },
-      defaultTemplate("control.if", "route", "Route by validity", 960, 120),
+      defaultTemplate("control.if", "route", "Route by validity", 900, 120),
       {
         id: "warehouse",
         label: "Load warehouse",
         description: "Appends the batch to the sales table.",
         kind: "data.sink.warehouse",
         category: "Data",
-        x: 1280,
+        x: 1200,
         y: 0,
         inputs: [{ id: "records", label: "Records", type: ts("SalesRecord[]") }],
       },
@@ -150,7 +151,7 @@ export function dataPipelineDocument(): ExampleDocument {
         description: "Keeps invalid batches for review.",
         kind: "data.sink.quarantine",
         category: "Data",
-        x: 1280,
+        x: 1200,
         y: 260,
         inputs: [{ id: "records", label: "Records", type: ts("SalesRecord[]") }],
       },
@@ -161,7 +162,7 @@ export function dataPipelineDocument(): ExampleDocument {
         description: "Named outputs: the validated dataset and whether it passed validation.",
         kind: "control.end",
         category: "Control flow",
-        x: 960,
+        x: 900,
         y: 400,
         inputs: [
           { id: "records", label: "Records", type: ts("SalesRecord[]") },
