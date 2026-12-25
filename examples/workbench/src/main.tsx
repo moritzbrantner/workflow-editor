@@ -22,7 +22,10 @@ import {
 } from "./browser-storage";
 import { CompilationPanel } from "./compilation-panel";
 import { compileExample, compileExampleDocument, type CompilationResult } from "./compile-example";
+import { CrashScreen } from "./crash-screen";
 import { createExamplesLibrary } from "./example-library";
+import { GuidePanel, IntroLine, loadIntroDismissed, saveIntroDismissed } from "./guide";
+import { closeMobileSheet } from "./mobile";
 import {
   typeDefinitions,
   nodeTemplates,
@@ -75,6 +78,8 @@ function App() {
 
   // Shared settings and input bindings (#191): one canvas preference and a few shell commands.
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [introDismissed, setIntroDismissed] = useState(loadIntroDismissed);
   const [shellStatus, setShellStatus] = useState("");
   const [shellDispatches, setShellDispatches] = useState(0);
   const sharedSettings = useWorkbenchSharedSettings(setShellStatus);
@@ -133,10 +138,21 @@ function App() {
       {...studioTheme.dataAttribute}
       className={cn(
         studioTheme.className,
-        "grid h-screen min-h-0 min-w-80 overflow-hidden bg-background font-sans text-foreground",
+        "relative grid h-screen min-h-0 min-w-80 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-foreground",
       )}
     >
       <h1 className="sr-only">Workflow Editor</h1>
+      <div className="min-w-0">
+        {introDismissed ? null : (
+          <IntroLine
+            onOpenGuide={() => setGuideOpen(true)}
+            onDismiss={() => {
+              saveIntroDismissed();
+              setIntroDismissed(true);
+            }}
+          />
+        )}
+      </div>
       <WorkflowEditor
         key={resetToken}
         storageKey={storageKey}
@@ -173,7 +189,10 @@ function App() {
               label="Compile workflow"
               icon={<FileCode2Icon aria-hidden="true" />}
               showLabel
-              onClick={() => compileActiveWorkflow(context.document)}
+              onClick={() => {
+                closeMobileSheet();
+                compileActiveWorkflow(context.document);
+              }}
             />
             <EditorToolbarButton
               label="Preferences"
@@ -193,9 +212,14 @@ function App() {
           </>
         )}
         renderCompactMenuActions={() => (
-          <Button type="button" size="sm" variant="outline" onClick={resetExamples}>
-            Reset examples
-          </Button>
+          <>
+            <Button type="button" size="sm" variant="outline" onClick={() => setGuideOpen(true)}>
+              Open guide
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={resetExamples}>
+              Reset examples
+            </Button>
+          </>
         )}
         // Category headings already group these rows. Leave the line for the full name.
         renderNodeTemplate={(template) => (
@@ -228,6 +252,7 @@ function App() {
           onClose={() => setPreferencesOpen(false)}
         />
       ) : null}
+      {guideOpen ? <GuidePanel onClose={() => setGuideOpen(false)} /> : null}
       <p role="status" className="sr-only" data-shell-status="">
         {shellStatus}
       </p>
@@ -237,6 +262,8 @@ function App() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <CrashScreen>
+      <App />
+    </CrashScreen>
   </StrictMode>,
 );

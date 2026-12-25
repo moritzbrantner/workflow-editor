@@ -137,6 +137,15 @@ function dismissSheetOnCanvasPointerDown(event: PointerEvent) {
   syncDock(layout, false);
 }
 
+/** Closes the open phone sheet, for a command whose result needs the space. */
+export function closeMobileSheet() {
+  for (const layout of document.querySelectorAll<HTMLElement>('[data-mobile-workbench="true"]')) {
+    layout.dataset.mobileSheet = "none";
+    setInspectorPaneOpen(layout, false);
+    syncDock(layout, false);
+  }
+}
+
 function installMobileWorkbench(layout: HTMLElement) {
   layout.dataset.mobileWorkbench = "true";
   layout.dataset.mobileSheet ??= "none";

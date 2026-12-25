@@ -186,6 +186,11 @@
     cursor: default !important;
   }
 
+  /* The dock's Info button opens the inspector; its rail would only narrow the canvas. */
+  [data-slot="workbench-layout"][data-mobile-workbench="true"] [data-slot="editor-pane-rail"] {
+    display: none;
+  }
+
   /* Keep the inspector drawer's content and Apply/Reset footer clear of the dock. */
   [data-slot="workbench-layout"][data-mobile-workbench="true"]
     [data-workflow-pane="inspector"][data-presentation="overlay"] {
