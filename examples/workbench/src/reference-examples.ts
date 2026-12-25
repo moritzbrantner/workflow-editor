@@ -71,8 +71,9 @@ export function dataPipelineDocument(): ExampleDocument {
       "type SalesCsvRow = { region: string; amount: string; currency: string };",
       'type SalesRecord = { region: string; amountCents: number; currency: "EUR" | "USD" };',
     ].join("\n"),
-    // Opens at the first node, Parameters, on every screen width.
-    viewport: { x: 198, y: 35, zoom: 0.7 },
+    // Opens at the first node, Parameters, on every screen width. A 393px phone also shows all of
+    // Sales CSV: the guide's first step drags from its Rows port.
+    viewport: { x: 184, y: 35, zoom: 0.7 },
     nodes: [
       {
         // Typed workflow inputs (#115): the export date is required, the currency defaults to EUR.
@@ -81,7 +82,7 @@ export function dataPipelineDocument(): ExampleDocument {
         description: "Run inputs: fill them in document settings or pick a saved input profile.",
         kind: "control.start",
         category: "Control flow",
-        x: -262,
+        x: -254,
         y: 120,
         outputs: [
           { id: "exportDate", label: "Export date", type: ts("string") },
