@@ -1,4 +1,5 @@
 import type { WorkflowEditorNodeTemplateRegistryEntry } from "../core-template-registry";
+import { withoutCompilerCodes } from "./workbench-announcements";
 
 /** A palette entry for an invalid template: visible and explained, never addable. */
 export function WorkflowWorkbenchInvalidPaletteTemplate<TTemplateData>({
@@ -17,9 +18,15 @@ export function WorkflowWorkbenchInvalidPaletteTemplate<TTemplateData>({
       <span className="font-medium text-foreground">
         {entry.template.label || entry.template.id || "Unnamed template"}
       </span>
+      {entry.template.description ? (
+        <span className="text-muted-foreground">{entry.template.description}</span>
+      ) : null}
+      <span className="text-destructive">Cannot be added:</span>
       <ul className="list-disc pl-4 text-destructive [overflow-wrap:anywhere]">
         {entry.diagnostics.map((diagnostic) => (
-          <li key={`${diagnostic.code}:${diagnostic.path}`}>{diagnostic.message}</li>
+          <li key={`${diagnostic.code}:${diagnostic.path}`}>
+            {withoutCompilerCodes(diagnostic.message)}
+          </li>
         ))}
       </ul>
     </div>

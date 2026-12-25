@@ -12,6 +12,7 @@ import type {
 } from "../core";
 import {
   describeMissingWorkflowConnectionConversion,
+  describeRefusedWorkflowConnectionTypes,
   getWorkflowEdgeBridgeRequest,
   isWorkflowConnectionConvertibleRejection,
   type WorkflowConnectionBridgeChoice,
@@ -168,9 +169,12 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
   const [offer, setOffer] = useState<WorkflowConnectionBridgeOfferState | null>(null);
   const offerRef = useRef(offer);
   offerRef.current = offer;
+  /** Why the last connection was refused, when there is nothing to offer instead. */
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   useEffect(() => {
     setOffer(null);
+    setRefusal(null);
   }, [document]);
 
   /** Opens explicit bridge choices and announces them. */
@@ -197,6 +201,7 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
   }) => {
     if (!isWorkflowConnectionConvertibleRejection(reason)) {
       setOffer(null);
+      setRefusal(message);
       setAnnouncement(message);
       return;
     }
@@ -204,11 +209,17 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
     const choices = connectionBridges.find(request);
     if (choices.length === 0) {
       setOffer(null);
+      setRefusal(
+        (reason === "type-mismatch" &&
+          describeRefusedWorkflowConnectionTypes(document, connection, typeDefinitions)) ||
+          message,
+      );
       setAnnouncement(
         `${message} ${describeMissingWorkflowConnectionConversion(document, connection, typeDefinitions)}`,
       );
       return;
     }
+    setRefusal(null);
     setOffer({ request, message, choices, focus: input === "keyboard" });
     setAnnouncement(
       `${message} ${choices.length === 1 ? "One registered conversion is" : `${choices.length} registered conversions are`} available.`,
@@ -237,13 +248,55 @@ export function useWorkflowConnectionConversionOffer<TNodeData, TEdgeData>({
     current.onDismiss?.();
   }, []);
 
+  const dismissRefusal = useCallback(() => setRefusal(null), []);
+
   return {
+    connectionRefusal: refusal,
+    dismissRefusal,
     conversionOffer: offer,
     offerChoices,
     offerConversion,
     chooseConversion,
     dismissConversion,
   };
+}
+
+/**
+ * Shows why a connection was refused, below the canvas, until the next press or Escape. The
+ * workbench announcer reads the reason out, so this is not a second live region.
+ */
+export function WorkflowConnectionRefusal({
+  message,
+  onDismiss,
+}: {
+  message: string;
+  onDismiss: () => void;
+}) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const ownerDocument = rootRef.current?.ownerDocument;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onDismiss();
+    };
+    ownerDocument?.addEventListener("keydown", closeOnEscape);
+    ownerDocument?.addEventListener("pointerdown", onDismiss, true);
+    return () => {
+      ownerDocument?.removeEventListener("keydown", closeOnEscape);
+      ownerDocument?.removeEventListener("pointerdown", onDismiss, true);
+    };
+  }, [onDismiss]);
+
+  return (
+    <div
+      ref={rootRef}
+      data-slot="workflow-connection-refusal"
+      className="pointer-events-none absolute bottom-3 left-1/2 z-30 grid w-max max-w-[min(30rem,calc(100%-1.5rem))] -translate-x-1/2 gap-0.5 rounded-md border border-l-4 border-destructive bg-popover px-3 py-2 text-popover-foreground shadow-md"
+    >
+      <p className="text-sm font-medium">These ports cannot be connected</p>
+      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{message}</p>
+    </div>
+  );
 }
 
 /**
