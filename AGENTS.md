@@ -26,6 +26,7 @@ ComfyUI is the external reference and owner of its own media-generation graphs. 
 ## Tests
 
 - Unit tests run with Vitest, browser specs (`src/*.e2e.spec.ts`) with Playwright. `test-environment.ts` is the only reader of worker counts, test server ports and the workbench URL; specs take the URL from `readWorkbenchUrl(process.env)` and never write a port.
+- Pull request CI runs the full unit, coverage, browser and package checks, with several test workers. Locally run only the focused tests of what you changed, then push.
 - Playwright starts and stops its own servers. Do not turn on `reuseExistingServer`.
 
 ## Design for reuse from the start
