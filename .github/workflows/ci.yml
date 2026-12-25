@@ -33,7 +33,7 @@ jobs:
       typecheck_command: bun run check-types && bun run check-types:tests && bun run api:check && bun run types:public
       build_command: bun run build
       # Runs every unit test and checks the coverage thresholds.
-      unit_test_command: bun run coverage:check
+      unit_test_command: WORKFLOW_EDITOR_TEST_WORKERS=4 bun run coverage:check
       timeout_minutes: 45
 
   integration-validation:
@@ -63,7 +63,7 @@ jobs:
       install_command: bun install --frozen-lockfile
       install_playwright: true
       install_playwright_browsers: chromium
-      e2e_command: bun run test:playwright
+      e2e_command: WORKFLOW_EDITOR_PLAYWRIGHT_WORKERS=3 bun run test:playwright
       timeout_minutes: 45
       artifact_paths: |
         playwright-report

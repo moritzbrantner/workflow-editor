@@ -134,7 +134,8 @@ export default defineConfig({
       ],
     },
     environment: "jsdom",
-    fileParallelism: false,
+    // `false` would force one worker, whatever `maxWorkers` says.
+    fileParallelism: workerCount > 1,
     globals: true,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     maxConcurrency: 1,
