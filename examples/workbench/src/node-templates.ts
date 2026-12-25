@@ -220,7 +220,8 @@ export const domainTemplates = [
     // disabled with the registry diagnostic instead of hiding it or creating a broken node.
     id: "template-legacy-contact-sync",
     label: "Legacy contact sync",
-    description: "Imports contacts from a retired CRM.",
+    description:
+      "Broken on purpose, to show how the editor lists a node whose type is missing from the app.",
     kind: "crm.legacy.sync",
     category: "CRM",
     inputs: [{ id: "contact", label: "Contact", type: { kind: "ref", name: "LegacyContact" } }],

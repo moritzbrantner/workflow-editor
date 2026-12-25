@@ -432,6 +432,22 @@ export function describeWorkflowConnectionBridgeEnds<TNodeData, TEdgeData>(
   };
 }
 
+/** Says in plain words which types the two ends of a refused connection have. */
+export function describeRefusedWorkflowConnectionTypes<TNodeData, TEdgeData>(
+  document: WorkflowEditorDocument<TNodeData, TEdgeData>,
+  connection: WorkflowEditorConnectionInput,
+  typeDefinitions?: readonly WorkflowEditorTypeDefinition[],
+) {
+  const { source, sourceType, target, targetType } = describeWorkflowConnectionBridgeEnds(
+    document,
+    connection,
+    typeDefinitions,
+  );
+  return sourceType && targetType && sourceType !== targetType
+    ? `${source} gives ${sourceType}, but ${target} needs ${targetType}.`
+    : null;
+}
+
 /** The diagnostic when no catalog template converts a refused connection. */
 export function describeMissingWorkflowConnectionConversion<TNodeData, TEdgeData>(
   document: WorkflowEditorDocument<TNodeData, TEdgeData>,
