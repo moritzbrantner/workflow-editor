@@ -154,7 +154,12 @@ export function describeWorkflowWorkbenchConnectionRejectionReason(
     validity.message?.trim() ||
     (validity.reason ? rejectionFallbacks[validity.reason] : undefined) ||
     "the ports are incompatible";
-  return reason.replace(/\.$/, "");
+  return withoutCompilerCodes(reason).replace(/\.$/, "");
+}
+
+/** Drops TypeScript's error numbers ("TS2322: "), which say nothing to someone editing a graph. */
+export function withoutCompilerCodes(message: string): string {
+  return message.replaceAll(/\bTS\d{4,5}: /g, "");
 }
 
 /** Describes a rejected connection attempt for an ARIA live region. */

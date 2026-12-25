@@ -65,7 +65,7 @@ describe("workflow workbench announcements", () => {
       describeWorkflowWorkbenchConnectionRejection({
         valid: false,
         reason: "type-mismatch",
-        message: "Type 'number' is not assignable to type 'string'.",
+        message: "TS2322: Type 'number' is not assignable to type 'string'.",
       }),
     ).toBe("Connection rejected: Type 'number' is not assignable to type 'string'.");
   });

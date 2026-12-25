@@ -271,6 +271,13 @@ test.describe("explicit conversions for a refused connection", () => {
     await expect(announcer(page)).toContainText(
       "No registered conversion can connect number to string here.",
     );
+    // The reason is on screen too, without a compiler code, until Escape or the next press.
+    const refusal = page.locator('[data-slot="workflow-connection-refusal"]');
+    await expect(refusal).toBeVisible();
+    await expect(refusal).toContainText(/gives number, but .+ needs string\./);
+    await expect(announcer(page)).not.toContainText("TS2322");
+    await page.keyboard.press("Escape");
+    await expect(refusal).toHaveCount(0);
     await expect(conversionOffer(page)).toHaveCount(0);
     await expect(page.getByTestId("node-count")).toHaveText("5");
     await expect(page.getByTestId("edge-count")).toHaveText("1");

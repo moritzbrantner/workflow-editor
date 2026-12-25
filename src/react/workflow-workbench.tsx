@@ -73,6 +73,7 @@ import {
 import {
   useWorkflowConnectionConversionOffer,
   WorkflowConnectionConversionOffer,
+  WorkflowConnectionRefusal,
 } from "./connection-bridge-choices";
 import { getWorkflowEdgeBridgeRequest } from "./connection-bridge-model";
 import { useWorkflowPortConnectionMenu, WorkflowPortConnectionMenu } from "./port-connection-menu";
@@ -588,13 +589,20 @@ export function WorkflowWorkbench<
     },
     [document, typeDefinitions],
   );
-  const { conversionOffer, offerChoices, offerConversion, chooseConversion, dismissConversion } =
-    useWorkflowConnectionConversionOffer({
-      connectionBridges,
-      document,
-      setAnnouncement,
-      typeDefinitions,
-    });
+  const {
+    connectionRefusal,
+    dismissRefusal,
+    conversionOffer,
+    offerChoices,
+    offerConversion,
+    chooseConversion,
+    dismissConversion,
+  } = useWorkflowConnectionConversionOffer({
+    connectionBridges,
+    document,
+    setAnnouncement,
+    typeDefinitions,
+  });
   const offerConversionRef = useRef(offerConversion);
   offerConversionRef.current = offerConversion;
   // The workbench announcer is the one live region for refused connections, with the workflow's
@@ -1595,6 +1603,12 @@ export function WorkflowWorkbench<
                     openSelectedNestedLevel();
                   }}
                 />
+                {connectionRefusal && !readOnly ? (
+                  <WorkflowConnectionRefusal
+                    message={connectionRefusal}
+                    onDismiss={dismissRefusal}
+                  />
+                ) : null}
                 {conversionOffer && !readOnly ? (
                   <WorkflowConnectionConversionOffer
                     offer={conversionOffer}

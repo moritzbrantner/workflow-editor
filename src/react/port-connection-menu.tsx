@@ -32,6 +32,7 @@ import {
   formatWorkflowPortTypeLabel,
   isExplainedWorkflowConnectionRejection,
 } from "./node-search-model";
+import { withoutCompilerCodes } from "./workbench-announcements";
 import { isWorkflowWorkbenchOverlayInteractionTarget } from "./workbench-dom";
 import {
   getWorkflowWorkbenchConnectionKey,
@@ -440,7 +441,7 @@ function getWorkflowPortConnectionMenuOptions<
         ...(validity.valid
           ? {}
           : {
-              error: validity.message ?? "Incompatible port types",
+              error: withoutCompilerCodes(validity.message ?? "Incompatible port types"),
               ...(validity.reason ? { reason: validity.reason } : {}),
             }),
         connection,

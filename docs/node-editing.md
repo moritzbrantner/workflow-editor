@@ -123,7 +123,8 @@ is still refused. Nothing is coerced. When a catalog template can bridge the two
 and the matching templates. Choose one to insert it and connect both sides in one undoable edit.
 Escape or **Dismiss** leaves the document unchanged. When no template fits, the announcement says
 so, for example "No registered conversion can connect number to string here." Cycles and occupied
-inputs are never offered conversions.
+inputs are never offered conversions. Every refusal without an offer also shows its reason at the
+bottom of the canvas until Escape or the next press.
 
 ![Insert node for a selected connection](review/256-connection-bridges/chromium-insert-into-edge.png)
 
