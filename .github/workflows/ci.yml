@@ -11,6 +11,12 @@ permissions:
   contents: read
   packages: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The jobs run side by side: none uses another's output.
+# `cache_bun: false`: restoring the 850 MB cache takes 20 to 30 seconds, a plain install less.
 jobs:
   fast-validation:
     name: Fast Validation
@@ -20,23 +26,25 @@ jobs:
     uses: moritzbrantner/reusable-workflows/.github/workflows/fast-validation.yml@0415977e9d98d7708ee0e094ed558c95ff72b3bc # workflow-standard-v1
     with:
       bun_version: latest
+      cache_bun: false
       install_command: bun install --frozen-lockfile
       format_command: bun run format:check
       lint_command: bun run lint
       typecheck_command: bun run check-types && bun run check-types:tests && bun run api:check && bun run types:public
       build_command: bun run build
-      unit_test_command: bun run test && bun run coverage:check
+      # Runs every unit test and checks the coverage thresholds.
+      unit_test_command: bun run coverage:check
       timeout_minutes: 45
 
   integration-validation:
     name: Integration Validation
-    needs: fast-validation
     permissions:
       contents: read
       packages: read
     uses: moritzbrantner/reusable-workflows/.github/workflows/integration-validation.yml@0415977e9d98d7708ee0e094ed558c95ff72b3bc # workflow-standard-v1
     with:
       bun_version: latest
+      cache_bun: false
       install_command: bun install --frozen-lockfile
       integration_command: bun run build && bun run example:build
       package_check_command: bun run smoke:package && bun run smoke:packed-consumer && bun run pack:check && bun run verify:git-install
@@ -44,15 +52,17 @@ jobs:
 
   e2e-validation:
     name: E2E Validation
-    needs: fast-validation
     permissions:
+      actions: read
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@0415977e9d98d7708ee0e094ed558c95ff72b3bc # workflow-standard-v1
+    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@da093feaea79b5ab7b935b8de305ad6ee822805c
     with:
       bun_version: latest
+      cache_bun: false
       install_command: bun install --frozen-lockfile
       install_playwright: true
+      install_playwright_browsers: chromium
       e2e_command: bun run test:playwright
       timeout_minutes: 45
       artifact_paths: |
@@ -61,13 +71,13 @@ jobs:
 
   storybook-validation:
     name: Storybook Validation
-    needs: fast-validation
     permissions:
       contents: read
       packages: read
     uses: moritzbrantner/reusable-workflows/.github/workflows/storybook-validation.yml@0415977e9d98d7708ee0e094ed558c95ff72b3bc # workflow-standard-v1
     with:
       bun_version: latest
+      cache_bun: false
       install_command: bun install --frozen-lockfile
       storybook_build_command: bun run storybook:build
       timeout_minutes: 30
