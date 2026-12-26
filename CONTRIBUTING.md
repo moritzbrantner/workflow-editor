@@ -87,6 +87,16 @@ is taken, the run fails and names it; pick another with these variables:
 
 `test-environment.ts` reads these and the worker variables, and rejects unusable values.
 
+### Number of tests
+
+CI fails when fewer unit or browser tests ran and passed than on `main`, so that a filter or a moved
+file cannot drop tests unnoticed. New tests count by themselves. A change that removes tests on
+purpose adds a file `.ratchet/<any-name>.json`, which allows that one step and stays as its record:
+
+```json
+{ "metric": "tests.browser", "by": 12, "reason": "The legacy canvas and its tests are gone." }
+```
+
 ## Changelog and Releases
 
 The package is not published to npm; consumers pin a commit from `main` as a git dependency, and
