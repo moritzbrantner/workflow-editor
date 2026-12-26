@@ -23,7 +23,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/validate-repo.yml@32490338ee001bcd664838508cbb49fa53768723 # main
+    uses: moritzbrantner/reusable-workflows/.github/workflows/validate-repo.yml@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
     with:
       bun_version: latest
       cache_bun: false
@@ -61,7 +61,7 @@ jobs:
       actions: read
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@32490338ee001bcd664838508cbb49fa53768723 # main
+    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
     with:
       bun_version: latest
       cache_bun: false
@@ -155,7 +155,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@32490338ee001bcd664838508cbb49fa53768723 # main
+      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
         with:
           needs: ${{ toJSON(needs) }}
           required: '["fast-validation", "integration-validation", "e2e-validation", "storybook-validation", "pr-scope", "validate-source-validation"]'
@@ -163,7 +163,7 @@ jobs:
           allow-skipped: ${{ needs.pr-scope.outputs.allow-skipped || '["validate-source-validation"]' }}
       # Fails when fewer tests ran and passed than on main. Also on pushes to main: a branch may merge
       # without the latest main, so only main's own run has the number of the merged tree.
-      - uses: moritzbrantner/reusable-workflows/.github/actions/ratchet@32490338ee001bcd664838508cbb49fa53768723 # main
+      - uses: moritzbrantner/reusable-workflows/.github/actions/ratchet@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
         # Its verdict must show even when merge-ready has already failed.
         if: ${{ !cancelled() }}
         with:
