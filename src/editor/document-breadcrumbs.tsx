@@ -1,5 +1,6 @@
 import { ArrowUpIcon } from "lucide-react";
 
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import {
   Badge,
   Breadcrumb,
@@ -14,7 +15,7 @@ import {
 import type { WorkflowEditorDocumentPathCrumb } from "./document-navigation";
 
 /** The keyboard path back to the parent level (#257), handled by the workbench canvas. */
-export const workflowEditorOpenParentShortcutLabel = "Alt+↑";
+const openParentShortcut = "Alt+ArrowUp";
 
 /**
  * The hierarchy trail of composed and nested workflows (#257): "↑" returns to the parent, each
@@ -47,7 +48,8 @@ export function WorkflowEditorDocumentBreadcrumbs({
         variant="ghost"
         className="shrink-0 px-2 pointer-coarse:min-h-10"
         aria-label={`Open parent workflow: ${parentTitle}`}
-        title={`Open parent workflow: ${parentTitle} (${workflowEditorOpenParentShortcutLabel})`}
+        aria-keyshortcuts={openParentShortcut}
+        title={`Open parent workflow: ${parentTitle} (${formatEditorShortcutLabel(openParentShortcut)})`}
         onClick={onOpenParent}
       >
         <ArrowUpIcon aria-hidden="true" />

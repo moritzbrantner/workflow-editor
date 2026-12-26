@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- Shortcut hints name the keys of the visitor's keyboard: "Ctrl+D", or "⌘D" on Apple devices, instead of "Mod+D".
+
 - A refused connection now says why on the canvas, for example "Sales CSV.Rows gives SalesCsvRow[], but Validate records.Records needs SalesRecord[]." Before, only screen readers got a reason. The message goes away on Escape or the next press. Refusal reasons and invalid palette templates no longer show TypeScript error numbers such as `TS2322`; diagnostics keep them. An invalid palette template also shows its description.
 
 - `WorkflowEditor` and `useWorkflowEditorController` now run on the same library session instead of two copies of it. The hook gains two behaviours that only the component had: `onSelectionChange` is called when the selection or the document changes, not after every render, and the active document always has a history entry.
