@@ -89,13 +89,17 @@ is taken, the run fails and names it; pick another with these variables:
 
 ### Number of tests
 
-CI fails when fewer unit or browser tests ran and passed than on `main`, so that a filter or a moved
-file cannot drop tests unnoticed. New tests count by themselves. A change that removes tests on
-purpose adds a file `.ratchet/<any-name>.json`, which allows that one step and stays as its record:
+CI fails when fewer unit or browser tests ran and passed than on `main`, or when more were skipped,
+so that a filter, a moved file or a `skip` cannot drop tests unnoticed. New tests count by
+themselves. A change that removes tests on purpose adds a file `.ratchet/<any-name>.json`, which
+allows that one step and stays as its record:
 
 ```json
 { "metric": "tests.browser", "by": 12, "reason": "The legacy canvas and its tests are gone." }
 ```
+
+For tests that are switched off, the metric is `skipped.browser` or `skipped.unit`, and `by` is how
+many more are skipped.
 
 ## Changelog and Releases
 
