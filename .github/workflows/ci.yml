@@ -163,7 +163,7 @@ jobs:
           allow-skipped: ${{ needs.pr-scope.outputs.allow-skipped || '["validate-source-validation"]' }}
       # Fails when fewer tests ran and passed than on main. Also on pushes to main: a branch may merge
       # without the latest main, so only main's own run has the number of the merged tree.
-      - uses: moritzbrantner/reusable-workflows/.github/actions/ratchet@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
+      - uses: moritzbrantner/reusable-workflows/.github/actions/ratchet@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
         # Its verdict must show even when merge-ready has already failed.
         if: ${{ !cancelled() }}
         with:
