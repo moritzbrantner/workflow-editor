@@ -101,6 +101,7 @@ const trail = () => screen.getByRole("navigation", { name: "Workflow hierarchy" 
 afterEach(() => cleanup());
 
 describe("nested workflow navigation", () => {
+  // Slow under four test workers in CI: measured up to 5.2 s, and the default limit is 5 s.
   test("opens two reference levels by keyboard and returns to an ancestor with its instance selected", async () => {
     const editor = renderEditor();
     await waitFor(() =>
@@ -139,7 +140,7 @@ describe("nested workflow navigation", () => {
     await waitFor(() => expect(editor.path()).toEqual([{ documentId: "parent" }]));
     await waitFor(() => expect(editor.selectedId()).toBe("shipping"));
     expect(screen.queryByRole("navigation", { name: "Workflow hierarchy" })).toBeNull();
-  });
+  }, 20_000);
 
   test("Alt+ArrowUp returns one level and restores the opening instance", async () => {
     const editor = renderEditor();

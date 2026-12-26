@@ -180,6 +180,7 @@ afterEach(() => {
 });
 
 describe("@moritzbrantner/workflow-editor editor shell", () => {
+  // Slow under four test workers in CI: measured up to 5.6 s, and the default limit is 5 s.
   test("manages documents, versions, and history", async () => {
     const storage = {
       loadLibrary: vi.fn(async () => ({ status: "empty" as const })),
@@ -261,7 +262,7 @@ describe("@moritzbrantner/workflow-editor editor shell", () => {
     await waitFor(() =>
       expect(screen.getByTestId("active-node-count").textContent).toBe("0 nodes"),
     );
-  });
+  }, 20_000);
 
   test("reports storage load and save failures", async () => {
     const loadError = new Error("load failed");
