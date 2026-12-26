@@ -345,6 +345,7 @@ describe("native type document contracts", () => {
       ]),
     ).toBe(true);
   });
+  // Slow under four test workers in CI: measured up to 6.4 s, and the default limit is 5 s.
   test("empty legacy intersections do not become assignable never types", () => {
     expect(
       isWorkflowEditorPortTypeAssignable({ kind: "intersection", types: [] }, native("number")),
@@ -352,7 +353,7 @@ describe("native type document contracts", () => {
     expect(
       isWorkflowEditorPortTypeAssignable(native("number"), { kind: "intersection", types: [] }),
     ).toBe(oracle("number", "unknown"));
-  });
+  }, 20_000);
   test("user comments cannot suppress compatibility checking", () => {
     expect(
       validateWorkflowEditorConnection(
