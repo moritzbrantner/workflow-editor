@@ -23,7 +23,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/fast-validation.yml@0415977e9d98d7708ee0e094ed558c95ff72b3bc # workflow-standard-v1
+    uses: moritzbrantner/reusable-workflows/.github/workflows/validate-repo.yml@32490338ee001bcd664838508cbb49fa53768723 # main
     with:
       bun_version: latest
       cache_bun: false
@@ -31,10 +31,15 @@ jobs:
       format_command: bun run format:check
       lint_command: bun run lint
       typecheck_command: bun run check-types && bun run check-types:tests && bun run api:check && bun run types:public
+      # Runs every unit test and checks the coverage thresholds. The report is for the ratchet below.
+      test_command: >-
+        WORKFLOW_EDITOR_TEST_WORKERS=4 bun run coverage:check
+        --reporter=default --reporter=github-actions
+        --reporter=junit --outputFile.junit=test-reports/unit.xml
       build_command: bun run build
-      # Runs every unit test and checks the coverage thresholds.
-      unit_test_command: WORKFLOW_EDITOR_TEST_WORKERS=4 bun run coverage:check
       timeout_minutes: 45
+      artifact_paths: test-reports
+      upload_artifacts_on: always
 
   integration-validation:
     name: Integration Validation
@@ -56,18 +61,22 @@ jobs:
       actions: read
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@da093feaea79b5ab7b935b8de305ad6ee822805c
+    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@32490338ee001bcd664838508cbb49fa53768723 # main
     with:
       bun_version: latest
       cache_bun: false
       install_command: bun install --frozen-lockfile
       install_playwright: true
       install_playwright_browsers: chromium
-      e2e_command: WORKFLOW_EDITOR_PLAYWRIGHT_WORKERS=3 bun run test:playwright
+      e2e_command: >-
+        PLAYWRIGHT_JUNIT_OUTPUT_FILE=test-reports/browser.xml
+        WORKFLOW_EDITOR_PLAYWRIGHT_WORKERS=3 bun run test:playwright --reporter=list,junit
       timeout_minutes: 45
       artifact_paths: |
         playwright-report
+        test-reports
         test-results
+      upload_artifacts_on: always
 
   storybook-validation:
     name: Storybook Validation
@@ -131,7 +140,7 @@ jobs:
 
   merge-ready:
     name: ${{ github.event_name == 'pull_request' && 'merge-ready' || 'validation-summary' }}
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ always() }}
     needs:
       [
         "fast-validation",
@@ -142,9 +151,23 @@ jobs:
         "validate-source-validation",
       ]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@b0f25f241d76af2584dfc9e375084ff5c5cb97da
+      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@32490338ee001bcd664838508cbb49fa53768723 # main
         with:
           needs: ${{ toJSON(needs) }}
           required: '["fast-validation", "integration-validation", "e2e-validation", "storybook-validation", "pr-scope", "validate-source-validation"]'
-          allow-skipped: ${{ needs.pr-scope.outputs.allow-skipped || '[]' }}
+          # Only pull requests get a scope; source-validation runs nowhere else.
+          allow-skipped: ${{ needs.pr-scope.outputs.allow-skipped || '["validate-source-validation"]' }}
+      # Fails when fewer tests ran and passed than on main. Also on pushes to main: a branch may merge
+      # without the latest main, so only main's own run has the number of the merged tree.
+      - uses: moritzbrantner/reusable-workflows/.github/actions/ratchet@32490338ee001bcd664838508cbb49fa53768723 # main
+        # Its verdict must show even when merge-ready has already failed.
+        if: ${{ !cancelled() }}
+        with:
+          artifacts: "{validate-repo,e2e-validation}-artifacts"
+          tests: |
+            unit: unit.xml
+            browser: browser.xml
