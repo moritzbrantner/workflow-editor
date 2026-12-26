@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { formatEditorShortcutLabel } from "@moenarch/editor-core/hotkeys";
 import { Button, cn } from "@moritzbrantner/ui";
 import { XIcon } from "lucide-react";
 
@@ -82,15 +83,24 @@ function Facts({ rows }: { rows: ReadonlyArray<readonly [term: string, text: Rea
 
 const canvasRows = [
   ["Move the view", "Drag the empty canvas. The wheel moves sideways, Shift+wheel up and down."],
-  ["Zoom", "Ctrl+wheel, a trackpad pinch, or the − and + buttons above the canvas."],
-  ["See everything", "Press the button with two arrows above the canvas (Fit view), or Ctrl+0."],
+  [
+    "Zoom",
+    `${formatEditorShortcutLabel("Ctrl")} + wheel, a trackpad pinch, or the − and + buttons above the canvas.`,
+  ],
+  [
+    "See everything",
+    `Press the button with two arrows above the canvas (Fit view), or ${formatEditorShortcutLabel("Mod+0")}.`,
+  ],
   ["Select", "Click a node. Shift+click adds another. Shift+drag on the canvas draws a box."],
   ["Add a node", "Click or drag one from the list, or double-click the empty canvas."],
   [
     "Connect",
-    "Drag from a port on the right of one node to a port on the left of another. On the keyboard, focus a port and press Shift+F10 for a list of targets.",
+    `Drag from a port on the right of one node to a port on the left of another. On the keyboard, focus a port and press ${formatEditorShortcutLabel("Shift+F10")} for a list of targets.`,
   ],
-  ["Delete", "Select a node or a connection and press Delete. Undo is Ctrl+Z."],
+  [
+    "Delete",
+    `Select a node or a connection and press ${formatEditorShortcutLabel("Delete")}. Undo is ${formatEditorShortcutLabel("Mod+Z")}.`,
+  ],
 ] as const;
 
 const commandRows = [
@@ -178,7 +188,6 @@ export function GuidePanel({ onClose }: { onClose: () => void }) {
           Canvas
         </h3>
         <Facts rows={canvasRows} />
-        <p className="text-xs text-muted-foreground">On a Mac, use Cmd for Ctrl+0 and Ctrl+Z.</p>
       </section>
       <section aria-labelledby="guide-commands" className="grid gap-2">
         <h3 id="guide-commands" className="font-semibold">

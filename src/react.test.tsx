@@ -12,6 +12,7 @@ import {
   getWorkflowOverlayMaxHeight,
   getWorkflowPalettePinnedStyle,
 } from "./react/overlay-position";
+import { defaultWorkflowWorkbenchHotkeys } from "./react/workbench-model";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
@@ -456,11 +457,9 @@ describe("@moritzbrantner/workflow-editor React workbench", () => {
   });
 
   test("formats shortcut labels and computes overlay positioning branches", () => {
-    expect(
-      formatEditorShortcutLabel(
-        "mod + ctrl + control + cmd + command + meta + alt + shift + x + enter",
-      ),
-    ).toBe("Mod+Ctrl+Ctrl+Meta+Meta+Meta+Alt+Shift+X+Enter");
+    const duplicate = defaultWorkflowWorkbenchHotkeys.duplicateNode;
+    expect(formatEditorShortcutLabel(duplicate, { platform: "linux" })).toBe("Ctrl+D");
+    expect(formatEditorShortcutLabel(duplicate, { platform: "apple" })).toBe("⌘D");
 
     const container = globalThis.document.createElement("div");
     const overlay = globalThis.document.createElement("div");
