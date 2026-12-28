@@ -23,7 +23,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/validate-repo.yml@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
+    uses: moritzbrantner/reusable-workflows/.github/workflows/validate-repo.yml@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
     with:
       bun_version: latest
       cache_bun: false
@@ -61,7 +61,7 @@ jobs:
       actions: read
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
+    uses: moritzbrantner/reusable-workflows/.github/workflows/e2e-validation.yml@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
     with:
       bun_version: latest
       cache_bun: false
@@ -155,7 +155,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@4834a8c7bd5ec4726ed3d57ebc6cece73985f133 # main
+      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
         with:
           needs: ${{ toJSON(needs) }}
           required: '["fast-validation", "integration-validation", "e2e-validation", "storybook-validation", "pr-scope", "validate-source-validation"]'
