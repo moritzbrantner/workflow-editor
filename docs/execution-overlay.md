@@ -47,6 +47,15 @@ event list for a past run. Snapshots record states, attempts, retries, timestamp
 failures and waiting tasks. Node outputs are summarized by port name only, so output values (and
 anything secret in them) never enter the snapshot.
 
+- **Waits.** A node that waits for a task shows `Waiting for task <id>` as its output summary, and
+  only while it waits. A stored list of a run that waited holds `run.suspended` followed by
+  `run.resumed`, and the node's `node.started` twice with the same attempt (workflow-engine#91).
+  Its `startedAt` stays the first start, so `durationMs` includes the time it waited.
+- **Retries.** A retry is a new attempt: `startedAt` and `durationMs` are those of the last
+  attempt, and `startedAt` is empty between `node.retrying` and the next `node.started`.
+- **Cancellation.** Runner reports no node event for a node it cancels. `run.cancelled` therefore
+  sets every node that had not finished (running or waiting) to `cancelled`, ended at that time.
+
 ## Live runs from Workflow Engine (#20, Engine #24)
 
 A connected host that dispatches through Workflow Engine can show a run while it executes:

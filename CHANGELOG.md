@@ -4,6 +4,10 @@
 
 ### Patch Changes
 
+- `applyWorkflowRunnerEventToSnapshot` / `createWorkflowExecutionSnapshotFromRunnerEvents` no longer leave `Waiting for task <id>` as the output summary of a node that waited and then went on. Workflow Engine now stores the whole event list of a run that waited (workflow-engine#91), so such a node succeeded, failed or ran again with the stale summary unless it had outputs. The summary now ends with the wait: `run.resumed`, `node.started`, `node.retrying` and every event that ends a node set it for the new state. Also:
+  - A node that waited is measured from its first `node.started`, so its duration includes the wait. Before, it was measured from the start after the resume. A retried node is still measured from its last attempt, and has no `startedAt` between `node.retrying` and the next start.
+  - `run.cancelled` sets the nodes that had not finished to `cancelled`, with an end time and a duration. Before, they stayed `running` or `waiting` in a cancelled run, because Workflow Runner reports no node event for them.
+
 - A refused connection now says why on the canvas, for example "Sales CSV.Rows gives SalesCsvRow[], but Validate records.Records needs SalesRecord[]." Before, only screen readers got a reason. The message goes away on Escape or the next press. Refusal reasons and invalid palette templates no longer show TypeScript error numbers such as `TS2322`; diagnostics keep them. An invalid palette template also shows its description.
 
 - `WorkflowEditor` and `useWorkflowEditorController` now run on the same library session instead of two copies of it. The hook gains two behaviours that only the component had: `onSelectionChange` is called when the selection or the document changes, not after every render, and the active document always has a history entry.

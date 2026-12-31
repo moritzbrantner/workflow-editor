@@ -74,7 +74,19 @@ function workersOf(event: { maxWorkers?: unknown }): { maxWorkers?: number } {
     : {};
 }
 
-/** Applies one runner event to a snapshot; unknown events and other runs are ignored. */
+/** Node states that `run.cancelled` ends: Runner reports no node event for a node it cancels. */
+const unfinishedNodeStates: ReadonlySet<string> = new Set(["queued", "running", "waiting"]);
+
+/**
+ * Applies one runner event to a snapshot; unknown events and other runs are ignored.
+ *
+ * - `outputSummary` describes the state the node is in. Every event that changes the state sets
+ *   it, to nothing where the state has no summary, so "Waiting for task …" ends with the wait.
+ * - `startedAt` and `durationMs` cover the shown attempt. A node that waited for a task is started
+ *   again when its run resumes, as the same attempt (workflow-engine#91): its time runs from the
+ *   first start, the wait included. A retry is a new attempt and starts the time again.
+ * - `run.cancelled` cancels the nodes that had not finished.
+ */
 export function applyWorkflowRunnerEventToSnapshot(
   snapshot: WorkflowExecutionSnapshot | undefined,
   event: WorkflowRunnerLifecycleEvent | { type: string; runId?: string },
@@ -97,51 +109,66 @@ export function applyWorkflowRunnerEventToSnapshot(
     };
     return { ...current, nodes: { ...current.nodes, [nodeId]: next } };
   };
+  const ended = (previous: WorkflowExecutionNodeSnapshot | undefined, timestamp: string) => ({
+    endedAt: timestamp,
+    durationMs: durationBetween(previous?.startedAt, timestamp),
+    outputSummary: undefined,
+  });
 
   switch (known.type) {
     case "run.started":
       return { ...current, state: "running", ...workersOf(known) };
     case "run.resumed":
-      return { ...node(known.nodeId, { state: "running" }), state: "running", ...workersOf(known) };
-    case "node.started":
+      return {
+        ...node(known.nodeId, { state: "running", outputSummary: undefined }),
+        state: "running",
+        ...workersOf(known),
+      };
+    case "node.started": {
+      // A start that never ended is the wait this node is resumed from: keep it. `node.retrying`
+      // clears it, so a retry starts the time again.
+      const previous = current.nodes[known.nodeId];
+      const unfinishedStart = previous?.endedAt === undefined ? previous?.startedAt : undefined;
       return node(known.nodeId, {
         state: "running",
         attempt: known.attempt,
-        startedAt: known.timestamp,
+        startedAt: unfinishedStart ?? known.timestamp,
         endedAt: undefined,
         durationMs: undefined,
+        outputSummary: undefined,
         errorSummary: undefined,
       });
+    }
     case "node.retrying":
       return node(known.nodeId, {
         state: "running",
         attempt: known.nextAttempt,
+        startedAt: undefined,
+        outputSummary: undefined,
         errorSummary: `Retrying after attempt ${known.attempt}: ${known.reason}`,
       });
     case "node.succeeded": {
-      const startedAt = current.nodes[known.nodeId]?.startedAt;
       const ports = Object.keys(known.outputs ?? {}).sort();
       return node(known.nodeId, {
+        ...ended(current.nodes[known.nodeId], known.timestamp),
         state: "succeeded",
         attempt: known.attempt,
-        endedAt: known.timestamp,
-        durationMs: durationBetween(startedAt, known.timestamp),
         errorSummary: undefined,
         ...(ports.length ? { outputSummary: `Outputs: ${ports.join(", ")}` } : {}),
       });
     }
     case "node.skipped":
-      return node(known.nodeId, { state: "skipped", endedAt: known.timestamp });
-    case "node.failed": {
-      const startedAt = current.nodes[known.nodeId]?.startedAt;
       return node(known.nodeId, {
+        ...ended(current.nodes[known.nodeId], known.timestamp),
+        state: "skipped",
+      });
+    case "node.failed":
+      return node(known.nodeId, {
+        ...ended(current.nodes[known.nodeId], known.timestamp),
         state: "failed",
         attempt: known.attempt,
-        endedAt: known.timestamp,
-        durationMs: durationBetween(startedAt, known.timestamp),
         errorSummary: known.error?.message ?? "Failed",
       });
-    }
     case "node.suspended":
       return node(known.nodeId, {
         state: "waiting",
@@ -157,8 +184,17 @@ export function applyWorkflowRunnerEventToSnapshot(
       return { ...current, state: "succeeded" };
     case "run.failed":
       return { ...current, state: "failed" };
-    case "run.cancelled":
-      return { ...current, state: "cancelled" };
+    case "run.cancelled": {
+      const nodes = Object.fromEntries(
+        Object.entries(current.nodes).map(([nodeId, previous]) => [
+          nodeId,
+          unfinishedNodeStates.has(previous.state)
+            ? { ...previous, ...ended(previous, known.timestamp), state: "cancelled" }
+            : previous,
+        ]),
+      );
+      return { ...current, state: "cancelled", nodes };
+    }
     case "run.suspended":
       return { ...current, state: "waiting" };
     default:
